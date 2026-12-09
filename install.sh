@@ -49,14 +49,22 @@ sum() { cksum <"$1" | awk '{print $1" "$2}'; }
 # Repo-relative paths of everything that goes into APP_HOME, in install order.
 # mod.json files first: Herdr places a mod by its mod.json the first time it
 # sees the folder ("place": "none" keeps it out of the shown layout). Then the
-# mods, so Herdr finds every mod the layout names once the layout lands.
+# mods, then themes, then layouts last, so Herdr finds every mod and theme the
+# layout names once the layout lands.
 repo_files() {
   (
     cd "$repo"
-    find mods -type f -name mod.json | LC_ALL=C sort
-    find mods -type f ! -name mod.json ! -name gpui-kit.d.ts ! -name jsconfig.json \
-      ! -name '*.pyc' ! -path '*/__pycache__/*' ! -path '*/art-src/*.png' | LC_ALL=C sort
-    ls themes/*.json layouts/*.svg layouts/*.json
+    local all
+    if git -C "$repo" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+      all="$(git -C "$repo" ls-files -- mods layouts themes)"
+    else
+      all="$(find mods layouts themes -type f)"
+    fi
+    printf '%s\n' "$all" | grep '^mods/.*/mod\.json$' | LC_ALL=C sort
+    printf '%s\n' "$all" | grep '^mods/' | grep -v '/mod\.json$' | grep -v -e '/gpui-kit\.d\.ts$' -e '/jsconfig\.json$' \
+      -e '\.pyc$' -e '/__pycache__/' -e '/art-src/.*\.png$' | LC_ALL=C sort
+    printf '%s\n' "$all" | grep -E '^themes/[^/]*\.json$' | LC_ALL=C sort
+    printf '%s\n' "$all" | grep -E '^layouts/[^/]*\.(svg|json)$' | LC_ALL=C sort
   )
 }
 

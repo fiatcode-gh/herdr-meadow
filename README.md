@@ -137,7 +137,7 @@ It merges what changed in Herdr's shipped `files`, `sheet-side`, `sheet-tabs`,
 `mod.clone` does), updates `upstream/`, and reports "no upstream changes",
 what it merged, or the conflicts it left marked in `mods/`. Review with
 `git diff`, run `herdr-app check mods/<name>` for each clone, then commit and
-`./install.sh`. `git checkout -- mods upstream` undoes it.
+`./install.sh`. `git checkout -- mods upstream && git clean -fd -- mods upstream` undoes it.
 
 ## Changing the pixel art
 

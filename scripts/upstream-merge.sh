@@ -15,7 +15,7 @@
 # Merged files and conflict markers are written into mods/ and the snapshots
 # in upstream/ are replaced by the new shipped files, so review the result with
 # `git diff`, fix any conflicts, test, then commit. To undo everything:
-# `git checkout -- mods upstream`.
+# `git checkout -- mods upstream && git clean -fd -- mods upstream`.
 #
 # Exit status: 0 no changes or merged cleanly, 1 conflicts, 2 cannot run.
 set -euo pipefail
