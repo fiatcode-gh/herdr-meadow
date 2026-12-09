@@ -1,0 +1,155 @@
+# Meadow
+
+A calm, solid layout for the [Herdr](https://herdr.dev) app. The sidebar, the
+work area and the Files/Changes panel sit on separate dark cards, the pane with
+the keyboard gets a sky-blue border, and a strip along the bottom keeps a small
+pixel creature for each of your agents: it walks while its agent works, stands
+with a `!` when it needs you, sits with a ✓ when it is done and sleeps when it
+is idle. Behind them the sky follows your clock and, if you tell it where you
+are, the weather.
+
+![Meadow](preview.png)
+
+Status never relies on colour alone: "needs you" is a `!` and "done" a dot or a
+✓ everywhere (sidebar, tabs, creatures), and the colours come from the
+Okabe-Ito palette, so Meadow reads the same with red-green colour blindness.
+
+## What's in it
+
+| Path | What it is |
+|---|---|
+| `layouts/meadow.json`, `layouts/meadow.svg` | the layout and its picture in Settings |
+| `themes/okabe-ito-night.json` | the theme Meadow uses |
+| `mods/meadow-sidebar` | spaces and agents in one list, `!` for "needs you" (from Herdr's `sheet-side`) |
+| `mods/meadow-tabs` | tab bar with the same status marks (from `sheet-tabs`) |
+| `mods/meadow-pane` | pane header with a divider line (from `sheet-pane`) |
+| `mods/meadow-files` | Files panel: Wrap toggle, Markdown shown formatted with a Source button, and ctrl-click on a file path in a terminal opens it here at its line (from `files`) |
+| `mods/meadow-toast` | notifications that also go to the desktop while Herdr is in the background (from `toast`) |
+| `mods/pasture` | the creature strip, its pixel art (`art/`) and the art's source (`art-src/`) |
+| `mods/resize` | an extra: a kitty-style resize mode for panes |
+| `upstream/`, `scripts/upstream-merge.sh` | the Herdr files the `meadow-*` mods were cloned from, and a script to merge Herdr's later changes into them |
+| `RECIPE.md` | the brief to build Meadow from scratch |
+
+What the mods reach outside Herdr:
+
+- `pasture` reads `pasture.json` from Herdr's folder and, with a place set and
+  the Weather switch on, asks [Open-Meteo](https://open-meteo.com) for the
+  current weather there at most every 30 minutes. Nothing else leaves the machine.
+- `meadow-toast` runs `notify-send` (and `herdr-app do` when you click Open).
+- `meadow-files` runs `test -d` on a ctrl-clicked path and reads the files you
+  open in it, like Herdr's own Files panel.
+
+## Install
+
+Needs Herdr 0.1.21 or later, started once (so `~/.config/herdr-app` exists).
+
+```sh
+git clone https://github.com/fiatcode-gh/herdr-meadow
+cd herdr-meadow
+./install.sh
+```
+
+Then pick Meadow in Settings > Look, or press `ctrl-shift-l` until it shows.
+`./install.sh /some/folder` installs into another Herdr folder (default:
+`$HERDR_APP_HOME`, else `~/.config/herdr-app`).
+
+The script copies the files into Herdr's folder; it doesn't symlink them,
+because Herdr doesn't hot-reload a symlinked mod folder. It never overwrites a
+file you changed since the last install, or one it didn't put there, unless you
+pass `--force`, and it never takes a name Herdr ships.
+
+`meadow-files` handles ctrl-clicks on file paths in terminals. The first time
+Herdr sees a mod with link rules while you're on one of your own layouts, it
+adds it to that layout's `link_handlers`; remove it there if you only want it
+in Meadow.
+
+### Weather
+
+The weather is off until you tell the pasture where you are. Create
+`~/.config/herdr-app/pasture.json`:
+
+```json
+{ "name": "Lisbon", "latitude": 38.72, "longitude": -9.14 }
+```
+
+It is read when the strip starts, so switch layouts (or restart Herdr) after
+creating or changing it. Meadow's "Weather" switch in Settings > Look turns it
+off again with no requests; "Creatures" hides the strip.
+
+The sun and moon follow fixed times of day (sunrise about 05:15, sunset about
+18:30) chosen near the equator; they don't shift with the seasons or your
+latitude.
+
+### Resize mode
+
+`resize` has no key of its own. To use it, add a key to the `"global"`
+section of Herdr's keys file:
+
+```json
+"ctrl-shift-r": "mod.open:resize"
+```
+
+Then arrows or `h j k l` move the focused pane's border (shift: further), and
+`Esc` or `Enter` leaves.
+
+### Desktop notifications (Linux)
+
+While the Herdr window isn't the active one, `meadow-toast` also sends each
+notification to the desktop with `notify-send` from libnotify, with an Open
+button that does what clicking the toast does. That needs a recent
+`notify-send` that knows `--action` (tested with libnotify 0.8.9) and a
+notification server that shows actions; KDE Plasma does. Without
+`notify-send` (macOS, Windows, a minimal Linux) only the in-window toast
+shows.
+
+## Update
+
+```sh
+git pull
+./install.sh
+```
+
+Herdr reloads the changed mods and the layout by itself.
+
+## Uninstall
+
+Switch to another layout first, then:
+
+```sh
+./install.sh --uninstall
+```
+
+It removes exactly what the install put there, keeps anything you edited since
+(say `--force` to remove those too) and leaves `pasture.json` alone.
+
+## After a Herdr update
+
+The five `meadow-*` mods are clones of mods Herdr ships, so Herdr's later fixes
+don't reach them by themselves. With a clean checkout:
+
+```sh
+scripts/upstream-merge.sh
+```
+
+It merges what changed in Herdr's shipped `files`, `sheet-side`, `sheet-tabs`,
+`sheet-pane` and `toast` since the version in `upstream/VERSION` into the clones
+(a three-way `git merge-file` per file, with Herdr's own paths renamed as
+`mod.clone` does), updates `upstream/`, and reports "no upstream changes",
+what it merged, or the conflicts it left marked in `mods/`. Review with
+`git diff`, run `herdr-app check mods/<name>` for each clone, then commit and
+`./install.sh`. `git checkout -- mods upstream` undoes it.
+
+## Changing the pixel art
+
+The creature sprites are generated from `mods/pasture/art-src/sprites.py`:
+
+```sh
+uv run --with pillow python mods/pasture/art-src/build.py
+```
+
+It rewrites the SVGs in `mods/pasture/art/` and puts review sheets in
+`/tmp/pasture-art/`. The sky art in `art/sky/` is drawn by hand.
+
+## License
+
+MIT, code and pixel art alike. See [LICENSE](LICENSE).

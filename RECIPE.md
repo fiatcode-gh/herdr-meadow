@@ -1,0 +1,202 @@
+# Meadow
+
+A solid, dark Herdr window in three rounded cards (sidebar, work area,
+Files/Changes panel) on a near-black frame, with a sky-blue border on whatever
+has the keyboard. Under the terminals a 44 px strip shows one small pixel
+creature per agent; its pose tells the agent's state without relying on
+colour, and behind it the sky follows the clock and the local weather.
+
+![Meadow](preview.png)
+
+## What you see
+
+Left to right, with 8 px of frame (`#0b0d11`) around and between everything
+and 10 px corners on every card and pane:
+
+- **Sidebar card**, 268 px wide (44–480), background `#181b21`, 1 px border
+  `#3a4150`:
+  - a 46 px top row: search/run box and sidebar button (Herdr's `sheet-side`
+    top);
+  - **Spaces**: each space with a coloured letter mark (`G`, `W`, `F`); the
+    list is only as tall as its rows (at most 60% of the column);
+  - right under the last space, a hairline, then **Agents** with a count and
+    a sort button, grouped as Needs you, Done, Working, Idle (folded); each
+    row is `space · tab`, an age (`<1m`) and a mark;
+  - a 32 px footer: the machine ("This computer") and settings.
+- **Work card**, the rest of the width, same colours, 8 px side padding:
+  - a 46 px tab bar: each tab with its program icon, name and a status mark;
+    on the right Files and Changes toggles and the window buttons (Linux and
+    Windows; macOS keeps its traffic lights at 12, 16);
+  - the panes of the active tab, each its own rounded frame with a 1 px
+    `#3a4150` border, 8 px apart; the focused pane's border is the accent
+    `#56b4e9`, the others are veiled 30%. Each pane has a 35 px header: icon,
+    name, folder (dim), a status mark, with a 1 px divider under it. The
+    terminal background is `#14161b`, fully opaque, padded 6 px top/bottom and
+    18 px left/right;
+  - 8 px gap, then the **pasture**: a 44 px strip with a 1 px border, then
+    8 px to the card's bottom edge.
+- **Panel card** (hidden until Files or Changes is clicked), 625 px (280–900):
+  a stack of Files and Changes.
+- Dividers between cards are 8 px and invisible until hovered (`#56b4e940`)
+  or dragged (`#56b4e980`).
+- Theme `okabe-ito-night`: background `#14161b`, text `#d4d8e0`, accent and
+  working `#56b4e9`, needs you `#e69f00`, done `#1fb58a`, idle `#7c8494`,
+  cursor `#e69f00`; the 16 ANSI colours are the Okabe-Ito set with an orange
+  red `#e0703a` and a blue-green `#1fb58a`.
+
+**The pasture**, inside its 42 px:
+
+- a sky gradient by time of day (from the machine clock): dawn 04:45, day
+  06:15, dusk 17:30, night 19:00; tinted with the accent, orange and pink at
+  low alpha, greyer under cloud;
+- a 9×9 art-pixel sun crossing in an arc from 05:15 to 18:30, a 7×7 moon from
+  18:45 to 05:00, stars at night (one per 120 px, every other one twinkling);
+- two to four pixel clouds drifting slowly (four to eight minutes there and
+  back), six darker ones under a grey sky;
+- weather from Open-Meteo: clear, overcast (grey sky, sun as a glow), fog (a
+  breathing mist band and low clouds), drizzle and rain (falling streaks),
+  snow (swaying flakes), storm (heavier rain and a faint flash about every 11
+  seconds);
+- a ground line in `#1fb58a44` with grass tufts every ~70 px;
+- the creatures, at 2 screen px per art pixel: a 16×16 body (32 px) standing
+  on the bottom edge, and a 12×12 speech bubble (24 px) at its head. Seven
+  fictional species, each with one fixed palette from the theme: Puff
+  (woolly, curly-horned), Capling (mushroom on stilts), Noodle (long and low),
+  Wisp (a small ghost), Nook (a house on legs, its window is the face), Sprig
+  (a walking seed), Flap (tiny, big leaf ears). An agent keeps its species as
+  long as it keeps its address.
+- With no agents: one Puff dozing in the middle at 60% opacity.
+
+## How it behaves
+
+- **Agent states**, the same in every place they show:
+  - working: a spinner in the sidebar row, tab and pane header; the creature
+    trots back and forth along its own lane (two-frame walk);
+  - needs you (blocked): an orange `!` badge in the sidebar and tab, never just
+    a dot; the creature stops, faces front and shows a yellow `!` bubble that
+    pulses gently;
+  - done: a blue-green dot; the creature sits with a ✓ bubble and hops once
+    (10 px) when the agent turns done;
+  - idle: the creature sleeps with a big and a small floating `z`.
+- Creatures share the strip's width, at least 60 px each. If more agents than
+  fit, the ones that need attention stay (needs you, done, working, idle) and
+  a `+N` chip on the right lists the rest in its tooltip.
+- Hover a creature: `agent name · space (state)`. Click: shows that agent.
+- Clicking a space, tab or agent selects it; the sidebar button folds the
+  sidebar to a 44 px rail (or hides it, per the option); folds of the agent
+  groups are kept per layout.
+- **Files panel**: a tree of the focused pane's folder; click a file to
+  preview it. Markdown shows formatted, with a **Source** chip to see the
+  text; other files show as read-only code with a **Wrap** chip (soft wrap, on
+  by default). Both choices are remembered.
+- **Ctrl-click a file path** in a terminal (with an optional `:line`): the
+  Files panel opens on it, at that line (as source). Folders, images, media,
+  archives, PDFs and remote paths go to the usual opener.
+- **Notifications**: Herdr's toasts, bottom right. While the window isn't
+  active, each one also goes to the desktop through `notify-send`, with an
+  Open button that runs the toast's action.
+- **Options** (Settings > Look): Sidebar button (fold to rail / hide), Space
+  marks (letter / colour), Helpers (shown / folded), Creatures (hides the
+  strip and its gap), Weather (no weather and no requests when off).
+- Animation is all native (`loop`, `frames`, `transition`). One script timer
+  ticks once a minute for the clock and, every 30 minutes, the weather; it
+  stops while the window is hidden or the strip is off.
+- Extra, `resize`: bound to a key, it opens a small popup at the top; arrows
+  or `h j k l` move the focused pane's border by 40 px (shift: 120), `Esc` or
+  `Enter` closes it.
+
+## Built from
+
+- `layouts/meadow.json` (cloned from Herdr's `main`): root `row`, padding 8,
+  background `canvas`, `theme: okabe-ito-night`, `colors` overriding
+  `background #14161b`, `canvas #0b0d11`, `chrome #181b21`,
+  `border #3a4150`; `terminal_opacity: 1`, `window_blur: false`,
+  `titlebar: none`, `link_handlers: ["meadow-files"]`,
+  `toast: "meadow-toast"`, `preview: layouts/meadow.svg`, the five `options`.
+  - `sidebar` column (chrome, border, radius 10): `sidebar-top` block
+    `meadow-sidebar {part: "top"}` 46 px with `window_drag`;
+    `sidebar-lists` block `meadow-sidebar {part: "lists"}`;
+    `sidebar-footer` block `meadow-sidebar {part: "foot"}` 32 px.
+  - `workspace` row: `work` column (chrome, border, radius 10, padding
+    [0, 8]) with `tabs` block `meadow-tabs` 46 px (`window_drag`), `main`
+    block `{tab: "active", pane: {...}}` with header mod `meadow-pane` (35
+    px, `program_background`), pane border 1 `border`, focus 1 `accent`,
+    veil 0.3, radius 10, gap 8, `lone: true`; `pasture-gap` 8 px;
+    `pasture` block (mod `pasture`, 44 px, border, radius 10); `work-bottom`
+    8 px. Then the hidden `panel` column with a stack `panel-body` of
+    `meadow-files {bare: true}` and Herdr's `changes {bare: true}`.
+  - The Creatures option's `off` value hides `pasture` and `pasture-gap`.
+- Mods (the `meadow-*` ones are `mod.clone`s of Herdr 0.1.21's, so their
+  `mods/<name>/` paths and overlay names carry the new name):
+  - `meadow-sidebar` (from `sheet-side`): adds `part: "lists"`, spaces and
+    agents in one block (spaces sized to fit, agents under a `border_t`
+    hairline); the space glyph is `!` for needs you, `●` for done; agent ages
+    use the core's `since`.
+  - `meadow-tabs` (from `sheet-tabs`): `statusMark`: a 14 px `!` badge
+    (`blocked` at 15% behind) or a 6 px `done` dot.
+  - `meadow-pane` (from `sheet-pane`): `border_b(1)` in `border`.
+  - `meadow-files` (from `files`): `TextView.markdown` for `.md`, `Wrap` and
+    `Source` chips in `localStorage`; `link.js` exports `handleLink`, sets
+    shared `meadow-files.open` `{path, line, at}` and runs `layout.select
+    {stack: "panel-body", child: "files"}` and `layout.show {id: "panel"}`;
+    `mod.json` has `link_handlers: [{kind: "file", pattern: "."}]`.
+  - `meadow-toast` (from `toast`): in `init`, when `window()?.active === false`
+    and not `checking()`, `exec("sh", ...)` runs `notify-send --app-name=Herdr
+    --urgency=… [--action=open=Open] title body` and, if Open was clicked,
+    `herdr-app do <action> <args>`.
+  - `pasture`: `agents()`, `spaces()`, `layoutOptions()`, `window()`,
+    `settings().zoom`, `readTextFile(appHome() + "/pasture.json")`,
+    `fetch("https://api.open-meteo.com/v1/forecast?latitude=…&longitude=…&current=weather_code&timezone=auto")`,
+    `run("agent.focus", {terminal})`, `localStorage` for species, resting
+    spots and the last weather.
+  - `resize`: a popup overlay (`overlay` in `mod.json`) that focuses its own
+    handle and runs `pane.resize {direction, px}` on keys.
+- Shipped mods it uses as they are: `changes` (in the panel), `agents` (the
+  sort menu) and `new-menu` (the tab bar's +), and assets from
+  `workspace-chrome`, `pane`, `tabs`, `files` and `changes`.
+- Art: `mods/pasture/art/*.svg`, one `<rect>` per pixel, generated by
+  `art-src/build.py` from the grids in `art-src/sprites.py` (species × poses
+  walk-a, walk-b, stand, sit, sleep; bubbles alert and check; `z`, `z-small`,
+  `tuft`); `art/sky/*.svg` (sun, moon, star, three clouds and their dark
+  versions, drizzle, rain, flake, flake-small) drawn by hand. Colours: the
+  theme's palette, greys, and the darker `#a77608`, `#1c8569`, `#955b7d`.
+
+## Watch out
+
+- A native `loop` swings back and forth, so falling rain is a sheet of drops
+  pushed down by `frames` of growing blank lines, not a loop; and a loop runs
+  on one shared clock, so a creature that starts walking measures where the
+  loop is (a hidden probe with the same loop reports its width) and slides
+  onto it instead of jumping.
+- Two blocks split by weight leave an empty band under a short Spaces list;
+  that is why the sidebar draws spaces and agents in one `lists` block.
+- `localStorage` belongs to a mod name: renaming a clone resets its saved
+  choices (Files' Wrap/Source, the sidebar's folds, the pasture's species).
+- An agent whose first report is `done` shows as idle; done needs working
+  first. Agents outside a Herdr space don't appear in `agents()`.
+- `pasture.json` is read when the strip starts; the sun and moon times are
+  fixed (set near the equator), not computed from the place.
+- `notify-send --action` needs a recent libnotify and a notification server
+  with actions; without it only the in-window toast shows.
+- Up to about one creature per 60 px; the rest go into `+N`.
+- `resize` has no key until the person binds one (`"ctrl-shift-r":
+  "mod.open:resize"` in the global section).
+
+## Done when
+
+- `herdr-app check mods/<name>` passes for `meadow-sidebar`, `meadow-tabs`,
+  `meadow-pane`, `meadow-files`, `meadow-toast`, `pasture` and `resize`;
+  `layout.switch {name: "meadow"}` shows it and `herdr-app status` has no
+  errors.
+- With four agents reporting working, blocked, done and idle, the strip shows
+  a walking, a standing (`!` bubble), a sitting (✓ bubble) and a sleeping
+  (`z`) creature, and the sidebar and tabs show a spinner, `!`, a dot.
+- A working agent turning done makes its creature hop once.
+- Clicking a creature shows its agent; Creatures off hides the strip and its
+  gap.
+- With `pasture.json` set, one request goes to Open-Meteo and its weather
+  shows; with Weather off or no file, no request and only the clock sky.
+- Ctrl-clicking `src/app.ts:12` in a terminal opens Files at line 12; a
+  Markdown file opens formatted and Source switches to its text.
+- With the window in the background, a finished agent also shows a desktop
+  notification whose Open button shows that agent.
