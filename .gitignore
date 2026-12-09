@@ -1,0 +1,7 @@
+# Herdr writes these into every mod folder it loads.
+gpui-kit.d.ts
+jsconfig.json
+# Sprite build leftovers (review sheets go to /tmp/pasture-art).
+__pycache__/
+*.pyc
+/mods/pasture/art-src/*.png
