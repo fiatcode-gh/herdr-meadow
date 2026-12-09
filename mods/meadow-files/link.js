@@ -7,7 +7,8 @@ const ELSEWHERE = /\.(png|jpe?g|gif|webp|avif|heic|bmp|ico|pdf|mp[34]|mkv|webm|m
 export async function handleLink({ link }) {
   if (link.kind !== "file" || !link.path || ELSEWHERE.test(link.path)) return "pass";
   if ((await exec("test", ["-d", link.path])).code === 0) return "pass";
-  setShared("meadow-files.open", { path: link.path, line: link.line ?? 1, at: Date.now() });
+  // No line: Markdown opens formatted; with one, the panel shows the source at that line.
+  setShared("meadow-files.open", { path: link.path, line: link.line ?? null, at: Date.now() });
   run("layout.select", { stack: "panel-body", child: "files" });
   run("layout.show", { id: "panel" });
   return "handled";

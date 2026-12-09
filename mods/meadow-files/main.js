@@ -1,6 +1,6 @@
 // A lazy file browser for the focused pane's folder, with bounded read-only previews.
 import { View, div, svg } from "gpui-kit";
-import { v_flex, h_flex, Editor, EditorState } from "gpui-base";
+import { v_flex, h_flex, Editor, EditorState, TextView } from "gpui-base";
 import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, settings, window, props, shared } from "herdr";
 
 // Shared key link.js writes to ask this panel to open a file: { path, line, at }.
@@ -59,7 +59,8 @@ function location() {
 const key = () => JSON.stringify(location());
 // Absolute paths (from a terminal link) are used as they are.
 const under = (root, path) => path.startsWith("/") ? path : `${root.endsWith("/") ? root : root + "/"}${path}`;
-const LANG = { ts: "js", tsx: "js", mts: "js", cts: "js", jsx: "js", mjs: "js", toml: "yaml", jsonc: "json", svelte: "html", vue: "html" };
+const LANG = { ts: "js", tsx: "js", mts: "js", cts: "js", jsx: "js", mjs: "js", toml: "yaml", jsonc: "json", svelte: "html", vue: "html", markdown: "md" };
+const MARKDOWN = /\.(md|markdown)$/i;
 const PER_FOLDER = 500, TOTAL = 5000;
 
 async function directory(path, on) {
@@ -236,8 +237,10 @@ export default class Files extends View {
     cx.notify();
   }
 
+  // line: a link asked for this file at a line, so it shows as source there even when it's Markdown.
   show(path, cx, line) {
-    this.code?.release(); this.code = null; this.file = path; this.fileError = null;
+    this.code?.release(); this.code = null; this.markdown = null; this.file = path; this.fileError = null;
+    this.sourceView = line != null || this.source();
     if (!path || !cx) return;
     const context = this.context, root = this.root, on = this.on;
     cx.spawn(async cx => {
@@ -247,9 +250,11 @@ export default class Files extends View {
         if (text === null) { this.fileError = "This file is no longer available"; return; }
         if (text.includes("\0")) { this.fileError = "Binary file · no text preview"; return; }
         const t = theme(), ext = path.includes(".") ? path.split(".").pop() : "txt";
-        this.code = EditorState.new({ language: LANG[ext] ?? ext, readonly: true, soft_wrap: this.wrap(),
-          value: text.length > 400000 ? text.slice(0, 400000) + "\n… (file truncated)" : text,
-          syntax: { keyword: t.ansi5, string: t.ansi2, comment: t.dim, function: t.ansi4, type: t.ansi3, number: t.ansi1, constant: t.ansi6 } });
+        const value = text.length > 400000 ? text.slice(0, 400000) + "\n… (file truncated)" : text;
+        if (MARKDOWN.test(path)) this.markdown = value;
+        this.code = EditorState.new({ language: LANG[ext] ?? ext, readonly: true, soft_wrap: this.wrap(), value,
+          syntax: { keyword: t.ansi5, string: t.ansi2, comment: t.dim, function: t.ansi4, type: t.ansi3, number: t.ansi1, constant: t.ansi6,
+            heading: t.accent, code: t.ansi6, link: t.ansi4, quote: t.muted, list: t.ansi3 } });
         if (line > 1) {
           let at = 0;
           for (let n = 1; n < line && at !== -1; n++) at = text.indexOf("\n", at) + 1 || -1;
@@ -287,6 +292,19 @@ export default class Files extends View {
 
   // Soft wrap is on unless the person turned it off; kept across restarts.
   wrap() { return localStorage.getItem("wrap") !== "0"; }
+  // Markdown shows formatted unless the person chose its source; kept across restarts.
+  source() { return localStorage.getItem("source") === "1"; }
+  toggleSource() {
+    if (this.markdown == null) return;
+    this.sourceView = !this.sourceView;
+    localStorage.setItem("source", this.sourceView ? "1" : "0");
+  }
+
+  chip(t, id, label, on, action) {
+    return div().id(id).flex_none().px(6).py(1).rounded(5).cursor_pointer().text_size(11.5)
+      .text_color(on ? t.accent : t.dim).border_1().border_color(on ? t.accent : t.border).hover(s => s.bg(t.hover))
+      .on_click(action).child(label);
+  }
 
   render(cx) {
     if (key() !== this.context?.key) this.refresh(cx);
@@ -295,6 +313,7 @@ export default class Files extends View {
     const t = theme();
     const font = this.code ? settings() : null;
     const bare = props()?.bare === true;
+    const formatted = this.markdown != null && !this.sourceView;
     return v_flex().id("files").size_full().min_h(0).overflow_hidden().text_color(t.foreground).text_size(13)
       .when(!bare, el => el.rounded(10).bg(t.background).border_1().border_color(t.border))
       .child(h_flex().h(bare ? 32 : 42).flex_none().px(14).gap(8).items_center()
@@ -303,15 +322,18 @@ export default class Files extends View {
         .when(Boolean(this.file), el => el.child(div().id("files-back").w(20).cursor_pointer().text_color(t.muted).on_click((_e, cx) => { this.show(null); cx.notify(); }).child("←")))
         .child((bare ? div().font_medium() : div().font_semibold()).child("Files"))
         .child(div().flex_1().min_w(0).truncate().text_right().text_size(bare ? 12.5 : 12).text_color(t.dim).child(this.file ?? this.root?.split(/[\\/]/).pop() ?? ""))
-        .when(Boolean(this.code), el => el.child(div().id("files-wrap").flex_none().px(6).py(1).rounded(5).cursor_pointer().text_size(11.5)
-          .text_color(this.wrap() ? t.accent : t.dim).border_1().border_color(this.wrap() ? t.accent : t.border).hover(s => s.bg(t.hover))
-          .on_click((_e, cx) => { const wrap = !this.wrap(); localStorage.setItem("wrap", wrap ? "1" : "0"); this.code?.set_soft_wrap(wrap); cx.notify(); })
-          .child("Wrap"))))
+        .when(this.markdown != null, el => el.child(this.chip(t, "files-source", "Source", this.sourceView,
+          (_e, cx) => { this.toggleSource(); cx.notify(); })))
+        .when(Boolean(this.code) && !formatted, el => el.child(this.chip(t, "files-wrap", "Wrap", this.wrap(),
+          (_e, cx) => { const wrap = !this.wrap(); localStorage.setItem("wrap", wrap ? "1" : "0"); this.code?.set_soft_wrap(wrap); cx.notify(); }))))
       .when(!this.file, el => el.child(v_flex().id("files-tree").flex_1().min_h(0).overflow_y_scrollbar().p(6).children(this.rows("", 0, [], t))
         .when(Boolean(this.error) || !this.entries.get("")?.length, el => el.child(div().p(8).text_size(12).text_color(t.dim).child(this.error || (this.loading ? "Loading files…" : this.root ? "No files" : "No folder"))))
         .when(this.limited, el => el.child(div().p(8).text_size(11).text_color(t.dim).child("File list limited to 500 entries per folder and 5,000 total")))))
-      .when(Boolean(this.file), el => el.child(this.code
-        ? Editor.new(this.code).font_family(font.font_family).text_size(font.font_size).flex_1().min_h(0)
-        : div().p(12).text_color(t.dim).child(this.fileError || "Loading file…")));
+      .when(Boolean(this.file), el => el.child(formatted
+        ? v_flex().id("files-markdown").flex_1().min_h(0).overflow_y_scrollbar().px(18).py(12).text_size(13.5)
+          .child(TextView.markdown(`files-md-${this.file}`, this.markdown).selectable(true))
+        : this.code
+          ? Editor.new(this.code).font_family(font.font_family).text_size(font.font_size).flex_1().min_h(0)
+          : div().p(12).text_color(t.dim).child(this.fileError || "Loading file…")));
   }
 }

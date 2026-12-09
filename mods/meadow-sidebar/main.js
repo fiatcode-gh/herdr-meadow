@@ -12,10 +12,11 @@ export default class SheetSide extends View {
     if (options?.menu) { this.menu = new SidebarMenu(options, cx); return; }
     this.part = options?.part ?? "spaces";
     const persist = !checking();
-    if (this.part === "spaces") {
+    if (this.part === "spaces" || this.part === "lists") {
       this.spaces = new SpaceList(cx, persist);
       this.scroll = ScrollHandle.new();
-    } else if (this.part === "agents") {
+    }
+    if (this.part === "agents" || this.part === "lists") {
       this.agents = new AgentList(cx, persist);
     }
   }
@@ -99,7 +100,8 @@ export default class SheetSide extends View {
     cx.notify();
   }
 
-  spaceList(t, narrow, mac, width) {
+  // fit: the list takes the height its rows need, up to 60% of the block, instead of filling it.
+  spaceList(t, narrow, mac, width, fit = false) {
     const searchRow = mac && !narrow && !window()?.fullscreen;
     const allSpaces = spaces();
     const spaceRows = this.spaces.rows(t, narrow, allSpaces);
@@ -110,7 +112,9 @@ export default class SheetSide extends View {
       this.narrow = narrow;
       this.revealSpace();
     }
-    return v_flex().size_full().min_h(0).text_size(13)
+    return v_flex().min_h(0).text_size(13)
+      .when(fit, el => el.w_full().max_h("60%").flex_initial())
+      .when(!fit, el => el.size_full())
       .on_window_mouse_move((e, cx) => {
         if (e.pressed_button !== "left") this.cancelSpaceDrag(cx);
       })
@@ -118,7 +122,9 @@ export default class SheetSide extends View {
       .child(this.heading(t, narrow ? "" : "Spaces").mt(1).mx(narrow ? 0 : 8)
         .when(narrow, el => el.justify_center().px(0))
         .child(this.button(t, "sheet-new-space", "plus", "New space", () => run("space.new"))))
-      .child(v_flex().id("sheet-spaces").flex_1().min_h(0).px(narrow ? 0 : 8)
+      .child(v_flex().id("sheet-spaces").min_h(0).px(narrow ? 0 : 8)
+        .when(fit, el => el.flex_initial())
+        .when(!fit, el => el.flex_1())
         .overflow_y_scrollbar().mode("hover").track_scroll(this.scroll)
         .on_size_change((_size, cx) => {
           if (this.spaces.activeAt < 0) return;
@@ -129,13 +135,16 @@ export default class SheetSide extends View {
         .children(spaceRows));
   }
 
-  agentList(t, narrow) {
+  // fit: the agents follow the spaces in the same block, under the same hairline as the footer's.
+  agentList(t, narrow, fit = false) {
     const grouped = groupedBySpace();
     const sort = this.button(t, "sheet-agent-sort", grouped ? "layers" : "clock",
       `Sort agents: ${grouped ? "Grouped by space" : "Priority"}`,
       () => openOverlay({ mod: "agents", kind: "popup", width: 200, height: 140, props: { sortMenu: true } }));
-    return v_flex().size_full().min_h(0).text_size(13)
-      .when(!narrow, el => el.child(this.heading(t, this.agentsTitle(t)).mx(8).mt(6).child(sort)))
+    return v_flex().min_h(0).text_size(13)
+      .when(fit, el => el.w_full().flex_1().mt(6).border_t(1).border_color(t.border))
+      .when(!fit, el => el.size_full())
+      .when(!narrow, el => el.child(this.heading(t, this.agentsTitle(t)).mx(8).mt(fit ? 2 : 6).child(sort)))
       .when(!narrow && agents().length === 0, el => el.child(div().px(16).text_size(12).line_height("18px").text_color(t.dim)
         .tooltip("Older versions and agents inside tmux may not report it.")
         .child("Agents show up here once they report their status.")))
@@ -144,6 +153,14 @@ export default class SheetSide extends View {
       .when(narrow, el => el.child(h_flex().h(28).flex_none().items_center().justify_center()
         .child(div().id("sheet-agents-expand").text_color(t.dim).hover(s => s.text_color(t.foreground)).tooltip("Expand sidebar")
           .on_click(toggleSidebar).child("»"))));
+  }
+
+  // Spaces and agents in one block, so the agents start right under the last space and get
+  // the rest of the column. Two blocks split by weight leave an empty band under a short list.
+  lists(t, narrow, mac, width) {
+    return v_flex().size_full().min_h(0)
+      .child(this.spaceList(t, narrow, mac, width, true))
+      .child(this.agentList(t, narrow, true));
   }
 
   render() {
@@ -158,6 +175,7 @@ export default class SheetSide extends View {
       case "top": return this.top(t, narrow, window()?.platform === "macos", width);
       case "foot": return this.footer(t, narrow);
       case "agents": return this.agents ? this.agentList(t, narrow) : div().size_full();
+      case "lists": return this.agents ? this.lists(t, narrow, window()?.platform === "macos", width) : div().size_full();
       default: return this.spaces ? this.spaceList(t, narrow, window()?.platform === "macos", width) : div().size_full();
     }
   }
