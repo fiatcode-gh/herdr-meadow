@@ -1,7 +1,10 @@
 // A lazy file browser for the focused pane's folder, with bounded read-only previews.
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, Editor, EditorState } from "gpui-base";
-import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, settings, window, props } from "herdr";
+import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, settings, window, props, shared } from "herdr";
+
+// Shared key link.js writes to ask this panel to open a file: { path, line, at }.
+const OPEN = "meadow-files.open";
 
 // The panels share data in one VM, but their host tasks belong to separate copies.
 const scans = globalThis[Symbol.for("herdr.repoStatus.v2")] ??= new Map();
@@ -54,7 +57,8 @@ function location() {
   return { cwd: pane?.cwd || f?.cwd || space?.folder, on, space: space?.id };
 }
 const key = () => JSON.stringify(location());
-const under = (root, path) => `${root.endsWith("/") ? root : root + "/"}${path}`;
+// Absolute paths (from a terminal link) are used as they are.
+const under = (root, path) => path.startsWith("/") ? path : `${root.endsWith("/") ? root : root + "/"}${path}`;
 const LANG = { ts: "js", tsx: "js", mts: "js", cts: "js", jsx: "js", mjs: "js", toml: "yaml", jsonc: "json", svelte: "html", vue: "html" };
 const PER_FOLDER = 500, TOTAL = 5000;
 
@@ -87,6 +91,7 @@ export default class Files extends View {
   init(_props, cx) {
     this.saved = new Map();
     this.entries = new Map(); this.folders = new Set(); this.pending = new Set(); this.marks = {};
+    this.openedAt = shared(OPEN)?.at; // a request from before this copy started is stale
     this.refresh(cx);
     cx.timer.every(500, cx => this.refreshIfDue(cx));
   }
@@ -231,7 +236,7 @@ export default class Files extends View {
     cx.notify();
   }
 
-  show(path, cx) {
+  show(path, cx, line) {
     this.code?.release(); this.code = null; this.file = path; this.fileError = null;
     if (!path || !cx) return;
     const context = this.context, root = this.root, on = this.on;
@@ -245,9 +250,23 @@ export default class Files extends View {
         this.code = EditorState.new({ language: LANG[ext] ?? ext, readonly: true, soft_wrap: this.wrap(),
           value: text.length > 400000 ? text.slice(0, 400000) + "\n… (file truncated)" : text,
           syntax: { keyword: t.ansi5, string: t.ansi2, comment: t.dim, function: t.ansi4, type: t.ansi3, number: t.ansi1, constant: t.ansi6 } });
+        if (line > 1) {
+          let at = 0;
+          for (let n = 1; n < line && at !== -1; n++) at = text.indexOf("\n", at) + 1 || -1;
+          if (at > 0) this.code.set_selected_range({ start: at, end: at });
+        }
       } catch { if (this.file === path && this.current(context)) this.fileError = "Cannot preview this file (binary, too large, or unreadable)"; }
       finally { cx.notify(); }
     });
+  }
+
+  openRequested(cx) {
+    const request = shared(OPEN);
+    if (!request || request.at === this.openedAt) return;
+    this.openedAt = request.at;
+    const root = this.root?.endsWith("/") ? this.root : `${this.root}/`;
+    const path = this.root && request.path.startsWith(root) ? request.path.slice(root.length) : request.path;
+    this.show(path, cx, request.line);
   }
 
   rows(prefix, depth, out, t) {
@@ -272,6 +291,7 @@ export default class Files extends View {
   render(cx) {
     if (key() !== this.context?.key) this.refresh(cx);
     else this.refreshIfDue(cx);
+    this.openRequested(cx);
     const t = theme();
     const font = this.code ? settings() : null;
     const bare = props()?.bare === true;
