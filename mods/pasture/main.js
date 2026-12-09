@@ -9,7 +9,9 @@
 //
 // Behind them, the sky follows the local clock (dawn, day, dusk, night: a sun
 // or moon crossing the strip, stars at night) with clouds drifting by, and the
-// weather where the user is (config.json), from Open-Meteo.
+// weather from Open-Meteo where the user is: `pasture.json` in the app's
+// folder, the person's own file, never shipped with the mod. Without it there
+// is no weather and no request.
 //
 // Every movement is native (`loop`, `frames`, `transition`). The one timer
 // ticks once a minute for the clock and, every 30 minutes of that, the
@@ -130,7 +132,7 @@ export default class Pasture extends View {
     this.placed = new Set(); // addresses whose creature was on screen last render
     this.minutes = this.clockMinutes();
     this.clock = null;
-    this.place = null;       // { latitude, longitude } from config.json
+    this.place = null;       // { latitude, longitude } from pasture.json
     this.weather = null;     // { at, code, url } from the last answer, null when it failed
     this.asked = 0;          // when the last request went out
     this.rect = PathBuilder.fill().move_to("0%", "0%").line_to("100%", "0%").line_to("100%", "100%").line_to("0%", "100%").close().build();
@@ -168,9 +170,10 @@ export default class Pasture extends View {
     return date.getHours() * 60 + date.getMinutes();
   }
 
+  /** The person's place, from `<app folder>/pasture.json`: { "name", "latitude", "longitude" }. */
   async readPlace() {
     try {
-      const c = JSON.parse((await readTextFile(`${appHome()}/mods/pasture/config.json`)) ?? "null");
+      const c = JSON.parse((await readTextFile(`${appHome()}/pasture.json`)) ?? "null");
       if (Number.isFinite(c?.latitude) && Number.isFinite(c?.longitude)) return { latitude: c.latitude, longitude: c.longitude };
     } catch {}
     return null;
