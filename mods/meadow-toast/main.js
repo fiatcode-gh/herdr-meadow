@@ -20,8 +20,10 @@ export default class Toast extends View {
     send.push(p.title ?? "Herdr");
     if (p.body) send.push(p.body);
     // notify-send waits for a click when it has an action. The shell outlives this toast
-    // (it closes after a few seconds), so a late click still runs the action.
-    exec("sh", ["-c", 'name=$0 args=$1; shift; [ "$(notify-send "$@")" = open ] && herdr-app do "$name" "$args" >/dev/null',
+    // (it closes after a few seconds), so a late click still runs the action. `timeout`
+    // ends that wait after 10 minutes: exec's own timeout stops waiting but would leave
+    // notify-send running, one stray process per notification nobody dismissed.
+    exec("sh", ["-c", 'name=$0 args=$1; shift; [ "$(timeout 590 notify-send "$@")" = open ] && herdr-app do "$name" "$args" >/dev/null',
       p.action?.name ?? "", JSON.stringify(p.action?.args ?? {}), ...send], { timeout: 600000 })
       .catch(() => {});
   }
