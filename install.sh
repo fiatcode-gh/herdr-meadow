@@ -36,7 +36,7 @@ while [ $# -gt 0 ]; do
   shift
 done
 home="${home:-${HERDR_APP_HOME:-$HOME/.config/herdr-app}}"
-repo="$(cd "$(dirname "$0")" && pwd)"
+repo="$(cd "$(dirname "$0")" && pwd -P)"
 manifest="$home/.herdr-meadow-manifest"
 
 if [ ! -d "$home" ]; then
@@ -55,11 +55,14 @@ repo_files() {
   (
     cd "$repo"
     local all
-    if git -C "$repo" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+    # Git mode only when the repo is its own checkout, not a copy inside
+    # another one. Tracked files deleted on disk are skipped.
+    if [ "$(git -C "$repo" rev-parse --show-toplevel 2>/dev/null)" = "$repo" ]; then
       all="$(git -C "$repo" ls-files -- mods layouts themes)"
     else
       all="$(find mods layouts themes -type f)"
     fi
+    all="$(printf '%s\n' "$all" | while IFS= read -r f; do if [ -f "$f" ]; then printf '%s\n' "$f"; fi; done)"
     printf '%s\n' "$all" | grep '^mods/.*/mod\.json$' | LC_ALL=C sort
     printf '%s\n' "$all" | grep '^mods/' | grep -v '/mod\.json$' | grep -v -e '/gpui-kit\.d\.ts$' -e '/jsconfig\.json$' \
       -e '\.pyc$' -e '/__pycache__/' -e '/art-src/.*\.png$' | LC_ALL=C sort

@@ -148,7 +148,9 @@ uv run --with pillow python mods/pasture/art-src/build.py
 ```
 
 It rewrites the SVGs in `mods/pasture/art/` and puts review sheets in
-`/tmp/pasture-art/`. The sky art in `art/sky/` is drawn by hand.
+`/tmp/pasture-art/`. The sky art in `art/sky/` is drawn by hand. In a git
+checkout, `install.sh` copies only tracked files, so `git add` a new sprite
+before you install it.
 
 ## License
 
