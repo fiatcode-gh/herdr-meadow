@@ -92,9 +92,7 @@ and 10 px corners on every card and pane:
 - **Ctrl-click a file path** in a terminal (with an optional `:line`): the
   Files panel opens on it, at that line (as source). Folders, images, media,
   archives, PDFs and remote paths go to the usual opener.
-- **Notifications**: Herdr's toasts, bottom right. While the window isn't
-  active, each one also goes to the desktop through `notify-send`, with an
-  Open button that runs the toast's action.
+- **Notifications**: Herdr's own toasts, bottom right.
 - **Options** (Settings > Look): Sidebar button (fold to rail / hide), Space
   marks (letter / colour), Helpers (shown / folded), Creatures (hides the
   strip and its gap), Weather (no weather and no requests when off).
@@ -112,7 +110,7 @@ and 10 px corners on every card and pane:
   `background #14161b`, `canvas #0b0d11`, `chrome #181b21`,
   `border #3a4150`; `terminal_opacity: 1`, `window_blur: false`,
   `titlebar: none`, `link_handlers: ["meadow-files"]`,
-  `toast: "meadow-toast"`, `preview: layouts/meadow.svg`, the five `options`.
+  `preview: layouts/meadow.svg`, the five `options`.
   - `sidebar` column (chrome, border, radius 10): `sidebar-top` block
     `meadow-sidebar {part: "top"}` 46 px with `window_drag`;
     `sidebar-lists` block `meadow-sidebar {part: "lists"}`;
@@ -140,10 +138,6 @@ and 10 px corners on every card and pane:
     shared `meadow-files.open` `{path, line, at}` and runs `layout.select
     {stack: "panel-body", child: "files"}` and `layout.show {id: "panel"}`;
     `mod.json` has `link_handlers: [{kind: "file", pattern: "."}]`.
-  - `meadow-toast` (from `toast`): in `init`, when `window()?.active === false`
-    and not `checking()`, `exec("sh", ...)` runs `notify-send --app-name=Herdr
-    --urgency=… [--action=open=Open] title body` and, if Open was clicked,
-    `herdr-app do <action> <args>`.
   - `pasture`: `agents()`, `spaces()`, `layoutOptions()`, `window()`,
     `settings().zoom`, `readTextFile(appHome() + "/pasture.json")`,
     `fetch("https://api.open-meteo.com/v1/forecast?latitude=…&longitude=…&current=weather_code&timezone=auto")`,
@@ -178,8 +172,6 @@ and 10 px corners on every card and pane:
   first. Agents outside a Herdr space don't appear in `agents()`.
 - `pasture.json` is read when the strip starts; the sun and moon times are
   fixed (set near the equator), not computed from the place.
-- `notify-send --action` needs a recent libnotify and a notification server
-  with actions; without it only the in-window toast shows.
 - Up to about one creature per 60 px; the rest go into `+N`.
 - `resize` has no key until the person binds one (`"ctrl-shift-r":
   "mod.open:resize"` in the global section).
@@ -187,7 +179,7 @@ and 10 px corners on every card and pane:
 ## Done when
 
 - `herdr-app check mods/<name>` passes for `meadow-sidebar`, `meadow-tabs`,
-  `meadow-pane`, `meadow-files`, `meadow-toast`, `pasture` and `resize`;
+  `meadow-pane`, `meadow-files`, `pasture` and `resize`;
   `layout.switch {name: "meadow"}` shows it and `herdr-app status` has no
   errors.
 - With four agents reporting working, blocked, done and idle, the strip shows
@@ -200,5 +192,3 @@ and 10 px corners on every card and pane:
   shows; with Weather off or no file, no request and only the clock sky.
 - Ctrl-clicking `src/app.ts:12` in a terminal opens Files at line 12; a
   Markdown file opens formatted and Source switches to its text.
-- With the window in the background, a finished agent also shows a desktop
-  notification whose Open button shows that agent.

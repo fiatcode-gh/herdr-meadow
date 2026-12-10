@@ -330,6 +330,5 @@
   "link_handlers": [
     "meadow-files"
   ],
-  "window_blur": false,
-  "toast": "meadow-toast"
+  "window_blur": false
 }
