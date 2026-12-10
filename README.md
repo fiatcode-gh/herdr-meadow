@@ -27,6 +27,7 @@ Okabe-Ito palette, so Meadow reads the same with red-green colour blindness.
 | `mods/pasture` | the creature strip, its pixel art (`art/`) and the art's source (`art-src/`) |
 | `mods/resize` | an extra: a kitty-style resize mode for panes |
 | `upstream/`, `scripts/upstream-merge.sh` | the Herdr files the `meadow-*` mods were cloned from, and a script to merge Herdr's later changes into them |
+| `scripts/pasture-check.js` | checks the pasture's walk and hops the way Herdr plays them: each walk stays in its lane and under its speed, no two walkers alike, never two creatures in the air, greetings and cheers played once and in time (`node scripts/pasture-check.js`) |
 | `RECIPE.md` | the brief to build Meadow from scratch |
 
 What the mods reach outside Herdr:

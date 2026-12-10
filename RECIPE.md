@@ -71,13 +71,23 @@ and 10 px corners on every card and pane:
 
 - **Agent states**, the same in every place they show:
   - working: a spinner in the sidebar row, tab and pane header; the creature
-    trots back and forth along its own lane (two-frame walk);
+    walks back and forth over its own stretch of its lane, at its own pace and
+    its own way round (two-frame walk), so no two walk alike, and now and then
+    does a small happy skip (4 px);
   - needs you (blocked): an orange `!` badge in the sidebar and tab, never just
     a dot; the creature stops, faces front and shows a yellow `!` bubble that
-    pulses gently;
-  - done: a blue-green dot; the creature sits with a ✓ bubble and hops once
-    (10 px) when the agent turns done;
+    pulses gently, and hops about every 5 s;
+  - done: a blue-green dot; the creature sits with a ✓ bubble and hops (8 px)
+    about every 10 s for as long as it is done;
   - idle: the creature sleeps with a big and a small floating `z`.
+- No two creatures are ever in the air at once: hops take turns, and with many
+  creatures each hops less often, but at least once a minute. Only the body
+  hops; bubbles stay put.
+- Creatures notice each other: when a new agent's creature appears, its awake
+  neighbours each hop once to greet it; when an agent turns done, its awake
+  neighbours each do one small skip. Each takes its turn within about 10 s,
+  about 3 s more for each earlier greeting or cheer still waiting; one that
+  would wait over 30 s is dropped; none as the strip starts.
 - Creatures share the strip's width, at least 60 px each. If more agents than
   fit, the ones that need attention stay (needs you, done, working, idle) and
   a `+N` chip on the right lists the rest in its tooltip.
@@ -156,14 +166,35 @@ and 10 px corners on every card and pane:
   `tuft`); `art/sky/*.svg` (sun, moon, star, three clouds and their dark
   versions, drizzle, rain, flake, flake-small) drawn by hand. Colours: the
   theme's palette, greys, and the darker `#a77608`, `#1c8569`, `#955b7d`.
+- Pasture walk: `mods/pasture/walk.js`, one native `left` loop per working
+  creature, ease-in-out. Its period comes from a ladder of 12 rungs 10 % apart,
+  each creature on the strip on its own rung (up to 12), so no two share a
+  period; a creature keeps its rung while others come and go; its stretch of
+  the lane and its way round come from the agent's address hash (`hash.js`,
+  salted `:walk`). It averages 9–14 px/s where the lane allows, so it is
+  never faster than 42 px/s. `scripts/pasture-check.js` samples it.
+- Pasture hops: `mods/pasture/hops.js`. Each body stands on a spacer of blank
+  text lines that native `frames` (40 ms, one 60 s cycle of 1500 strings, on
+  the clock every view shares) shorten for a hop. The cycle is 20 rounds of
+  five 600 ms slots, four for repeated hops and one kept, one creature per
+  slot; needs you hops 12 times a minute, done 6, working 5–8 skips (hashed),
+  fewer when they do not fit. The kept slot of each round holds greetings and
+  cheers: a hidden probe's `frames` count the 3 s rounds, its report places
+  them in the next free rounds they can reach within 30 s, and the report
+  after their round takes them out again, so each plays once.
 
 ## Watch out
 
 - A native `loop` swings back and forth, so falling rain is a sheet of drops
   pushed down by `frames` of growing blank lines, not a loop; and a loop runs
   on one shared clock, so a creature that starts walking measures where the
-  loop is (a hidden probe with the same loop reports its width) and slides
-  onto it instead of jumping.
+  loop is (a hidden probe with the same loop, a pixel wider, reports its
+  width) and slides onto it instead of jumping.
+- A hop moves only the body: bubbles touch the strip's top and would be cut
+  off. A `frames` list plays on the shared clock, so rendering the same list
+  again never restarts it: hops keep their place through status updates.
+- Greetings and cheers wait 5 s after the strip starts and are dropped while
+  it is hidden or after 30 s of waiting.
 - Two blocks split by weight leave an empty band under a short Spaces list;
   that is why the sidebar draws spaces and agents in one `lists` block.
 - `localStorage` belongs to a mod name: renaming a clone resets its saved
@@ -182,10 +213,14 @@ and 10 px corners on every card and pane:
   `meadow-pane`, `meadow-files`, `pasture` and `resize`;
   `layout.switch {name: "meadow"}` shows it and `herdr-app status` has no
   errors.
+- `node scripts/pasture-check.js` prints PASS.
 - With four agents reporting working, blocked, done and idle, the strip shows
   a walking, a standing (`!` bubble), a sitting (✓ bubble) and a sleeping
   (`z`) creature, and the sidebar and tabs show a spinner, `!`, a dot.
-- A working agent turning done makes its creature hop once.
+- A done creature hops about every 10 s and a needs-you one about every 5 s,
+  never two in the air at once.
+- A new agent is greeted by its neighbours (one hop each), a finishing one
+  cheered (one skip each).
 - Clicking a creature shows its agent; Creatures off hides the strip and its
   gap.
 - With `pasture.json` set, one request goes to Open-Meteo and its weather

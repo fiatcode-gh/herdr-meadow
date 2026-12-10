@@ -1,0 +1,631 @@
+// Checks the pasture's motion the way Herdr plays it, from the same pure code
+// the mod runs (`mods/pasture/walk.js`): every walk stays inside its lane, no
+// faster than WALK_MAX on average (so no faster than three times that at its
+// quickest), no slower than WALK_MIN where the lane allows, no two walkers on
+// one strip (up to 12) move alike (in step or mirrored) for longer than two
+// periods, and a walker keeps its rung while the strip changes around it.
+//
+// Herdr 0.1.21's loop, read from the binary (herdr_shell::materialize::materialize_node):
+//   p = (clock mod period) / period
+//   tri = p < 0.5 ? 2p : 2 - 2p
+//   value = from + (to - from) * ease(tri)
+// with one clock (ms since one start) for every loop, so a loop has no phase of
+// its own. gpui_base's cubic easings:
+//   linear       t
+//   ease-in      t^3
+//   ease-out     1 - (1 - t)^3
+//   ease-in-out  t < .5 ? 4t^3 : 1 - (2 - 2t)^3 / 2
+// Peak speed over the average: 1 for linear, 3 for each cubic.
+//
+// Hops (`mods/pasture/hops.js`) are native `frames`. Herdr 0.1.21 shows
+//   list[floor(clock / ms) mod list.length]
+// on the same clock as the loops (read from the binary), so lists of one
+// length and `ms` stay slot-aligned across creatures, and rendering a list
+// again never restarts it. Checked: no two creatures are ever in the air at
+// once (nor one frame apart), each hopper hops at least once a minute, needs
+// you more often than done, idle never, and no two walkers skip alike.
+//
+// Greetings and cheers play in each round's kept slot. The mod learns the
+// round from a hidden probe whose `frames` grow one line a round and report
+// their size when first laid out and at every round; `beat` places and drops
+// them on those reports. Checked against that model (renders at each event,
+// after each report that changes them, and as other agents update;
+// `queueCheers` and `beat` are the mod's own): each plays once and in full,
+// never with another hop, within 10 s of its event plus 3 s for each one-off
+// of an earlier event still waiting then, promptly when nothing waits, and is
+// dropped only where that allows about 30 s.
+//
+// Run: node scripts/pasture-check.js   (exit 0 and PASS when every check holds)
+
+import { walkRungs, walkSwing, WALK_EASING, WALK_MAX, MIN_PERIOD, RUNGS } from "../mods/pasture/walk.js";
+import {
+  hopSlots,
+  lift,
+  airFrames,
+  AIR_TEXT,
+  AIR_LINES,
+  ARC,
+  ARC_START,
+  SLOT_FRAMES,
+  ROUND_SLOTS,
+  CYCLE_SLOTS,
+  CYCLE_FRAMES,
+  ROUND_MS,
+  ROUNDS,
+  FRAME_MS,
+  CHEER_TTL,
+  cheerSlot,
+  openSlot,
+  neighbours,
+  beat,
+  queueCheers,
+} from "../mods/pasture/hops.js";
+
+const EASE = {
+  linear: (t) => t,
+  "ease-in": (t) => t ** 3,
+  "ease-out": (t) => 1 - (1 - t) ** 3,
+  "ease-in-out": (t) => (t < 0.5 ? 4 * t ** 3 : 1 - (2 - 2 * t) ** 3 / 2),
+};
+const PEAK = { linear: 1, "ease-in": 3, "ease-out": 3, "ease-in-out": 3 };
+
+function loopAt(s, clock, ease) {
+  const p = (clock % s.period) / s.period;
+  const tri = p < 0.5 ? 2 * p : 2 - 2 * p;
+  return s.from + (s.to - s.from) * ease(tri);
+}
+
+let seed = 1; // deterministic; every section draws from the same stream
+const rand = () => (seed = (Math.imul(seed, 1103515245) + 12345) >>> 0) / 2 ** 32;
+
+const failures = new Map();
+function fail(kind, detail) {
+  if (!failures.has(kind)) failures.set(kind, []);
+  failures.get(kind).push(detail);
+}
+
+const fmt = (n, d = 2) => (Number.isFinite(n) ? n.toFixed(d) : String(n));
+
+function table(title, head, rows) {
+  const cells = [head, ...rows.map((r) => r.map(String))];
+  const widths = head.map((_, i) => Math.max(...cells.map((r) => r[i].length)));
+  console.log(title);
+  for (const r of cells) console.log("  " + r.map((c, i) => c.padStart(widths[i])).join("  "));
+  console.log("");
+}
+
+// Walk ----------------------------------------------------------------------
+
+const X = 180;
+const T0 = 10_000_000;
+const DT = 25;
+const SPAN = 3600;
+const K = PEAK[WALK_EASING];
+const LANES = [4, 6, 10, 20, 42, 57, 75, 100, 200, 400, 640, 1300];
+
+function walkParams() {
+  for (let lane = 4; lane <= 1500; lane++) {
+    for (let a = 0; a < 300; a++) {
+      const id = `a${a}`;
+      for (let rung = 0; rung < RUNGS; rung++) {
+        const s = walkSwing(id, X, lane, rung);
+        const where = `lane ${lane} ${id} rung ${rung}: ${JSON.stringify(s)}`;
+        if (![s.from, s.to, s.period].every(Number.isInteger)) fail("param", `${where} not integers`);
+        if (s.period < MIN_PERIOD) fail("param", `${where} period under ${MIN_PERIOD}`);
+        if (Math.min(s.from, s.to) < X || Math.max(s.from, s.to) > X + lane) fail("param", `${where} outside the lane`);
+        const avg = (2000 * Math.abs(s.to - s.from)) / s.period;
+        if (avg > WALK_MAX + 1e-9) fail("param", `${where} average ${fmt(avg, 4)} px/s`);
+        if (lane >= 42 && avg < 8.5) fail("param", `${where} average ${fmt(avg, 4)} px/s`);
+      }
+    }
+  }
+}
+
+function walkRungSets() {
+  for (let n = 1; n <= 12; n++) {
+    for (let set = 0; set < 50; set++) {
+      const ids = Array.from({ length: n }, (_, i) => `s${set}-${i}`);
+      const rungs = walkRungs(ids);
+      const values = ids.map((id) => rungs.get(id));
+      const where = `n ${n} set ${set}: ${JSON.stringify(values)}`;
+      if (values.some((v) => !Number.isInteger(v) || v < 0 || v >= RUNGS)) fail("rungs", `${where} missing or out of range`);
+      else if (new Set(values).size !== n) fail("rungs", `${where} not distinct`);
+    }
+  }
+  // As creatures come, go or swap places with the "+N" chip, the others keep their rungs.
+  for (let set = 0; set < 200; set++) {
+    let next = 1 + (set % RUNGS);
+    let ids = Array.from({ length: next }, (_, i) => `k${set}-${i}`);
+    let rungs = walkRungs(ids);
+    for (let step = 0; step < 30; step++) {
+      const after = [...ids];
+      const act = Math.floor(rand() * 3);
+      if ((act === 0 && after.length < RUNGS) || after.length === 1) after.splice(Math.floor(rand() * (after.length + 1)), 0, `k${set}-${next++}`);
+      else if (act === 1) after.splice(Math.floor(rand() * after.length), 1);
+      else after[Math.floor(rand() * after.length)] = `k${set}-${next++}`;
+      const got = walkRungs(after, rungs);
+      const where = `set ${set} step ${step}: ${JSON.stringify(after.map((id) => got.get(id)))}`;
+      if (after.some((id) => !Number.isInteger(got.get(id)) || got.get(id) < 0 || got.get(id) >= RUNGS)) fail("rungs", `${where} missing or out of range`);
+      else if (new Set(after.map((id) => got.get(id))).size !== after.length) fail("rungs", `${where} not distinct`);
+      for (const id of after) if (rungs.has(id) && got.get(id) !== rungs.get(id)) fail("sticky", `${where}: ${id} moved from rung ${rungs.get(id)} to ${got.get(id)}`);
+      ids = after;
+      rungs = got;
+    }
+  }
+}
+
+/** Prefix sums of a series (shifted by X, so the squares stay small). */
+function prefixes(pos) {
+  const n = pos.length;
+  const s = new Float64Array(n + 1);
+  const q = new Float64Array(n + 1);
+  for (let i = 0; i < n; i++) {
+    const v = pos[i] - X;
+    s[i + 1] = s[i] + v;
+    q[i + 1] = q[i] + v * v;
+  }
+  return { s, q };
+}
+
+/** The longest run, in ms, of consecutive windows where `a` and `b` move alike. */
+function alikeRun(a, b, pa, pb, period) {
+  const n = a.length;
+  const ab = new Float64Array(n + 1);
+  for (let i = 0; i < n; i++) ab[i + 1] = ab[i] + (a[i] - X) * (b[i] - X);
+  const w = Math.round(period / DT);
+  const step = Math.max(1, Math.floor(w / 4));
+  let run = 0;
+  let worst = 0;
+  for (let i = 0; i + w <= n; i += step) {
+    const sa = pa.s[i + w] - pa.s[i];
+    const sb = pb.s[i + w] - pb.s[i];
+    const va = (pa.q[i + w] - pa.q[i]) / w - (sa / w) ** 2;
+    const vb = (pb.q[i + w] - pb.q[i]) / w - (sb / w) ** 2;
+    const cov = (ab[i + w] - ab[i]) / w - (sa / w) * (sb / w);
+    const r = va <= 1e-9 || vb <= 1e-9 ? 0 : cov / Math.sqrt(va * vb);
+    run = Math.abs(r) > 0.9 ? run + 1 : 0;
+    worst = Math.max(worst, run);
+  }
+  return worst * step * DT;
+}
+
+function walkSampled() {
+  const ease = EASE[WALK_EASING];
+  const n = (SPAN * 1000) / DT + 1;
+  const rows = [];
+  for (const lane of LANES) {
+    let lo = Infinity;
+    let hi = -Infinity;
+    let avgMin = Infinity;
+    let avgMax = -Infinity;
+    let peak = 0;
+    let worstAlike = 0;
+    for (let strip = 0; strip < 3; strip++) {
+      const ids = Array.from({ length: 12 }, (_, i) => `%${strip * 12 + i + 1}`);
+      const rungs = walkRungs(ids);
+      const series = ids.map((id) => {
+        const swing = walkSwing(id, X, lane, rungs.get(id));
+        const pos = new Float64Array(n);
+        for (let k = 0; k < n; k++) pos[k] = loopAt(swing, T0 + k * DT, ease);
+        return { id, swing, pos, sums: prefixes(pos) };
+      });
+      for (const { id, pos } of series) {
+        let dist = 0;
+        let fastest = 0;
+        for (let k = 0; k < n; k++) {
+          const v = pos[k];
+          lo = Math.min(lo, v);
+          hi = Math.max(hi, v);
+          if (v < X - 1e-6 || v > X + lane + 1e-6) {
+            fail("bounds", `lane ${lane} ${id} at ${fmt(v, 3)} (k ${k})`);
+            break;
+          }
+          if (k > 0) {
+            const d = Math.abs(v - pos[k - 1]);
+            dist += d;
+            fastest = Math.max(fastest, (d * 1000) / DT);
+          }
+        }
+        const avg = dist / SPAN;
+        avgMin = Math.min(avgMin, avg);
+        avgMax = Math.max(avgMax, avg);
+        peak = Math.max(peak, fastest);
+        if (fastest > K * WALK_MAX + 1e-6) fail("peak", `lane ${lane} ${id} peaks at ${fmt(fastest, 3)} px/s`);
+        if (avg > WALK_MAX + 0.1 || (lane >= 42 && avg < 8.4)) fail("avg", `lane ${lane} ${id} averages ${fmt(avg, 3)} px/s`);
+      }
+      for (let i = 0; i < series.length; i++) {
+        for (let j = i + 1; j < series.length; j++) {
+          const a = series[i];
+          const b = series[j];
+          const period = Math.max(a.swing.period, b.swing.period);
+          const run = alikeRun(a.pos, b.pos, a.sums, b.sums, period);
+          worstAlike = Math.max(worstAlike, run / period);
+          if (run > 2 * period) fail("alike", `lane ${lane} ${a.id} ${b.id} alike for ${fmt(run / period, 1)} periods (${period} ms)`);
+        }
+      }
+    }
+    rows.push([lane, fmt(lo - X), fmt(hi - X), fmt(avgMin), fmt(avgMax), fmt(peak), fmt(worstAlike, 1)]);
+  }
+  return rows;
+}
+
+function walk() {
+  walkParams();
+  walkRungSets();
+  const rows = walkSampled();
+  table(`walk: ${WALK_EASING}, ${SPAN} s at ${DT} ms, 3 strips of 12 per lane (px, px/s, periods)`, ["lane", "lo", "hi", "avg min", "avg max", "peak", "alike"], rows);
+}
+
+// Hops ----------------------------------------------------------------------
+
+const STATUSES = ["working", "done", "blocked", "idle"];
+
+function hopStrips() {
+  const strips = [];
+  for (let t = 0; t < 3000; t++) {
+    const n = 1 + (t % 10);
+    strips.push(Array.from({ length: n }, (_, i) => ({ id: `%${t}-${i}`, status: STATUSES[Math.floor(rand() * 4)] })));
+  }
+  const fixed = (n, status) => Array.from({ length: n }, (_, i) => ({ id: `%f${n}${status(0)}-${i}`, status: status(i) }));
+  strips.push(fixed(20, (i) => (i % 2 ? "done" : "blocked")));
+  strips.push(fixed(40, (i) => (i % 2 ? "done" : "blocked")));
+  strips.push(fixed(40, () => "blocked"));
+  return strips;
+}
+
+/** The cyclic gaps (slots) between sorted `slots`, read from the rotation that sorts first. */
+function gapRhythm(slots) {
+  const s = [...slots].sort((a, b) => a - b);
+  const gaps = s.map((x, i) => (s[(i + 1) % s.length] - x + CYCLE_SLOTS) % CYCLE_SLOTS || CYCLE_SLOTS);
+  let best = null;
+  for (let i = 0; i < gaps.length; i++) {
+    const r = [...gaps.slice(i), ...gaps.slice(0, i)].join(",");
+    if (best === null || r < best) best = r;
+  }
+  return best;
+}
+
+function hopStrip(strip, t, perMinute) {
+  const s = hopSlots(strip);
+  const where = `strip ${t} (${strip.length})`;
+  const events = new Map(strip.map((c) => [c.id, s.get(c.id) ?? []]));
+  const hoppers = strip.filter((c) => c.status !== "idle");
+
+  for (const c of strip) {
+    const ev = events.get(c.id);
+    if (c.status === "idle") {
+      if (ev.length) fail("idle", `${where} ${c.id} has ${ev.length} events`);
+      continue;
+    }
+    const want = c.status === "working" ? "skip" : "hop";
+    for (const e of ev) {
+      if (!Number.isInteger(e.slot) || e.slot < 0 || e.slot >= CYCLE_SLOTS || e.slot % ROUND_SLOTS === ROUND_SLOTS - 1) {
+        fail("slots", `${where} ${c.id} slot ${e.slot}`);
+      }
+      if (e.arc !== want) fail("slots", `${where} ${c.id} (${c.status}) arc ${e.arc}`);
+    }
+    perMinute?.[c.status].push(ev.length);
+  }
+
+  if (hoppers.length <= 40) {
+    let fewestBlocked = Infinity;
+    let mostDone = -Infinity;
+    for (const c of hoppers) {
+      const slots = events.get(c.id).map((e) => e.slot).sort((a, b) => a - b);
+      if (slots.length === 0) {
+        fail("minute", `${where} ${c.id} (${c.status}) never hops`);
+      } else {
+        const gap = Math.max(...slots.map((x, i) => (slots[(i + 1) % slots.length] - x + CYCLE_SLOTS) % CYCLE_SLOTS || CYCLE_SLOTS));
+        if (gap > CYCLE_SLOTS) fail("minute", `${where} ${c.id} waits ${gap} slots`);
+      }
+      if (c.status === "blocked") fewestBlocked = Math.min(fewestBlocked, slots.length);
+      if (c.status === "done") mostDone = Math.max(mostDone, slots.length);
+    }
+    if (fewestBlocked !== Infinity && mostDone !== -Infinity && !(fewestBlocked > mostDone)) {
+      fail("rate", `${where} needs you ${fewestBlocked} a minute, done ${mostDone}`);
+    }
+  }
+
+  // Who is up at each frame of the cycle: at most one, and never one right after another.
+  const owner = new Array(CYCLE_FRAMES).fill(null);
+  for (const c of hoppers) {
+    const ev = events.get(c.id);
+    if (!ev.length) continue;
+    for (let f = 0; f < CYCLE_FRAMES; f++) {
+      if (lift(ev, f) <= 0) continue;
+      if (owner[f] !== null) fail("together", `${where} ${owner[f]} and ${c.id} up at frame ${f}`);
+      else owner[f] = c.id;
+    }
+  }
+  for (let f = 0; f < CYCLE_FRAMES; f++) {
+    const next = owner[(f + 1) % CYCLE_FRAMES];
+    if (owner[f] !== null && next !== null && next !== owner[f]) fail("together", `${where} ${owner[f]} then ${next} at frame ${f}`);
+  }
+
+  if (strip.length <= 10) {
+    const seen = new Map();
+    for (const c of hoppers) {
+      const ev = events.get(c.id);
+      if (c.status !== "working" || ev.length < 2) continue;
+      const r = gapRhythm(ev.map((e) => e.slot));
+      if (seen.has(r)) fail("rhythm", `${where} ${seen.get(r)} and ${c.id} skip alike (${r})`);
+      else seen.set(r, c.id);
+    }
+  }
+
+  if (t < 50) {
+    for (const c of strip) {
+      const ev = events.get(c.id);
+      const frames = airFrames(ev);
+      if (frames.length !== CYCLE_FRAMES) fail("frames", `${where} ${c.id} has ${frames.length} frames`);
+      else if (frames.some((text, f) => text !== AIR_TEXT[lift(ev, f)])) fail("frames", `${where} ${c.id} frame text off its lift`);
+    }
+  }
+}
+
+function hopShapes() {
+  for (let a = 0; a <= AIR_LINES; a++) {
+    const lines = AIR_TEXT[a].split("\n");
+    if (lines.length !== AIR_LINES + 1 - a) fail("frames", `AIR_TEXT[${a}] has ${lines.length} lines`);
+    if (lines.some((l) => l === "")) fail("frames", `AIR_TEXT[${a}] has an empty line`);
+  }
+  if (Math.max(...ARC.hop) !== AIR_LINES) fail("frames", `hop peaks at ${Math.max(...ARC.hop)} lines`);
+  if (!(Math.max(...ARC.skip) < AIR_LINES)) fail("frames", `skip peaks at ${Math.max(...ARC.skip)} lines`);
+  for (const [name, arc] of Object.entries(ARC)) {
+    if (ARC_START < 2 || ARC_START + arc.length > SLOT_FRAMES - 2) fail("frames", `${name} arc leaves under 2 ground frames in its slot`);
+  }
+}
+
+function hops() {
+  hopShapes();
+  const strips = hopStrips();
+  const byN = Array.from({ length: 11 }, () => ({ working: [], done: [], blocked: [], idle: [] }));
+  strips.forEach((strip, t) => hopStrip(strip, t, t < 3000 ? byN[strip.length] : null));
+  const range = (xs) => (xs.length ? `${Math.min(...xs)}-${Math.max(...xs)}` : "-");
+  const rows = [];
+  for (let n = 1; n <= 10; n++) rows.push([n, range(byN[n].blocked), range(byN[n].done), range(byN[n].working)]);
+  table("hops: per minute, by creatures on the strip (min-max over 300 strips each)", ["n", "needs you", "done", "working"], rows);
+}
+
+// Greetings and cheers --------------------------------------------------------
+
+function cheerUnits() {
+  const slots = Array.from({ length: ROUNDS }, (_, r) => cheerSlot(r));
+  const open = new Set(Array.from({ length: CYCLE_SLOTS - ROUNDS }, (_, m) => openSlot(m)));
+  if (new Set(slots).size !== ROUNDS) fail("slots", `cheer slots not distinct: ${slots}`);
+  for (const s of slots) {
+    if (!Number.isInteger(s) || s < 0 || s >= CYCLE_SLOTS) fail("slots", `cheer slot ${s} out of range`);
+    if (open.has(s)) fail("slots", `cheer slot ${s} is also an open slot`);
+  }
+
+  for (let t = 0; t < 500; t++) {
+    const n = 1 + (t % 10);
+    const strip = Array.from({ length: n }, (_, i) => ({ id: `n${t}-${i}`, status: STATUSES[Math.floor(rand() * 4)] }));
+    for (let i = 0; i < n; i++) {
+      const want = [strip[i - 1], strip[i + 1]].filter((c) => c && c.status !== "idle").map((c) => c.id);
+      const got = neighbours(strip, i);
+      if (got.length > 2 || got.join(" ") !== want.join(" ")) fail("neighbours", `strip ${t} at ${i}: ${JSON.stringify(got)}, want ${JSON.stringify(want)}`);
+    }
+  }
+
+  const old = [{ id: "a", arc: "hop", at: 0, from: null, round: null }];
+  const changed = beat(old, 0, CHEER_TTL);
+  if (!changed || old.length !== 0) fail("ttl", `a cheer ${CHEER_TTL} ms old: changed ${changed}, left ${old.length}`);
+
+  // A placed one-off stays until its round has passed, however long it waited.
+  const placed = [{ id: "a", arc: "hop", at: 0, from: 0, round: 1 }];
+  beat(placed, 1, CHEER_TTL + 1000);
+  if (placed.length !== 1) fail("ttl", `a one-off in the current round, ${CHEER_TTL + 1000} ms old, was dropped`);
+
+  // None is placed in a round it could not take off in before CHEER_TTL; those wait on.
+  const takeOff = ((ROUND_SLOTS - 1) * SLOT_FRAMES + ARC_START) * FRAME_MS;
+  const many = Array.from({ length: 12 }, (_, i) => ({ id: `m${i}`, arc: "skip", at: 0, from: null, round: null }));
+  beat(many, 0, 0);
+  const far = many.filter((c) => c.round !== null && c.round * ROUND_MS + takeOff > CHEER_TTL);
+  if (far.length > 0 || many.length !== 12) fail("ttl", `12 at once: ${far.length} placed too far, ${12 - many.length} dropped at once`);
+
+  // A render drops a waiting one-off after CHEER_TTL, a placed one only with its creature asleep or gone.
+  const strip = [{ id: "a", status: "done" }, { id: "b", status: "idle" }];
+  const kept = { id: "a", arc: "hop", at: 0, from: 0, round: 1 };
+  const queue = [kept, { id: "a", arc: "hop", at: 0, from: null, round: null }, { id: "b", arc: "hop", at: 0, from: 0, round: 2 }, { id: "z", arc: "hop", at: 0, from: 0, round: 3 }];
+  queueCheers(queue, strip, new Set(), new Set(), CHEER_TTL, true);
+  if (queue.length !== 1 || queue[0] !== kept) fail("ttl", `a render at ${CHEER_TTL} ms kept ${JSON.stringify(queue)}`);
+
+  // A placed one-off has surely played by CHEER_TTL + ROUND_MS: dropped then, even when no report
+  // showed its round pass (reports stopped), so it never plays a cycle late or twice.
+  const stale = [{ id: "a", arc: "hop", at: 0, from: 0, round: 1 }];
+  beat(stale, 1, CHEER_TTL + ROUND_MS);
+  if (stale.length !== 0) fail("ttl", `a placed one-off ${CHEER_TTL + ROUND_MS} ms old was kept by a report`);
+  const staleRender = [{ id: "a", arc: "hop", at: 0, from: 0, round: 1 }];
+  queueCheers(staleRender, [{ id: "a", status: "done" }], new Set(), new Set(), CHEER_TTL + ROUND_MS, true);
+  if (staleRender.length !== 0) fail("ttl", `a placed one-off ${CHEER_TTL + ROUND_MS} ms old was kept by a render`);
+}
+
+const PROBE_MS = 16;  // a new round probe's first report, after the render that adds it
+const CHURN_MS = 700; // other agents' updates re-render the strip this often
+
+/**
+ * Greetings and cheers on one strip, played on the model's clock the way
+ * `main.js` runs them. Each render calls `queueCheers` and shows the placed
+ * one-offs from then on: a render at each event (events at one time share a
+ * render), `lat` ms after each report that changes them, and every CHURN_MS
+ * for other agents' updates. A render that asks for a new round probe gets a
+ * report PROBE_MS later; while any are pending, the probe reports at each
+ * round. `events`: [{ at, k, arc }], k the strip index of the creature that
+ * arrived ("hop") or turned done ("skip"). Each one-off must play once, never
+ * with another creature in the air, never cut short, and end within 10 s of
+ * its event plus ROUND_MS for each one-off of an earlier event not yet
+ * started then; one may only be dropped where that allows about 30 s.
+ */
+function cheerRun(strip, events, lat, where, tally) {
+  const periodic = hopSlots(strip);
+  const order = [...events].sort((a, b) => a.at - b.at || a.k - b.k);
+  const t0 = order[0].at;
+  const cheers = [];
+  const meta = new Map(); // one-off -> { e, start, gone }
+  const states = [{ t: -Infinity, offs: [] }];
+  const renders = [...new Set(order.map((e) => e.at))].map((t) => ({ t, event: true }));
+  let probeAt = null;
+  let churn = t0 + CHURN_MS / 2;
+  const note = (now) => {
+    for (const [c, m] of meta) if (m.gone === undefined && !cheers.includes(c)) m.gone = now;
+  };
+  const render = (now, event) => {
+    const here = event ? order.filter((e) => e.at === now) : [];
+    const arrived = new Set(here.filter((e) => e.arc === "hop").map((e) => strip[e.k].id));
+    const turned = new Set(here.filter((e) => e.arc === "skip").map((e) => strip[e.k].id));
+    if (queueCheers(cheers, strip, arrived, turned, now, true)) probeAt = now + PROBE_MS;
+    const fresh = cheers.filter((c) => !meta.has(c));
+    for (const e of here) neighbours(strip, e.k).forEach(() => meta.set(fresh.shift(), { e }));
+    note(now);
+    states.push({ t: now, offs: cheers.filter((c) => c.round !== null).map((c) => ({ c, id: c.id, slot: cheerSlot(c.round), arc: c.arc })) });
+  };
+  const report = (now) => {
+    if (beat(cheers, Math.floor(now / ROUND_MS) % ROUNDS, now)) renders.push({ t: now + lat, event: false });
+    note(now);
+  };
+  for (let now = t0; now < t0 + 120_000; ) {
+    renders.sort((a, b) => a.t - b.t);
+    const pending = cheers.length > 0;
+    const next = Math.min(
+      renders[0]?.t ?? Infinity,
+      probeAt ?? Infinity,
+      pending ? (Math.floor(now / ROUND_MS) + 1) * ROUND_MS : Infinity,
+      pending ? churn : Infinity,
+    );
+    if (next === Infinity) break;
+    now = next;
+    if (renders[0]?.t === now) render(now, renders.shift().event);
+    else if (probeAt === now) {
+      probeAt = null;
+      report(now);
+    } else if (now % ROUND_MS === 0) report(now);
+    else {
+      churn += CHURN_MS;
+      render(now, false);
+    }
+    while (churn <= now) churn += CHURN_MS;
+  }
+  if (cheers.length > 0) fail("stuck", `${where}: ${cheers.length} cheers left`);
+
+  const end = states[states.length - 1].t + 10_000;
+  const flying = new Map(); // one-off -> ms its arc ends
+  let s = 0;
+  for (let ms = Math.floor((t0 - 1000) / FRAME_MS) * FRAME_MS; ms <= end; ms += FRAME_MS) {
+    while (s + 1 < states.length && states[s + 1].t <= ms) s++;
+    const offs = states[s].offs;
+    for (const [c, until] of flying) {
+      if (ms >= until) flying.delete(c);
+      else if (!offs.some((o) => o.c === c)) {
+        fail("cut", `${where}: ${c.id} cut short at ${ms - c.at} ms`);
+        flying.delete(c);
+      }
+    }
+    const f = Math.floor(ms / FRAME_MS) % CYCLE_FRAMES;
+    const slot = Math.floor(f / SLOT_FRAMES);
+    let up = null;
+    for (const c of strip) {
+      const own = offs.filter((o) => o.id === c.id);
+      if (lift([...(periodic.get(c.id) ?? []), ...own], f) > 0) {
+        if (up !== null) fail("together", `${where}: ${up} and ${c.id} up at ${ms}`);
+        up = c.id;
+      }
+      if (f % SLOT_FRAMES !== ARC_START) continue;
+      const off = own.find((o) => o.slot === slot);
+      if (!off) continue;
+      const m = meta.get(off.c);
+      if (m.start !== undefined) fail("once", `${where}: ${off.id} played again ${ms - m.start} ms later`);
+      else m.start = ms;
+      flying.set(off.c, ms + ARC[off.arc].length * FRAME_MS);
+    }
+  }
+
+  // Each event's limit: 10 s, plus a round for each earlier event's one-off still waiting then.
+  for (const e of order) {
+    let earlier = 0;
+    for (const m of meta.values()) {
+      if (order.indexOf(m.e) < order.indexOf(e) && !(m.start < e.at) && !(m.gone <= e.at)) earlier++;
+    }
+    e.limit = e.at + 10_000 + ROUND_MS * earlier;
+  }
+  // An event with no earlier one-off still waiting gets its first one-off in the round after the one it saw.
+  for (const e of order) {
+    if (e.limit !== e.at + 10_000) continue;
+    const first = Math.min(...[...meta.values()].filter((m) => m.e === e && m.start !== undefined).map((m) => m.start));
+    const round = Math.floor((e.at + PROBE_MS) / ROUND_MS) + 1;
+    if (first !== Infinity && Math.floor(first / ROUND_MS) > round) fail("prompt", `${where}: first one-off ${first - e.at} ms after its event, in round +${Math.floor(first / ROUND_MS) - round + 1}`);
+  }
+  for (const [c, m] of meta) {
+    tally.offs++;
+    if (m.start === undefined) {
+      tally.dropped++;
+      if (m.e.limit < c.at + CHEER_TTL - ROUND_MS) fail("once", `${where}: ${c.id} never played, owed by ${m.e.limit - m.e.at} ms`);
+      continue;
+    }
+    const done = m.start + ARC[c.arc].length * FRAME_MS;
+    if (done > m.e.limit) fail("late", `${where}: ${c.id} ends ${done - m.e.at} ms after its event, limit ${m.e.limit - m.e.at} ms`);
+    if (m.start - c.at > CHEER_TTL) fail("late", `${where}: ${c.id} starts after waiting ${m.start - c.at} ms`);
+    tally.worst = Math.max(tally.worst, done - m.e.at);
+    tally.slack = Math.min(tally.slack, m.e.limit - done);
+  }
+}
+
+/** A strip of `n` creatures whose statuses come from `pick`; the indices with an awake neighbour. */
+function cheerStrip(name, n, pick) {
+  for (;;) {
+    const strip = Array.from({ length: n }, (_, i) => ({ id: `%${name}-${i}`, status: pick() }));
+    const ks = strip.map((_, k) => k).filter((k) => neighbours(strip, k).length > 0);
+    if (ks.length >= 2) return { strip, ks };
+  }
+}
+
+function cheers() {
+  cheerUnits();
+  const any = () => STATUSES[Math.floor(rand() * 4)];
+  const awake = () => STATUSES[Math.floor(rand() * 3)];
+  const arc = () => (rand() < 0.5 ? "hop" : "skip");
+  const when = () => 1_000_000 + Math.floor(rand() * 600_000);
+  const rows = [];
+  const run = (kind, count, trial) => {
+    const tally = { offs: 0, dropped: 0, worst: 0, slack: Infinity };
+    for (let t = 0; t < count; t++) trial(t, tally);
+    rows.push([kind, count, tally.offs, tally.dropped, fmt(tally.worst / 1000), fmt(tally.slack / 1000)]);
+  };
+  run("single", 1000, (t, tally) => {
+    const { strip, ks } = cheerStrip(`c${t}`, 2 + (t % 7), any);
+    cheerRun(strip, [{ at: when(), k: ks[Math.floor(rand() * ks.length)], arc: arc() }], t % 2 ? 250 : 30, `single ${t}`, tally);
+  });
+  run("pair", 1000, (t, tally) => {
+    const gap = 500 * (t % 25);
+    const { strip, ks } = cheerStrip(`p${t}`, 3 + (t % 6), any);
+    const k1 = ks[Math.floor(rand() * ks.length)];
+    const rest = gap === 0 ? ks.filter((k) => k !== k1) : ks;
+    const t0 = when();
+    const events = [{ at: t0, k: k1, arc: arc() }, { at: t0 + gap, k: rest[Math.floor(rand() * rest.length)], arc: arc() }];
+    cheerRun(strip, events, t % 2 ? 250 : 30, `pair ${t} (gap ${gap})`, tally);
+  });
+  run("crowd", 200, (t, tally) => {
+    const { strip, ks } = cheerStrip(`w${t}`, 12, awake);
+    const pool = [...ks];
+    const picks = Array.from({ length: 3 + (t % 4) }, () => pool.splice(Math.floor(rand() * pool.length), 1)[0]);
+    const t0 = when();
+    const step = t % 2 ? 1000 : 0;
+    cheerRun(strip, picks.map((k, i) => ({ at: t0 + i * step, k, arc: arc() })), t % 4 < 2 ? 250 : 30, `crowd ${t}`, tally);
+  });
+  table("cheers: one-offs by run (worst end after its event, least slack to its limit; s)", ["runs", "trials", "one-offs", "dropped", "worst", "slack"], rows);
+}
+
+// Report --------------------------------------------------------------------
+
+walk();
+hops();
+cheers();
+
+if (failures.size === 0) {
+  console.log("PASS");
+} else {
+  const total = [...failures.values()].reduce((n, list) => n + list.length, 0);
+  console.log(`FAIL ${total}: kinds ${[...failures.keys()].join(",")}`);
+  for (const [kind, list] of failures) for (const detail of list.slice(0, 3)) console.log(`  ${kind}: ${detail}`);
+  process.exitCode = 1;
+}
