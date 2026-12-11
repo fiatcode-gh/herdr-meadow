@@ -56,9 +56,10 @@ and 10 px corners on every card and pane:
 - Cards (sidebar, work, pasture, panel) and panes: square corners, 2 px
   borders; the focused pane's border is 2 px of accent. The pasture card is
   46 px, so the strip inside stays 42 px.
-- Space rows 40 px, worktree rows 36; space marks (letter or picture) 24 px,
-  on the rail too; colour-mode dots 12 px in the list and 16 on the rail,
-  square.
+- Space rows 44 px on two lines: the name, then repo · branch and
+  ahead/behind, so neither cuts the other short. Worktree rows 36 px on one
+  line. Space marks (letter or picture) 24 px, on the rail too; colour-mode
+  dots 12 px in the list and 16 on the rail, square.
 - Agent rows 36 px, helper rows 32; section headers (Spaces, Agents, agent
   groups, machine groups) 32 px with a 2 px rule under them; loading and "New
   space there" rows 32.

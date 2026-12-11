@@ -603,7 +603,8 @@ export class SpaceList {
   // branch goes when the name already says it (a worktree is named after its branch),
   // and master/main go: nearly every space is on one. When the row is full, it
   // and the name both start from their text's width and give way in proportion.
-  gitTail(g, tree, name, t) {
+  // `stacked`: on its own line under the name (Pixel), so it starts left and takes the width.
+  gitTail(g, tree, name, t, stacked = false) {
     const raw = g.branch ?? "detached";
     const fullName = name.toLowerCase();
     const emoji = EMOJI.exec(name)?.[0];
@@ -624,7 +625,8 @@ export class SpaceList {
       .items_center()
       .text_size(ts(11.5))
       .text_color(t.dim)
-      .when(Boolean(where), (el) => el.child(div().min_w(0).max_w(110).truncate().tooltip(where).child(where)))
+      .when(stacked, (el) => el.justify_start().min_w(0))
+      .when(Boolean(where), (el) => el.child(div().min_w(0).max_w(110).when(stacked, d => d.max_w_full()).truncate().tooltip(where).child(where)))
       .when(g.ahead > 0, (el) => el.child(P
         ? h_flex().flex_none().items_center().gap(2).child(pixelIcon("arrow-up").flex_none()).child(String(g.ahead))
         : div().flex_none().child(`\u2191${g.ahead}`)))
@@ -642,7 +644,7 @@ export class SpaceList {
       .relative()
       .id(`space-${w.id}`)
       .px(8)
-      .h(P ? (tree ? 36 : 40) : (tree ? 28 : 30))
+      .h(P ? (tree ? 36 : 44) : (tree ? 28 : 30))
       .flex_none()
       .justify_center()
       .rounded(rad(7))
@@ -688,8 +690,13 @@ export class SpaceList {
           .when(!tree && letters, el => el.child(withPicture(picture, P ? 24 : 18, fill, letterMark(w.name, fill, P ? 24 : 18, 10.5))))
           .when(!tree && !letters, el => el.child(h_flex().w(P ? 24 : 15).flex_none().items_center().justify_center()
             .child(withPicture(picture, P ? 24 : 15, fill, emoji ? div().text_size(ts(13)).child(emoji) : div().size(P ? 12 : 9).rounded(rad(3)).bg(fill)))))
-          .child(div().flex_initial().min_w(SIDE_MIN).truncate().text_color(on ? t.foreground : t.muted).child(emoji && !tree ? w.name.slice(emoji.length).trimStart() : w.name))
-          .child(g ? this.gitTail(g, tree, w.name, t) : div().flex_1()),
+          .when(!(P && !tree), el => el
+            .child(div().flex_initial().min_w(SIDE_MIN).truncate().text_color(on ? t.foreground : t.muted).child(emoji && !tree ? w.name.slice(emoji.length).trimStart() : w.name))
+            .child(g ? this.gitTail(g, tree, w.name, t) : div().flex_1()))
+          // Pixel: the name over its repo and branch, so neither is cut short by the other.
+          .when(P && !tree, el => el.child(v_flex().flex_1().min_w(0)
+            .child(div().truncate().text_color(on ? t.foreground : t.muted).child(emoji ? w.name.slice(emoji.length).trimStart() : w.name))
+            .when(Boolean(g), col => col.child(this.gitTail(g, tree, w.name, t, true))))),
       );
   }
 
