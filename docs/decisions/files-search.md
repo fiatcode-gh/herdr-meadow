@@ -10,7 +10,8 @@ and Alt-Left and Alt-Right in the editor, step back and forward through the
 files shown. Code: `mods/meadow-files/main.js` (`find`, `runSearch`, `results`,
 `jumpTo`, `step`) and `mods/meadow-files/definitions.js`, `search.js` and
 `jumps.js` (the rules, no Herdr imports); proof:
-`node scripts/files-check.js`.
+`node scripts/files-check.js`. Work: `58b8307`; Pixel no-wrap labels in
+`2a96e7e`.
 
 ## Decisions
 
