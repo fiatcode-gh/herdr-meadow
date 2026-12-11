@@ -59,9 +59,13 @@ async function both(a, b) {
   return done.map((d) => d.value);
 }
 
+// The first six follow the theme in colour mode; the rest are fixed hex colours, picked
+// to stay apart from those six in hue or lightness, and drawn the same in both modes.
 export const PALETTE = [
   ["ansi6", "Cyan"], ["ansi3", "Yellow"], ["ansi4", "Blue"],
   ["ansi5", "Magenta"], ["ansi2", "Green"], ["ansi1", "Red"],
+  ["#b8860b", "Gold"], ["#2b8fc4", "Sky"], ["#c43d52", "Rose"],
+  ["#6a9a1f", "Lime"], ["#8a6142", "Brown"], ["#5b6b80", "Slate"],
 ];
 export const DEFAULT_COLOR = PALETTE[0][0];
 // A colored square with the space's first letter, or its leading emoji. Theme colors can be
@@ -443,7 +447,7 @@ export class SpaceList {
   }
 
   menu(w) {
-    openOverlay({ mod: "meadow-sidebar", kind: "popup", width: 216, height: 300, props: { menu: "space", space: w.id } });
+    openOverlay({ mod: "meadow-sidebar", kind: "popup", width: 216, height: 330, props: { menu: "space", space: w.id } });
   }
 
   orderingDue(now, ms) {

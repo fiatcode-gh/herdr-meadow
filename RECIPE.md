@@ -96,6 +96,13 @@ and 10 px corners on every card and pane:
 - Clicking a space, tab or agent selects it; the sidebar button folds the
   sidebar to a 44 px rail (or hides it, per the option); folds of the agent
   groups are kept per layout.
+- **Space colours**: a space's right-click menu has Color, with 12 swatches
+  in two rows. The first six (cyan, yellow, blue, magenta, green, red) follow
+  the theme in colour mode and use one strong colour each under a letter; the
+  other six (gold `#b8860b`, sky `#2b8fc4`, rose `#c43d52`, lime `#6a9a1f`,
+  brown `#8a6142`, slate `#5b6b80`) look the same in both modes, and their
+  letter is white or near-black, whichever reads better (4.7:1 or more). New
+  spaces get the least-used colour.
 - **Space icons**: a space's right-click menu has Icon, which opens the
   system file picker. The chosen SVG, PNG, JPEG, GIF, WebP, BMP, TIFF or ICO
   file is copied into Herdr's folder and drawn in place of the space's mark,
