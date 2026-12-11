@@ -38,7 +38,7 @@ const FONTS = {
   "PixelOperator-Bold.ttf": "c1963fa21043a357212e0a9e8ae1986bc375c1759e68bd3533c4f71b164614b0",
   "PixelOperator8.ttf": "5cccb9ef6cf18977b6e5721d49a1a6e78dd6a6f1c4f69537470f7dc1dc829ffc",
   "PixelOperator8-Bold.ttf": "b46a109cdac6c2f7acb4a57451dc3c8f7e2d391b871500270eadf139f0ac906e",
-  "LICENSE-PixelOperator.txt": "f4e7f373b9b996950337e8d41a4a2939c2d90b7725e9baf3d5084a22717ad328",
+  "LICENSE-PixelOperator.txt": "98ae88ee43274470dd8a33e5cff0e057c6c11e2fe52eecb2513ba0b54321848d",
 };
 
 const list = (dir) => (existsSync(dir) ? readdirSync(dir) : []);

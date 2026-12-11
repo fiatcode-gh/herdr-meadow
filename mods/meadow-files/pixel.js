@@ -14,7 +14,7 @@ const KIT = "mods/meadow-pixel";
 export const pixel = () => (checking() ? CHECK_STYLE : layoutOptions().style) === "pixel";
 
 export const FONT = "Pixel Operator"; // body text
-export const HEAD_FONT = "Pixel Operator 8"; // space-mark letters (2 px pixels)
+export const MARK_FONT = "Pixel Operator 8"; // space-mark letters (2 px pixels)
 export const TEXT = 16; // the one text size: whole font pixels in both fonts
 export const LINE = "16px"; // ascent + descent of both at 16 px
 export const ICON = 14; // 7x7 art at 2 px
@@ -27,7 +27,7 @@ export const pixelText = (el) => el.font_family(FONT).text_size(TEXT).line_heigh
 /** Heading text in Pixel: the body font in bold, so a heading is no taller than its rows. */
 export const headText = (el) => el.font_family(FONT).font_bold().text_size(TEXT).line_height(LINE);
 /** A space mark's letter in Pixel: the chunky 2 px font on its own tile. */
-export const markText = (el) => el.font_family(HEAD_FONT).text_size(TEXT).line_height(LINE);
+export const markText = (el) => el.font_family(MARK_FONT).text_size(TEXT).line_height(LINE);
 /** A text size: `size` in Smooth, TEXT in Pixel. */
 export const ts = (size) => (pixel() ? TEXT : size);
 /** A corner radius: `r` in Smooth, square in Pixel. */

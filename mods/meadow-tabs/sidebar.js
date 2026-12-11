@@ -43,7 +43,8 @@ export function syncStyle(sidebar) {
   setShared(key, style);
   const remembered = sidebarWidthKey();
   if (shared(remembered) === defaultWidth(last)) setShared(remembered, defaultWidth(style));
-  if (!sidebar || sidebar.hidden) return;
+  // A hidden sidebar is resized too (layout.resize works on it), so it reopens at the new width.
+  if (!sidebar) return;
   const width = sidebar.size?.px ?? DEFAULT_SIDEBAR_WIDTH;
   if (width === defaultWidth(last)) resizeSidebar(defaultWidth(style));
   else if (width === railWidth(last)) resizeSidebar(railWidth(style));

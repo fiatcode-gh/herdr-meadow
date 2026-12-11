@@ -208,7 +208,9 @@ and 10 px corners on every card and pane:
     `pixel.js`, and a `main.js` specimen view, "Meadow pixel kit" (fonts,
     every icon, the four marks, a "Show a toast" button).
   - `pixel.js`: `pixel()`, `ts()` (16 px in Pixel), `rad()` (0 in Pixel),
-    `iconFor`, `statusMark`, `spinner`, `popupSize`, `popupFrame`. A mod can't
+    `pixelText` (body), `headText` (headings, bold), `markText` (space-mark
+    letters, `MARK_FONT`), `pixelIcon`, `iconFor`, `statusMark`, `spinner`,
+    `popupSize`, `popupFrame`. A mod can't
     import another mod's file, so each of `meadow-sidebar`, `meadow-tabs`,
     `meadow-pane`, `meadow-files` and `meadow-toast` keeps a byte-identical
     copy; `scripts/pixel-check.js` fails on any difference. Every Smooth value

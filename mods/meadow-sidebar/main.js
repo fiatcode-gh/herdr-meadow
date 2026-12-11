@@ -5,7 +5,7 @@ import { AgentList, groupedBySpace } from "./agents.js";
 import { SidebarMenu, formatShortcut, icon } from "./menus.js";
 import { SpaceList } from "./spaces.js";
 import { SIDEBAR, defaultWidth, expanded, findNode, sidebarMode, rememberWidth, syncStyle, toggleSidebar } from "./sidebar.js";
-import { pixel, pixelText, headText, ts, rad, pixelIcon, popupSize, FONT, LINE, BORDER } from "./pixel.js";
+import { pixel, pixelText, headText, ts, rad, pixelIcon, popupSize, LINE, BORDER } from "./pixel.js";
 
 export default class SheetSide extends View {
   init(_props, cx) {
@@ -64,8 +64,9 @@ export default class SheetSide extends View {
     const needs = groupedBySpace() ? list.filter(a => a.status === "blocked").length : 0;
     const P = pixel();
     return h_flex().gap(6).items_center().child("Agents")
-      .when(list.length > 0, el => el.child(div().text_color(t.dim).opacity(0.8).when(P, d => d.font_family(FONT)).child(String(list.length))))
-      .when(needs > 0, el => el.child(div().text_color(t.blocked).when(P, d => d.font_family(FONT)).child(`${needs} ${needs === 1 ? "needs" : "need"} you`)));
+      // Counts beside a heading stay regular: only the word is bold, as in the agent groups.
+      .when(list.length > 0, el => el.child(div().text_color(t.dim).opacity(0.8).when(P, d => d.font_weight(400)).child(String(list.length))))
+      .when(needs > 0, el => el.child(div().text_color(t.blocked).when(P, d => d.font_weight(400)).child(`${needs} ${needs === 1 ? "needs" : "need"} you`)));
   }
 
   heading(t, title) {
@@ -160,6 +161,7 @@ export default class SheetSide extends View {
         .overflow_y_scrollbar().mode("hover").children(this.agents.rows(t, narrow)))
       .when(narrow, el => el.child(h_flex().h(28).flex_none().items_center().justify_center()
         .child(div().id("sheet-agents-expand").text_color(t.dim).hover(s => s.text_color(t.foreground)).tooltip("Expand sidebar")
+          .when(P, el => el.size(24).flex().items_center().justify_center().hover(s => s.bg(t.hover).text_color(t.foreground)))
           .on_click(toggleSidebar).child(P ? pixelIcon("chevron-right") : "»"))));
   }
 
