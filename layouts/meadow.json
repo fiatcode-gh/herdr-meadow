@@ -5,6 +5,75 @@
     "version": "0.1.21"
   },
   "options": {
+    "style": {
+      "kind": "choice",
+      "label": "Style",
+      "description": "Pixel draws Meadow on the creatures' 2 px grid: square edges, a pixel font and pixel icons. Smooth is the rounded look with Herdr's own font.",
+      "default": "pixel",
+      "choices": [
+        {
+          "value": "pixel",
+          "label": "Pixel"
+        },
+        {
+          "value": "smooth",
+          "label": "Smooth"
+        }
+      ],
+      "set": {
+        "pixel": {
+          "sidebar": {
+            "radius": 0,
+            "border": {
+              "width": 2,
+              "color": "border"
+            }
+          },
+          "work": {
+            "radius": 0,
+            "border": {
+              "width": 2,
+              "color": "border"
+            }
+          },
+          "pasture": {
+            "radius": 0,
+            "border": {
+              "width": 2,
+              "color": "border"
+            },
+            "size": {
+              "px": 46
+            }
+          },
+          "panel": {
+            "radius": 0,
+            "border": {
+              "width": 2,
+              "color": "border"
+            }
+          },
+          "main": {
+            "content": {
+              "pane": {
+                "radius": 0,
+                "border": {
+                  "width": 2,
+                  "color": "border"
+                },
+                "focus": {
+                  "width": 2,
+                  "color": "accent"
+                },
+                "header": {
+                  "height": 36
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "sidebar_button": {
       "kind": "choice",
       "label": "Sidebar button",

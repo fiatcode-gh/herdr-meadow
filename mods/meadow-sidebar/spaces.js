@@ -6,6 +6,7 @@
 import { div, image, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { spaces, machines, panes, run, openOverlay, exec, hc, shared, setShared, watchFolder, window, checking, layoutOptions, appHome, notify, pickFiles } from "herdr";
+import { pixel, popupSize } from "./pixel.js";
 
 // Where a space is now: its first terminal's live folder, else where it was made.
 // `ps`: panes(), read once by the caller (each read copies every pane).
@@ -447,7 +448,7 @@ export class SpaceList {
   }
 
   menu(w) {
-    openOverlay({ mod: "meadow-sidebar", kind: "popup", width: 216, height: 330, props: { menu: "space", space: w.id } });
+    openOverlay({ mod: "meadow-sidebar", kind: "popup", ...popupSize(216, pixel() ? 340 : 330), props: { menu: "space", space: w.id } });
   }
 
   orderingDue(now, ms) {

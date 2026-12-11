@@ -1,10 +1,15 @@
-import { div, svg } from "gpui-kit";
+import { div } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
 import { closeOverlay, exec, keys, machines, openOverlay, panes, props, run, setShared, shared, spaces, window } from "herdr";
 import { coreMachines, DEFAULT_COLOR, PALETTE, markFill, place, removeIcon } from "./spaces.js";
+import { BORDER, iconFor, pixel, pixelText, popupFrame, rad, ts } from "./pixel.js";
 
 export function formatShortcut(keys, mac) {
-  const labels = mac
+  const P = pixel();
+  // Pixel Operator has no ⌃⌥⇧⌘, so Pixel spells every modifier out.
+  const labels = P
+    ? { control: "Ctrl", alt: mac ? "Opt" : "Alt", shift: "Shift", platform: mac ? "Cmd" : "Super", function: "Fn" }
+    : mac
     ? { control: "⌃", alt: "⌥", shift: "⇧", platform: "⌘", function: "Fn" }
     : { control: "Ctrl", alt: "Alt", shift: "⇧", platform: "Super", function: "Fn" };
   const modifier = new Map([
@@ -46,12 +51,12 @@ export function formatShortcut(keys, mac) {
     }
     const first = [...key][0] ?? "";
     const label = keyLabels.get(key) ?? first.toUpperCase() + key.slice(first.length);
-    return [...Object.keys(labels).filter(mod => held.has(mod)).map(mod => labels[mod]), label].join(mac ? "" : " ");
+    return [...Object.keys(labels).filter(mod => held.has(mod)).map(mod => labels[mod]), label].join(P ? " " : mac ? "" : " ");
   }).join(", ");
 }
 
 export function icon(name, size) {
-  return svg(`mods/workspace-chrome/${name}.svg`).size(size).flex_none();
+  return iconFor("workspace-chrome", name, size).flex_none();
 }
 
 export class SidebarMenu {
@@ -148,8 +153,10 @@ export class SidebarMenu {
   render(t) {
     const menu = this.options.menu === "space" ? this.spaceItems() : this.machines();
     const selected = shared("space.colors")?.[this.options.space] ?? DEFAULT_COLOR;
-    return v_flex().id("sheet-side-menu").track_focus(this.focus).w_full().min_h(0).p(5).bg(t.popover).text_size(12.8)
-      .when(Boolean(this.scroll) && menu.length > 9, el => el.h(300).overflow_y_scrollbar().mode("hover").track_scroll(this.scroll))
+    const P = pixel();
+    const view = v_flex().id("sheet-side-menu").track_focus(this.focus).w_full().min_h(0).p(5).bg(t.popover).text_size(ts(12.8))
+      .when(P, pixelText)
+      .when(Boolean(this.scroll) && menu.length > 9, el => el.h(P ? 298 : 300).overflow_y_scrollbar().mode("hover").track_scroll(this.scroll))
       .on_key_down((e, cx) => {
         if (e.key === "escape") {
           if (this.colors) { this.colors = false; this.colorAt = -1; }
@@ -171,7 +178,7 @@ export class SidebarMenu {
       })
       .children(menu.flatMap((item, i) => {
         const color = item.label === "Color";
-        const row = h_flex().id(`menu-item-${i}`).h(31).px(8).gap(9).rounded(7).items_center().flex_none()
+        const row = h_flex().id(`menu-item-${i}`).h(P ? 32 : 31).px(8).gap(9).rounded(rad(7)).items_center().flex_none()
           .text_color(t.foreground).when(i === this.at, el => el.bg(t.selected)).hover(s => s.bg(t.hover)).cursor_pointer()
           .on_click((_e, cx) => {
             this.at = i;
@@ -180,19 +187,20 @@ export class SidebarMenu {
           })
           .child(icon(item.icon, 14).text_color(t.muted))
           .child(div().flex_1().truncate().child(item.label))
-          .when(Boolean(item.hint), el => el.child(div().flex_none().text_size(11).text_color(t.dim).child(item.hint)))
+          .when(Boolean(item.hint), el => el.child(div().flex_none().text_size(ts(11)).text_color(t.dim).child(item.hint)))
           .when(item.checked, el => el.child(icon("check", 14)))
           .when(color, el => el.child(icon(`chevron-${this.colors ? "down" : "right"}`, 11).text_color(t.dim)));
-        if (item.separated) return [v_flex().flex_none().child(div().mx(7).my(4).h(1).bg(t.border)).child(row)];
+        if (item.separated) return [v_flex().flex_none().child(div().mx(7).my(4).h(P ? BORDER : 1).bg(t.border)).child(row)];
         if (!color || !this.colors) return [row];
         return [row, h_flex().flex_wrap().px(6).py(2).gap(3).items_center().children(PALETTE.map(([token, name], j) =>
-          h_flex().id(`swatch-${token}`).size(28).items_center().justify_center().rounded(5)
+          h_flex().id(`swatch-${token}`).size(28).items_center().justify_center().rounded(rad(5))
             .tooltip(name).cursor_pointer().hover(s => s.bg(t.hover))
             .when(j === this.colorAt, el => el.bg(t.selected))
             .on_click(() => this.chooseColor(token))
-            .child(h_flex().size(16).items_center().justify_center().rounded(4).bg(markFill(t, token))
+            .child(h_flex().size(16).items_center().justify_center().rounded(rad(4)).bg(markFill(t, token))
               .when(token === selected, el => el.child(icon("check", 11).text_color(t.chrome))))))];
       }));
+    return P ? popupFrame(t, view) : view;
   }
 }
 

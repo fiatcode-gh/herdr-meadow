@@ -8,7 +8,10 @@
 //   - SVG rules: every icon is 7 art pixels wide (the spinner 8 frames tall), one colour,
 //     crisp edges, drawn as one-row rects inside its canvas; only the spinner dims cells;
 //   - references: every literal `pixelIcon("…")` and `iconFor("…", "…"` in Meadow's mods
-//     names an icon that exists.
+//     names an icon that exists;
+//   - layout: `layouts/meadow.json` opens its options with the `style` choice (Pixel default,
+//     Smooth), whose `set` patches only `pixel`, only nodes the layout has, never the sidebar's
+//     size or visibility (that would lock its fold, hide and drag), and only on the 2 px grid.
 //
 // Run: node scripts/pixel-check.js   (exit 0 and PASS when every check holds)
 
@@ -140,6 +143,44 @@ function references(names) {
   }
 }
 
+// Layout --------------------------------------------------------------------
+
+function nodeIds(node, ids = new Set()) {
+  if (node.id) ids.add(node.id);
+  for (const child of node.children ?? []) nodeIds(child, ids);
+  return ids;
+}
+
+// Every `radius` and every `border.width` / `focus.width` number under `value` is even.
+function onGrid(value, path) {
+  if (value === null || typeof value !== "object") return;
+  for (const [key, v] of Object.entries(value)) {
+    const at = `${path}.${key}`;
+    if (key === "radius" && typeof v === "number" && v % 2 !== 0) fail(`layout: ${at} is ${v}, off the 2 px grid`);
+    if ((key === "border" || key === "focus") && typeof v?.width === "number" && v.width % 2 !== 0) fail(`layout: ${at}.width is ${v.width}, off the 2 px grid`);
+    onGrid(v, at);
+  }
+}
+
+function layout() {
+  const doc = JSON.parse(readFileSync(`${ROOT}layouts/meadow.json`, "utf8"));
+  const options = doc.options ?? {};
+  const style = options.style;
+  if (Object.keys(options)[0] !== "style") return fail("layout: `style` is not the first option");
+  if (style.kind !== "choice" || style.label !== "Style" || style.default !== "pixel") fail("layout: style is not a choice labelled Style defaulting to pixel");
+  const choices = JSON.stringify([{ value: "pixel", label: "Pixel" }, { value: "smooth", label: "Smooth" }]);
+  if (JSON.stringify(style.choices) !== choices) fail(`layout: style choices are ${JSON.stringify(style.choices)}, want ${choices}`);
+  if (typeof style.description !== "string" || style.description.trim() === "") fail("layout: style has no description");
+  const keys = Object.keys(style.set ?? {});
+  if (JSON.stringify(keys) !== '["pixel"]') return fail(`layout: style.set keys are ${JSON.stringify(keys)}, want ["pixel"]`);
+  const pixel = style.set.pixel;
+  const ids = nodeIds(doc);
+  for (const id of Object.keys(pixel)) if (!ids.has(id)) fail(`layout: style.set.pixel patches "${id}", not a node in the layout`);
+  const locked = ["size", "min", "max", "hidden"].filter((k) => k in (pixel.sidebar ?? {}));
+  if (locked.length) fail(`layout: style.set.pixel.sidebar sets ${locked.join(", ")} (would lock the sidebar's fold, hide and drag)`);
+  onGrid(pixel, "style.set.pixel");
+}
+
 // Report --------------------------------------------------------------------
 
 copies();
@@ -147,6 +188,7 @@ fonts();
 const names = await manifest();
 svgRules(names);
 references(names);
+layout();
 
 if (failures.length === 0) {
   console.log("PASS");
