@@ -32,7 +32,7 @@ so Meadow reads the same with red-green colour blindness.
 | `mods/meadow-sidebar` | spaces and agents in one list, `!` for "needs you", and its space, machines and agents-sort menus (from Herdr's `sheet-side`) |
 | `mods/meadow-tabs` | tab bar with the same status marks (from `sheet-tabs`) |
 | `mods/meadow-pane` | pane header with a divider line (from `sheet-pane`) |
-| `mods/meadow-files` | Files panel: open files as tabs beside the tree (a single click previews in one temporary tab, a double-click keeps it, up to 8, remembered per folder while Herdr runs), Wrap toggle, Markdown shown formatted with a Source button, and ctrl-click on a file path in a terminal opens it here at its line (from `files`) |
+| `mods/meadow-files` | Files panel: open files as tabs beside the tree (a single click previews in one temporary tab, a double-click keeps it, up to 8, dragged into a new order, a right-click menu to close the tab, the others, those to its left or right, or all, remembered per folder while Herdr runs), Wrap toggle, Markdown shown formatted with a Source button, and ctrl-click on a file path in a terminal opens it here at its line (from `files`) |
 | `mods/meadow-changes` | Changes panel: the uncommitted files, their diff and a Commit button, in the pixel style too (from `changes`) |
 | `mods/meadow-toast` | notifications that also go to the desktop while Herdr is in the background, with the agent's creature as their picture (from `toast`) |
 | `mods/meadow-menu` | the tab and terminal right-click menus, in the pixel style too (from `menu`) |
@@ -43,7 +43,7 @@ so Meadow reads the same with red-green colour blindness.
 | `upstream/`, `scripts/upstream-merge.sh` | the Herdr files the `meadow-*` mods were cloned from, and a script to merge Herdr's later changes into them |
 | `scripts/pasture-check.js` | checks the pasture's walk and hops the way Herdr plays them: each walk stays in its lane and under its speed, no two walkers alike, never two creatures in the air, greetings and cheers played once and in time (`node scripts/pasture-check.js`) |
 | `scripts/pixel-check.js` | checks the pixel kit: every `pixel.js` copy is the same, the fonts are the bundled ones, the icons are all there and drawn on the 7×7 grid in one colour, every icon the mods name exists, and the Style option in `meadow.json` patches only what it may (`node scripts/pixel-check.js`) |
-| `scripts/files-check.js` | checks the Files panel's tab rules: a preview replaced by the next one and kept by a double-click, no file open twice, at most 8 tabs with the least recently used closing first, closing picks the last tab used, and each folder keeps its tabs (`node scripts/files-check.js`) |
+| `scripts/files-check.js` | checks the Files panel's tab rules: a preview replaced by the next one and kept by a double-click, no file open twice, at most 8 tabs with the least recently used closing first, closing picks the last tab used, a dragged tab taking the place of the one it is dropped on with nothing but the order changing, the tab menu closing the right tabs and showing the right-clicked one when the shown one closes, and each folder keeps its tabs in their order (`node scripts/files-check.js`) |
 | `scripts/toast-check.js` | checks which picture a notification gets: an agent's creature in the pose of its state, and that picture exists (`node scripts/toast-check.js`) |
 | `RECIPE.md` | the brief to build Meadow from scratch |
 

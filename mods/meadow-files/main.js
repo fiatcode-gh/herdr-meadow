@@ -1,12 +1,20 @@
 // A lazy file browser for the focused pane's folder, with bounded read-only previews.
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, Editor, EditorState, TextView, ScrollHandle } from "gpui-base";
-import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, settings, window, props, shared } from "herdr";
-import { pixel, pixelText, ts, rad, iconFor, ICON, BORDER, CLEAR } from "./pixel.js";
-import { noTabs, openTab, keepTab, showTab, closeTab, switchFolder } from "./tabs.js";
+import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, settings, window, props, shared, setShared, openOverlay, closeOverlay } from "herdr";
+import { pixel, pixelText, ts, rad, iconFor, popupSize, popupFrame, ICON, BORDER, CLEAR } from "./pixel.js";
+import { noTabs, openTab, keepTab, showTab, closeTab, closeTabs, moveTab, switchFolder } from "./tabs.js";
 
 // Shared key link.js writes to ask this panel to open a file: { path, line, at }.
 const OPEN = "meadow-files.open";
+// Shared key the tab menu writes with the item chosen: { copy, folder, path, which, at }.
+const MENU = "meadow-files.menu";
+// The tab menu's items, in order, each a closeTabs `which`.
+const TAB_MENU = [["Close", "this"], ["Close others", "others"], ["Close to the left", "left"], ["Close to the right", "right"], ["Close all", "all"]];
+// While a file tab is dragged, a pointer this many px from either end of the file tabs scrolls
+// them that way, one tab every EDGE_STEP_MS. Narrower than any tab, so the tab a step brings
+// to that edge is the one under the pointer.
+const EDGE = 24, EDGE_STEP_MS = 200;
 
 // The panels share data in one VM, but their host tasks belong to separate copies.
 const scans = globalThis[Symbol.for("herdr.repoStatus.v2")] ??= new Map();
@@ -95,7 +103,15 @@ async function directory(path, on) {
 
 export default class Files extends View {
   init(_props, cx) {
+    // The tab menu is a popup copy of this mod: it only draws the menu (see tabMenu).
+    if (props()?.menu) return;
     this.saved = new Map(); this.tabs = noTabs();
+    // A file tab being dragged along the strip, and the file tab under the pointer; null when none.
+    this.dragged = this.over = null;
+    // Scrolling at an edge while dragging: -1 left, 1 right, 0 none; and its repeating step.
+    this.edgeWay = 0; this.edgeTimer = null; this.pressAt = null; this.dragMoved = false;
+    // This copy of the panel, so a tab menu's choice reaches only the panel it was opened from.
+    this.copy = Math.random();
     // Each open tab's content, by path: { code, markdown, scroll, sourceView, fileError }. Only this folder's.
     this.views = new Map();
     // The tab strip's position, so the shown tab can be brought into view.
@@ -104,6 +120,7 @@ export default class Files extends View {
     this.treeScroll = ScrollHandle.new();
     this.entries = new Map(); this.folders = new Set(); this.pending = new Set(); this.marks = {};
     this.openedAt = shared(OPEN)?.at; // a request from before this copy started is stale
+    this.menuAt = shared(MENU)?.at; // likewise a menu choice
     this.refresh(cx);
     cx.timer.every(500, cx => this.refreshIfDue(cx));
   }
@@ -164,6 +181,7 @@ export default class Files extends View {
       this.context = { key: next, cwd, on, dirtyAt: 0 }; this.root = cwd; this.on = on; this.entries = new Map(); this.folders = new Set(saved.folders);
       this.pending = new Set(); this.marks = {}; this.error = null; this.limited = false;
       this.loading = false; this.held = null; this.tabs = saved.tabs; this.revealed = undefined; // a new strip: show its tab
+      this.endTabDrag();
       this.treeScroll.scroll_to_item(0);
       if (this.tabs.open.length) this.stripScroll.scroll_to_item(0); // a new folder's file tabs start at their beginning
     }
@@ -322,6 +340,17 @@ export default class Files extends View {
     this.open(path, cx, true, request.line);
   }
 
+  // A choice from a tab menu opened on this copy, in the folder it was opened in.
+  menuChosen() {
+    const request = shared(MENU);
+    if (!request || request.at === this.menuAt) return;
+    this.menuAt = request.at;
+    if (request.copy !== this.copy || request.folder !== this.context?.key) return;
+    const { tabs, closed } = closeTabs(this.tabs, request.path, request.which);
+    this.tabs = tabs;
+    for (const gone of closed) this.drop(gone);
+  }
+
   rows(prefix, depth, out, t) {
     if (out.length >= TOTAL || depth > 40) return out;
     const P = pixel();
@@ -367,38 +396,138 @@ export default class Files extends View {
       .when(shown, el => el.bg(t.selected)).hover(s => s.bg(t.hover)).text_color(shown ? t.foreground : t.muted).tooltip(tip);
   }
 
+  // Ends a drag of a file tab, and its scrolling at an edge.
+  endTabDrag() {
+    this.dragged = this.over = null; this.pressAt = null; this.dragMoved = false;
+    this.stopEdge();
+  }
+
+  cancelTabDrag(cx) {
+    if (this.dragged === null) return;
+    this.endTabDrag();
+    cx.notify();
+  }
+
+  stopEdge() {
+    this.edgeTimer?.cancel();
+    this.edgeTimer = null; this.edgeWay = 0;
+  }
+
+  // A pointer move while a file tab is dragged: within EDGE px of either end of the file tabs,
+  // and in their height, the strip steps that way until the pointer leaves the edge or the drag
+  // ends. Event positions are window px, hence the zoom. It starts only once the pointer has moved
+  // a few px from the press, so a slow click stays a click.
+  edgeScroll(e, cx) {
+    const edge = EDGE * settings().zoom, { x, y } = e.local_position, { width, height } = e.bounds;
+    if (this.dragged !== null && !this.dragMoved && this.pressAt) {
+      this.dragMoved = Math.hypot(e.position.x - this.pressAt.x, e.position.y - this.pressAt.y) >= 4 * settings().zoom;
+    }
+    const dragging = this.dragged !== null && this.dragMoved && e.pressed_button === "left" && y >= 0 && y <= height;
+    const way = !dragging ? 0 : x >= 0 && x < edge ? -1 : x <= width && x > width - edge ? 1 : 0;
+    if (way === this.edgeWay) return;
+    this.stopEdge();
+    if (way) { this.edgeWay = way; this.edgeTimer = cx.timer.every(EDGE_STEP_MS, cx => this.edgeStep(cx)); }
+  }
+
+  // One step at an edge: the next file tab past the one under the pointer comes into view at that
+  // edge, under the pointer, and takes the landing line (the pointer hasn't moved, so no tab's
+  // move handler does it), so a release there lands on it. Once the first or last tab is reached,
+  // it is brought fully into view and the steps do nothing more.
+  edgeStep(cx) {
+    const { open } = this.tabs, at = open.indexOf(this.over), scroll = this.stripScroll;
+    const x = scroll.offset().x, end = scroll.content_size().width - scroll.viewport_size().width;
+    if (at === -1 || (this.edgeWay < 0 ? x <= 0 : x >= end - 1)) { this.stopEdge(); return; }
+    const next = Math.min(Math.max(at + this.edgeWay, 0), open.length - 1);
+    scroll.scroll_to_item(next);
+    this.over = open[next];
+    cx.notify();
+  }
+
+  // The tab menu, drawn by a popup copy of this mod (props: menu, the tab's path, and the panel's
+  // tabs, copy and folder). Pixel: square with the hard shadow, like Meadow's other menus. The
+  // choice goes back to the panel through shared(MENU); an item with nothing to close is dimmed
+  // and does nothing.
+  tabMenu(t) {
+    const P = pixel(), { path, tabs, copy, folder, overlay } = props();
+    const view = v_flex().id("files-menu").w_full().min_h(0).p(5).bg(t.popover).text_size(ts(12.8)).when(P, pixelText)
+      .children(TAB_MENU.map(([label, which]) => {
+        const live = closeTabs(tabs, path, which).closed.length > 0;
+        return h_flex().id(`files-menu-${which}`).h(P ? 32 : 31).flex_none().px(8).rounded(rad(7)).items_center()
+          .text_color(live ? t.foreground : t.dim)
+          .when(live, el => el.cursor_pointer().hover(s => s.bg(t.hover)).on_click(() => {
+            setShared(MENU, { copy, folder, path, which, at: Date.now() });
+            closeOverlay(overlay);
+          }))
+          .child(div().flex_1().truncate().child(label));
+      }));
+    return P ? popupFrame(t, view) : view;
+  }
+
   // The tree's tab, a square folder icon named after the folder, stays at the left outside the
   // scrolling part, so it never moves. Then one per open file: click shows it, double-click keeps
   // a preview, × or a middle-click closes it. The preview's name is italic (Pixel Operator has no
   // italic, so in Pixel it is underlined 2 px instead). File tabs past the panel's width scroll
-  // sideways, and a file tab newly shown is brought into view.
+  // sideways, and a file tab newly shown is brought into view. A file tab dragged onto another
+  // takes its place, as the Spaces sidebar moves a space: dimmed while away from its own place,
+  // the tab under it marked with a 2 px accent line on the side it lands, and the strip scrolling
+  // while it is held at either end. The tree tab takes no drop, and a release anywhere but on
+  // another file tab leaves the order. A right-click on a file tab opens its menu.
   strip(t, bare, shown) {
-    const P = pixel(), { open, preview } = this.tabs;
+    const P = pixel(), { open, preview } = this.tabs, { dragged, over } = this, from = open.indexOf(dragged);
     const folder = this.root ? this.root.split(/[\\/]/).pop() || this.root : "No folder";
     if (shown !== this.revealed) { this.revealed = shown; if (shown !== null) this.stripScroll.scroll_to_item(open.indexOf(shown)); }
     return h_flex().id("files-tabs").flex_none().px(8).py(4).gap(4).items_center().text_size(ts(12))
       .when(!bare, el => el.border_b(1).border_color(t.border))
+      .on_mouse_up("left", (_e, cx) => this.cancelTabDrag(cx))
+      .on_window_mouse_move((e, cx) => { if (e.pressed_button !== "left") this.cancelTabDrag(cx); })
       .child(this.tab(t, "files-tab-tree", shown === null, folder).size(P ? 28 : 26).px(0).justify_center().accessibility_label(folder)
         .on_click((_e, cx) => { this.tabs = showTab(this.tabs, null); this.held = null; cx.notify(); })
+        .on_mouse_move((_e, cx) => { if (this.over !== null) { this.over = null; cx.notify(); } })
         .child(iconFor("meadow-files", "folder", 14).flex_none().text_color(shown === null ? t.foreground : t.muted)))
       .child(h_flex().id("files-tabs-open").flex_1().min_w(0).gap(4).items_center().overflow_x_scroll().track_scroll(this.stripScroll)
+        .on_window_mouse_move((e, cx) => this.edgeScroll(e, cx))
         // A narrower panel can push the shown tab out of view: bring it back.
         .on_size_change((_size, cx) => { this.revealed = undefined; cx.notify(); })
-        .children(open.map(path => this.tab(t, `files-tab-${path}`, path === shown, path)
+        .children(open.map((path, i) => this.tab(t, `files-tab-${path}`, path === shown, path).relative()
+          .when(dragged === path && over !== path, el => el.opacity(0.5))
+          .when(dragged !== null && dragged !== path && over === path, el => el.child(div().absolute().top(0).bottom(0).w(2).bg(t.accent)
+            .when(from > i, line => line.left(0)).when(from < i, line => line.right(0))))
+          .on_mouse_down("left", e => { this.dragged = this.over = path; this.pressAt = e.position; this.dragMoved = false; })
+          .on_mouse_move((_e, cx) => { if (this.dragged !== null && this.over !== path) { this.over = path; cx.notify(); } })
+          // Released on another file tab: it takes that place. Its own tab gets the click (on_click needs the press there too).
+          .on_mouse_up("left", (_e, cx) => {
+            const moving = this.dragged, onto = this.over;
+            if (moving === null) return;
+            this.endTabDrag();
+            // The moved tab comes fully into view where it was let go, not the shown one: after
+            // scrolling at an edge, the shown tab can be far away.
+            if (moving !== path && onto === path) { this.tabs = moveTab(this.tabs, moving, path); this.stripScroll.scroll_to_item(this.tabs.open.indexOf(moving)); }
+            cx.notify();
+          })
           .on_click((e, cx) => { this.tabs = showTab(this.tabs, path); if (e.click_count >= 2) this.tabs = keepTab(this.tabs, path); this.held = null; cx.notify(); })
           .on_mouse_down("middle", (_e, cx) => { cx.stop_propagation(); this.close(path); cx.notify(); })
+          // The tab menu, at the pointer. A right press is never a drag; it ends one under way.
+          .on_mouse_down("right", (_e, cx) => {
+            cx.stop_propagation(); this.cancelTabDrag(cx);
+            openOverlay({ mod: "meadow-files", kind: "popup", ...popupSize(200, P ? 170 : 165),
+              props: { menu: "tab", path, tabs: this.tabs, copy: this.copy, folder: this.context.key } });
+          })
           .child(div().flex_none().whitespace_nowrap().when(path === preview, el => P ? el.underline().text_decoration_2() : el.italic())
             .child(path.split(/[\\/]/).pop()))
           .child(div().id(`files-tab-close-${path}`).flex_none().text_color(t.dim).hover(s => s.text_color(t.foreground))
             .accessibility_label("Close").tooltip("Close")
+            // Its press is the ×'s, not the start of a drag.
+            .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
             .on_click((_e, cx) => { cx.stop_propagation(); this.close(path); cx.notify(); }).child(iconFor("pane", "close", 12))))))
       .when(P, pixelText);
   }
 
   render(cx) {
+    if (props()?.menu) return this.tabMenu(theme());
     if (key() !== this.context?.key) this.refresh(cx);
     else this.refreshIfDue(cx);
     this.openRequested(cx);
+    this.menuChosen();
     // While a single click's tree hold lasts, the tree still shows.
     const active = this.tabs.active, file = this.held === active ? null : active;
     // A tab shown again after its folder came back loads here.

@@ -70,6 +70,43 @@ export function closeTab(tabs, path) {
 }
 
 /**
+ * The tab menu on `path`'s tab: closes that tab ("this", as closeTab), every other one
+ * ("others"), the ones before or after it in the strip ("left", "right"), or every one ("all").
+ * When the shown tab closes, `path`'s shows, as the most recently used (the tree after "all");
+ * the tabs left keep their use order, and the preview stays unless its tab closed. Returns the
+ * tabs and the files whose tabs closed. Nothing to close, or `path` not open: no change.
+ */
+export function closeTabs(tabs, path, which) {
+  const at = tabs.open.indexOf(path);
+  if (at === -1) return { tabs, closed: [] };
+  if (which === "this") return { tabs: closeTab(tabs, path), closed: [path] };
+  const closed = tabs.open.filter((p, i) => which === "all" || (which === "others" ? i !== at : which === "left" ? i < at : i > at));
+  if (!closed.length) return { tabs, closed };
+  const left = (list) => list.filter((p) => !closed.includes(p));
+  const kept = {
+    open: left(tabs.open),
+    active: tabs.active,
+    preview: closed.includes(tabs.preview) ? null : tabs.preview,
+    used: left(tabs.used),
+  };
+  if (!closed.includes(tabs.active)) return { tabs: kept, closed };
+  return { tabs: showTab(kept, which === "all" ? null : path), closed };
+}
+
+/**
+ * Moves `path`'s tab to where `to`'s is (a drag dropped on it): the tabs between shift by one
+ * toward the place it left. Only the order changes. Either file not open, or the two the same:
+ * no change.
+ */
+export function moveTab(tabs, path, to) {
+  const at = tabs.open.indexOf(to);
+  if (path === to || at === -1 || !tabs.open.includes(path)) return tabs;
+  const open = without(tabs.open, path);
+  open.splice(at, 0, path);
+  return { ...tabs, open };
+}
+
+/**
  * Leaving folder `from` (null: none yet) for `to`. `saved` maps each folder left to what the panel
  * keeps of it, `{ tabs, ... }` (the panel adds its open tree folders): stores `left` for `from` and
  * returns `to`'s, or no tabs for a folder not seen yet.

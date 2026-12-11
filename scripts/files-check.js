@@ -4,11 +4,14 @@
 // kept file) keeps it; an open file is never opened twice, only focused (and
 // kept when asked); at most 8 file tabs, the preview included, the least
 // recently used closing first; closing the active tab shows the most recently
-// used one left, or the tree; and each folder remembers its own tabs.
+// used one left, or the tree; a dragged tab takes the place of the tab it is
+// dropped on, changing only the order; the tab menu closes a tab, the others,
+// the ones to its left or right, or all, and the tab it was opened on shows
+// when the shown one closes; and each folder remembers its own tabs.
 //
 // Run: node scripts/files-check.js   (exit 0 and PASS when every check holds)
 
-import { MAX_TABS, noTabs, openTab, keepTab, showTab, closeTab, switchFolder } from "../mods/meadow-files/tabs.js";
+import { MAX_TABS, noTabs, openTab, keepTab, showTab, closeTab, closeTabs, moveTab, switchFolder } from "../mods/meadow-files/tabs.js";
 
 const failures = [];
 const expect = (what, got, want) => {
@@ -136,6 +139,60 @@ expect("the cap is 8 file tabs", MAX_TABS, 8);
 expect("closing a file that is not open changes nothing", view(closeTab(opened(["a"]).tabs, "z")), { open: ["a"], active: "a", preview: null });
 expect("showing a file that is not open changes nothing", view(showTab(opened(["a"]).tabs, "z")), { open: ["a"], active: "a", preview: null });
 
+// Move
+{
+  const tabs = showTab(opened(["c", "d"], false, opened(["a", "b"]).tabs).tabs, "b");
+  expect("moving left takes the tab's place, the ones between shift right", moveTab(tabs, "d", "a").open, ["d", "a", "b"]);
+  const four = opened(["a", "b", "c", "d"]).tabs;
+  expect("moving right takes the tab's place, the ones between shift left", moveTab(four, "a", "c").open, ["b", "c", "a", "d"]);
+  expect("a move to the first place", moveTab(four, "c", "a").open, ["c", "a", "b", "d"]);
+  expect("a move to the last place", moveTab(four, "b", "d").open, ["a", "c", "d", "b"]);
+  const moved = moveTab(tabs, "a", "d");
+  expect("a move keeps the shown tab and the preview", view(moved), { open: ["b", "d", "a"], active: "b", preview: "d" });
+  expect("a move keeps the use order", moved.used, tabs.used);
+  expect("a move leaves the tabs it came from as they were", tabs.open, ["a", "b", "d"]);
+  expect("a tab dropped on itself changes nothing", moveTab(four, "b", "b"), four);
+  expect("moving a file that is not open changes nothing", moveTab(four, "z", "b"), four);
+  expect("dropping on a file that is not open changes nothing", moveTab(four, "b", "z"), four);
+}
+
+// The tab menu
+{
+  // a b c d e, c the preview, d shown; used least to most recently: a b c e d.
+  const five = showTab(opened(["d", "e"], true, opened(["c"], false, opened(["a", "b"]).tabs).tabs).tabs, "d");
+  const shape = ({ tabs, closed }) => ({ ...view(tabs), used: tabs.used, closed });
+  expect("the starting tabs", shape({ tabs: five, closed: [] }), { open: ["a", "b", "c", "d", "e"], active: "d", preview: "c", used: ["a", "b", "c", "e", "d"], closed: [] });
+  expect("Close closes that tab as × does", closeTabs(five, "b", "this"), { tabs: closeTab(five, "b"), closed: ["b"] });
+  expect("Close on the shown tab shows the last one used", shape(closeTabs(five, "d", "this")),
+    { open: ["a", "b", "c", "e"], active: "e", preview: "c", used: ["a", "b", "c", "e"], closed: ["d"] });
+  expect("Close others leaves that tab, shown and the most recently used", shape(closeTabs(five, "b", "others")),
+    { open: ["b"], active: "b", preview: null, used: ["b"], closed: ["a", "c", "d", "e"] });
+  expect("Close to the left closes the tabs before it and keeps the shown one after it", shape(closeTabs(five, "c", "left")),
+    { open: ["c", "d", "e"], active: "d", preview: "c", used: ["c", "e", "d"], closed: ["a", "b"] });
+  expect("Close to the left closing the shown one shows that tab", shape(closeTabs(five, "e", "left")),
+    { open: ["e"], active: "e", preview: null, used: ["e"], closed: ["a", "b", "c", "d"] });
+  expect("Close to the right closes the tabs after it, the shown one too, and shows that tab", shape(closeTabs(five, "b", "right")),
+    { open: ["a", "b"], active: "b", preview: null, used: ["a", "b"], closed: ["c", "d", "e"] });
+  expect("Close to the right keeps the shown one before it, the preview and the use order", shape(closeTabs(five, "d", "right")),
+    { open: ["a", "b", "c", "d"], active: "d", preview: "c", used: ["a", "b", "c", "d"], closed: ["e"] });
+  expect("the tabs left keep their use order", shape(closeTabs(showTab(five, "a"), "c", "right")),
+    { open: ["a", "b", "c"], active: "a", preview: "c", used: ["b", "c", "a"], closed: ["d", "e"] });
+  expect("a tab the menu shows becomes the most recently used", closeTabs(showTab(showTab(five, "a"), "d"), "b", "right").tabs.used, ["a", "b"]);
+  expect("Close all shows the tree", shape(closeTabs(five, "c", "all")),
+    { open: [], active: null, preview: null, used: [], closed: ["a", "b", "c", "d", "e"] });
+  expect("Close all while the tree shows keeps the tree", view(closeTabs(showTab(five, null), "a", "all").tabs), view(noTabs()));
+  expect("Close others while the tree shows keeps the tree", view(closeTabs(showTab(five, null), "a", "others").tabs), { open: ["a"], active: null, preview: null });
+  const one = opened(["a"]).tabs;
+  for (const [what, tabsBefore, path, which] of [
+    ["Close others with one tab", one, "a", "others"],
+    ["Close to the left on the first tab", five, "a", "left"],
+    ["Close to the right on the last tab", five, "e", "right"],
+  ]) expect(`${what} closes nothing and changes nothing`, closeTabs(tabsBefore, path, which), { tabs: tabsBefore, closed: [] });
+  for (const which of ["this", "others", "left", "right", "all"])
+    expect(`the menu on a file that is not open (${which}) changes nothing`, closeTabs(five, "z", which), { tabs: five, closed: [] });
+  expect("the menu leaves the tabs it came from as they were", five.open, ["a", "b", "c", "d", "e"]);
+}
+
 // Per folder
 {
   const saved = new Map();
@@ -149,6 +206,12 @@ expect("showing a file that is not open changes nothing", view(showTab(opened(["
   expect("and the other folder kept its own", view(switchFolder(saved, "A", backInA, "B").tabs), { open: ["z.md"], active: "z.md", preview: null });
   const used = openTab(showTab(backInA.tabs, "x.md"), "n.md", true);
   expect("a folder's tabs keep their use order", used.tabs.used, ["y.md", "p.md", "x.md", "n.md"]);
+}
+{
+  const saved = new Map();
+  const moved = moveTab(opened(["x.md", "y.md", "z.md"]).tabs, "z.md", "x.md");
+  switchFolder(saved, "A", { tabs: moved }, "B");
+  expect("a folder's tabs come back in the order they were moved to", switchFolder(saved, "B", { tabs: noTabs() }, "A").tabs.open, ["z.md", "x.md", "y.md"]);
 }
 expect("the first folder has nothing to save", view(switchFolder(new Map(), null, { tabs: noTabs() }, "A").tabs), view(noTabs()));
 

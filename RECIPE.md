@@ -175,9 +175,15 @@ and 10 px corners on every card and pane:
   recently used. File tabs show the whole name and the ×. × or a middle-click
   closes a tab; closing the shown one shows the last one used, or the tree.
   When the file tabs don't fit, they scroll sideways beside the tree tab and
-  the shown one comes into view. Each tab keeps its scroll
-  (source and formatted Markdown each), cursor and Markdown view while open,
-  and each folder its tabs while Herdr runs.
+  the shown one comes into view. Drag a file tab onto another to move it
+  there: a line on that tab shows the side it lands, and the tabs between
+  shift by one; the tree tab stays first. Held at either end of the file
+  tabs, a dragged tab scrolls them that way, a tab at a time. Right-click a
+  file tab for Close, Close others, Close to the left, Close to the right and
+  Close all; an item with nothing to close is dimmed, and when the shown tab
+  closes the right-clicked one shows (the tree after Close all). Each tab
+  keeps its scroll (source and formatted Markdown each), cursor and Markdown
+  view while open, and each folder its tabs, in their order, while Herdr runs.
   Markdown shows formatted, with a **Source** chip to see the text; other
   files show as read-only code with a **Wrap** chip (soft wrap, on by default,
   for every tab). Both choices are remembered.
@@ -294,9 +300,10 @@ and 10 px corners on every card and pane:
     {stack: "panel-body", child: "files"}` and `layout.show {id: "panel"}`;
     `mod.json` has `link_handlers: [{kind: "file", pattern: "."}]`. Tabs
     instead of the shipped ← back: the rules are pure code in `tabs.js`
-    (`openTab`, `keepTab`, `showTab`, `closeTab`, `switchFolder`; no Herdr
-    imports), each open tab keeps its own `EditorState`, Markdown text,
-    Source choice and, for Markdown, a `ScrollHandle` made when the file loads
+    (`openTab`, `keepTab`, `showTab`, `closeTab`, `closeTabs`, `moveTab`,
+    `switchFolder`; no Herdr imports), each open tab keeps its own
+    `EditorState`, Markdown text, Source choice and, for Markdown, a
+    `ScrollHandle` made when the file loads
     and attached to the formatted view with `track_scroll` (a scroll position
     kept by element id alone is lost while that view isn't drawn); all
     released when the tab closes or the folder changes (a folder keeps only
@@ -312,7 +319,27 @@ and 10 px corners on every card and pane:
     again after that row is resized. The tree's position is a `ScrollHandle`
     made in `init`, moved to the top on a folder switch. In Pixel
     tabs are square with 2 px borders, the shown one's `accent` and the
-    others `CLEAR`.
+    others `CLEAR`. A file tab moves like a space in the sidebar: a left
+    press on it (not on its ×, which stops its press) marks it dragged, a
+    move over another file tab marks that one, and the release there runs
+    `moveTab`, which changes only the order; the dragged tab is at 50%
+    opacity while away from its place and the target gets a 2 px `accent`
+    line on its left or right edge. A release anywhere else, or a move with
+    no left button held, ends the drag; a folder switch clears it. The tree
+    tab takes no drop. While dragging, a pointer within 24 px of either end
+    of the file tabs (`on_window_mouse_move` on the scrolling row, window px
+    divided by `settings().zoom`) starts a `cx.timer.every(200)` that runs
+    `scroll_to_item` on the next tab that way and gives it the landing line,
+    until the first or last tab shows; leaving the edge or ending the drag
+    cancels the timer. After a move the moved tab is brought into view. A
+    right press on a file tab opens the tab menu: `openOverlay` of
+    `meadow-files` itself as a popup at the pointer (`popupSize(200, 170)` in
+    Pixel with `popupFrame`, 200 × 165 in Smooth) with props `{menu: "tab",
+    path, tabs, copy, folder}`; that copy draws only the menu, dims items for
+    which `closeTabs` closes nothing, and writes the choice to shared
+    `meadow-files.menu` `{copy, folder, path, which, at}`, which the panel
+    applies once, when the copy and folder are its own, releasing the closed
+    tabs' editors.
   - `meadow-changes` (from `changes`): the same list, diff, commit, folder
     watch, polling and shared repo-status cache. In Pixel: the header, list,
     notes and commit bar get `pixelText`, `ts()` sizes, `rad()` corners and
