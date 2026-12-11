@@ -24,6 +24,7 @@ Okabe-Ito palette, so Meadow reads the same with red-green colour blindness.
 | `mods/meadow-tabs` | tab bar with the same status marks (from `sheet-tabs`) |
 | `mods/meadow-pane` | pane header with a divider line (from `sheet-pane`) |
 | `mods/meadow-files` | Files panel: Wrap toggle, Markdown shown formatted with a Source button, and ctrl-click on a file path in a terminal opens it here at its line (from `files`) |
+| `mods/meadow-toast` | notifications that also go to the desktop while Herdr is in the background (from `toast`) |
 | `mods/pasture` | the creature strip, its pixel art (`art/`) and the art's source (`art-src/`) |
 | `mods/resize` | an extra: a kitty-style resize mode for panes |
 | `upstream/`, `scripts/upstream-merge.sh` | the Herdr files the `meadow-*` mods were cloned from, and a script to merge Herdr's later changes into them |
@@ -35,6 +36,7 @@ What the mods reach outside Herdr:
 - `pasture` reads `pasture.json` from Herdr's folder and, with a place set and
   the Weather switch on, asks [Open-Meteo](https://open-meteo.com) for the
   current weather there at most every 30 minutes. Nothing else leaves the machine.
+- `meadow-toast` runs `notify-send`.
 - `meadow-files` runs `test -d` on a ctrl-clicked path and reads the files you
   open in it, like Herdr's own Files panel.
 
@@ -91,6 +93,14 @@ section of Herdr's keys file:
 Then arrows or `h j k l` move the focused pane's border (shift: further), and
 `Esc` or `Enter` leaves.
 
+### Desktop notifications (Linux)
+
+While the Herdr window isn't the active one, `meadow-toast` also sends each
+notification to the desktop with `notify-send` from libnotify (KDE Plasma shows
+them), so you see it in one place: the toast while Herdr is in front, the
+desktop while it isn't. The desktop notification has no button. Without
+`notify-send` (macOS, Windows, a minimal Linux) only the in-window toast shows.
+
 ## Update
 
 ```sh
@@ -113,15 +123,15 @@ It removes exactly what the install put there, keeps anything you edited since
 
 ## After a Herdr update
 
-The four `meadow-*` mods are clones of mods Herdr ships, so Herdr's later fixes
+The five `meadow-*` mods are clones of mods Herdr ships, so Herdr's later fixes
 don't reach them by themselves. With a clean checkout:
 
 ```sh
 scripts/upstream-merge.sh
 ```
 
-It merges what changed in Herdr's shipped `files`, `sheet-side`, `sheet-tabs`
-and `sheet-pane` since the version in `upstream/VERSION` into the clones
+It merges what changed in Herdr's shipped `files`, `sheet-side`, `sheet-tabs`,
+`sheet-pane` and `toast` since the version in `upstream/VERSION` into the clones
 (a three-way `git merge-file` per file, with Herdr's own paths renamed as
 `mod.clone` does), updates `upstream/`, and reports "no upstream changes",
 what it merged, or the conflicts it left marked in `mods/`. Review with
