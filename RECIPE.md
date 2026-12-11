@@ -17,8 +17,9 @@ and 10 px corners on every card and pane:
   `#3a4150`:
   - a 46 px top row: search/run box and sidebar button (Herdr's `sheet-side`
     top);
-  - **Spaces**: each space with a coloured letter mark (`G`, `W`, `F`); the
-    list is only as tall as its rows (at most 60% of the column);
+  - **Spaces**: each space with a coloured letter mark (`G`, `W`, `F`), or the
+    picture chosen as its icon; the list is only as tall as its rows (at most
+    60% of the column);
   - right under the last space, a hairline, then **Agents** with a count and
     a sort button, grouped as Needs you, Done, Working, Idle (folded); each
     row is `space · tab`, an age (`<1m`) and a mark;
@@ -95,6 +96,15 @@ and 10 px corners on every card and pane:
 - Clicking a space, tab or agent selects it; the sidebar button folds the
   sidebar to a 44 px rail (or hides it, per the option); folds of the agent
   groups are kept per layout.
+- **Space icons**: a space's right-click menu has Icon, which opens the
+  system file picker. The chosen SVG, PNG, JPEG, GIF, WebP, BMP, TIFF or ICO
+  file is copied into Herdr's folder and drawn in place of the space's mark,
+  in the list and on the rail, in both Space marks modes: on a tile shaped like
+  the letter mark (18 px, 5 px corners; 15 px in the colour-mode list) in the
+  space's colour, the picture 2 px inside it with 3 px corners, so every logo
+  shows the same outline. A second pick replaces it; Remove icon brings the emoji,
+  letter or dot back. Any other file, or a copy that fails, leaves the space
+  as it was and shows a notification. Closing the space removes its picture.
 - **Files panel**: a tree of the focused pane's folder; click a file to
   preview it. Markdown shows formatted, with a **Source** chip to see the
   text; other files show as read-only code with a **Wrap** chip (soft wrap, on
@@ -141,7 +151,21 @@ and 10 px corners on every card and pane:
   - `meadow-sidebar` (from `sheet-side`): adds `part: "lists"`, spaces and
     agents in one block (spaces sized to fit, agents under a `border_t`
     hairline); the space glyph is `!` for needs you, `●` for done; agent ages
-    use the core's `since`.
+    use the core's `since`. Space icons: shared `space.icons`
+    `{ [spaceId]: "space-icons/<id>-<time>.<ext>" }` (the id with characters
+    other than `[\w-]` as `_`, the time in base-36 ms) next to `space.colors`.
+    The menu's Icon sets shared `space.iconPick` to `{space, at}` and closes;
+    the spaces list's 250 ms timer takes it (dropped when older than 5 s), runs
+    `pickFiles`, checks the extension, `exec`s `mkdir -p` and `cp` into
+    `appHome()/space-icons/` under a new name each time (no stale image cache).
+    Remove icon and pruning (under the same all-machines-loaded guard as
+    `space.colors`) only change `space.icons`. At start and on each change, the
+    spaces list lists the folder once (`find -P`, so a linked folder lists
+    nothing): it `rm`s every file `space.icons` doesn't name (but not copies
+    still in flight), so files of spaces pruned while it wasn't running go
+    too, and spaces whose file is missing show their mark.
+    `image(file)` draws it, `size - 4` with `rounded(3)`, on an `h_flex` tile
+    with `rounded(5)` filled with the space's mark colour.
   - `meadow-tabs` (from `sheet-tabs`): `statusMark`: a 14 px `!` badge
     (`blocked` at 15% behind) or a 6 px `done` dot.
   - `meadow-pane` (from `sheet-pane`): `border_b(1)` in `border`.
@@ -202,6 +226,14 @@ and 10 px corners on every card and pane:
   again never restarts it: hops keep their place through status updates.
 - Greetings and cheers wait 5 s after the strip starts and are dropped while
   it is hidden or after 30 s of waiting.
+- A popup's pending work (an `exec`, a file picker) ends when the popup
+  closes, which is why the space menu hands the icon pick to the spaces list
+  and leaves deleting files to it.
+- `image()` draws nothing for a missing or unreadable file, and `Avatar`'s
+  fallback shows only when no image is set, so the list checks the folder
+  itself; a file that is there but can't be decoded shows an empty tile. A
+  picture that isn't square fits inside the tile (gpui-kit has no cover
+  fit).
 - Two blocks split by weight leave an empty band under a short Spaces list;
   that is why the sidebar draws spaces and agents in one `lists` block.
 - `localStorage` belongs to a mod name: renaming a clone resets its saved
@@ -235,5 +267,10 @@ and 10 px corners on every card and pane:
   shows; with Weather off or no file, no request and only the clock sky.
 - Ctrl-clicking `src/app.ts:12` in a terminal opens Files at line 12; a
   Markdown file opens formatted and Source switches to its text.
+- With a PNG chosen for one space and an SVG for another, both show in the
+  list and on the rail, with Space marks on letter and on colour. A second
+  pick leaves one file for that space in `space-icons/`; Remove icon brings
+  the mark back and deletes the file; a `.txt` leaves the space as it was and
+  shows a notification; closing the space removes its entry and file.
 - With the window in the background, a finished agent also shows a desktop
   notification, with no button; with the window in front, only the toast.

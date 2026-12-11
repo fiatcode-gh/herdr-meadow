@@ -3,9 +3,9 @@
 // its first terminal is in now, only where unusual: branch, ahead/behind. Agent state lives in the agents list, not here. Click to
 // switch, right-click for its menu, drag to reorder.
 
-import { div, svg } from "gpui-kit";
+import { div, image, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { spaces, machines, panes, run, openOverlay, exec, hc, shared, setShared, watchFolder, window, checking, layoutOptions } from "herdr";
+import { spaces, machines, panes, run, openOverlay, exec, hc, shared, setShared, watchFolder, window, checking, layoutOptions, appHome, notify, pickFiles } from "herdr";
 
 // Where a space is now: its first terminal's live folder, else where it was made.
 // `ps`: panes(), read once by the caller (each read copies every pane).
@@ -81,6 +81,51 @@ const letterMark = (name, fill, size, text) => h_flex().size(size).flex_none().r
   .text_color(/^#[0-9a-f]{6}$/i.test(fill) && !Object.values(STRONG).includes(fill) && luminance(fill) > 0.18 ? "#1b1b1b" : "#ffffff")
   .child(EMOJI.exec(name)?.[0] ?? ([...name][0]?.toUpperCase() ?? "?"));
 
+// A space's own picture in place of its mark: on a tile of the letter mark's shape and the
+// space's colour, so round, square and transparent logos all show the same outline.
+const withPicture = (file, size, fill, mark) => file
+  ? h_flex().size(size).flex_none().rounded(5).bg(fill).items_center().justify_center()
+    .child(image(file).size(size - 4).rounded(3))
+  : mark;
+
+// What GPUI's image loader reads, by extension.
+const PICTURE = /\.(svg|png|jpe?g|gif|webp|bmp|tiff?|ico)$/i;
+const unchanged = body => notify({ title: "Icon not changed", body, level: "warning" });
+
+// Deletes a picture copied for a space; never anything outside space-icons/.
+function dropIcon(file) {
+  if (typeof file === "string" && /^space-icons\/[^/]+$/.test(file))
+    exec("rm", ["-f", "--", `${appHome()}/${file}`]).catch(() => {});
+}
+
+// Copies not yet in space.icons: the folder sweep in `checkIcons` leaves them alone.
+const copying = new Set();
+
+// image() reads only below the app's folder, so the picture is copied there; each time
+// under a new name, so a replaced picture is never drawn from the image cache.
+async function chooseIcon(id, path) {
+  const name = path.split("/").pop();
+  const ext = PICTURE.exec(name)?.[1].toLowerCase();
+  if (!ext) return unchanged(`${name} isn't an image.`);
+  const file = `space-icons/${id.replace(/[^\w-]/g, "_")}-${Date.now().toString(36)}.${ext}`;
+  copying.add(file);
+  try {
+    const dir = await exec("mkdir", ["-p", `${appHome()}/space-icons`]);
+    const copy = dir.code === 0 ? await exec("cp", ["--", path, `${appHome()}/${file}`]) : dir;
+    if (copy.code !== 0) { dropIcon(file); return unchanged(copy.stderr.trim() || `Couldn't copy ${name}.`); }
+  } catch (e) { dropIcon(file); return unchanged(`Couldn't copy ${name}: ${e.message ?? e}`); }
+  finally { copying.delete(file); }
+  if (!spaces().some(s => s.id === id)) return dropIcon(file);
+  setShared("space.icons", { ...(shared("space.icons") ?? {}), [id]: file });
+}
+
+// The replaced, removed or pruned file goes when the spaces list sees the entry change
+// (`checkIcons`): this can run in a popup, whose pending exec would end with it.
+export function removeIcon(id) {
+  const { [id]: _file, ...icons } = shared("space.icons") ?? {};
+  setShared("space.icons", icons);
+}
+
 const colorFill = (t, color) => typeof color === "string" && /^#[0-9a-f]{6}$/i.test(color)
   ? color : t[color ?? DEFAULT_COLOR] ?? t[DEFAULT_COLOR];
 
@@ -124,6 +169,7 @@ export class SpaceList {
     this.activeAt = -1; // the active space's place among the list's children (headers and rows), -1 when not drawn
     this.machines = [];
     this.machinesLoaded = false;
+    this.missing = new Set(); // space-icons/ files the shared state names but the folder lacks
     try {
       this.reconnecting = JSON.parse(localStorage.getItem("machines.reconnecting") ?? "{}");
       if (!this.reconnecting || typeof this.reconnecting !== "object" || Array.isArray(this.reconnecting)) this.reconnecting = {};
@@ -133,12 +179,58 @@ export class SpaceList {
     if (checking()) return;
     this.refreshMachines(cx);
     cx.timer.every(15000, cx => { if (window()?.visible) this.refreshMachines(cx); });
-    // Refresh only when the refs could have changed (see `due`).
-    cx.timer.every(250, cx => { if (window()?.visible) this.checkNew(cx); });
+    cx.timer.every(250, cx => {
+      this.pickIcon(cx);
+      this.checkIcons(cx);
+      // Refresh only when the refs could have changed (see `due`).
+      if (window()?.visible) this.checkNew(cx);
+    });
   }
 
   save(key, value) {
     if (this.persist) localStorage.setItem(key, JSON.stringify(value));
+  }
+
+  // A space menu's "Icon" (shared "space.iconPick": {space, at}), picked here because
+  // the popup's own pending work would end with it. Shared values persist, so an old
+  // pick (the app quit before this tick) is dropped instead of opening a picker later.
+  pickIcon(cx) {
+    const pick = shared("space.iconPick");
+    if (!pick) return;
+    setShared("space.iconPick", null);
+    if (!(Date.now() - pick.at < 5000)) return;
+    cx.spawn(async () => {
+      let paths;
+      try { paths = await pickFiles({ prompt: "Use as icon" }); }
+      catch (e) { return unchanged(`The file picker failed: ${e.message ?? e}`); }
+      if (paths?.length) await chooseIcon(pick.space, paths[0]);
+    });
+  }
+
+  // At start and on each change of space.icons, from one listing of the folder: deletes
+  // the files nobody names any more (replaced, removed, or of a space pruned, even while
+  // this list wasn't running), and finds named files that are missing (image() draws
+  // nothing for those, so their spaces show the mark).
+  checkIcons(cx) {
+    const seen = JSON.stringify(shared("space.icons") ?? {});
+    if (seen === this.iconsSeen) return;
+    this.iconsSeen = seen;
+    const call = this.iconsCall = (this.iconsCall ?? 0) + 1;
+    cx.spawn(async cx => {
+      try {
+        // find -P: a space-icons that is a link lists nothing, so nothing behind it is deleted;
+        // and unlike ls, its output does not follow the user's QUOTING_STYLE.
+        const r = await exec("find", ["-P", `${appHome()}/space-icons`, "-mindepth", "1", "-maxdepth", "1"]);
+        // A later change started its own listing; this one may predate a new copy.
+        if (call !== this.iconsCall) return;
+        const here = new Set(r.code === 0 ? r.stdout.split("\n").filter(Boolean).map(f => `space-icons/${f.split("/").pop()}`) : []);
+        // Read now, not when the listing started: a copy may have been named since.
+        const named = new Set(Object.values(shared("space.icons") ?? {}));
+        for (const file of here) if (!named.has(file) && !copying.has(file)) dropIcon(file);
+        this.missing = new Set([...named].filter(f => !here.has(f)));
+      } catch {}
+      cx.notify();
+    });
   }
 
   checkNew(cx) {
@@ -351,7 +443,7 @@ export class SpaceList {
   }
 
   menu(w) {
-    openOverlay({ mod: "meadow-sidebar", kind: "popup", width: 216, height: 260, props: { menu: "space", space: w.id } });
+    openOverlay({ mod: "meadow-sidebar", kind: "popup", width: 216, height: 300, props: { menu: "space", space: w.id } });
   }
 
   orderingDue(now, ms) {
@@ -409,12 +501,13 @@ export class SpaceList {
   }
 
   // The rows, under a header per machine once one isn't this computer.
-  grouped(t, collapsed, sp, ms, colors) {
+  grouped(t, collapsed, sp, ms, colors, icons) {
     const rows = this.ordered(sp, ms);
     const fromIndex = this.pressed === null ? -1 : sp.findIndex(s => s.id === this.pressed);
     const draw = r => {
-      const fill = markFill(t, colors[r.w.id]);
-      return collapsed ? this.compact(r, t, fill) : this.row(r, t, fill, fromIndex, sp);
+      const fill = markFill(t, colors[r.w.id]), file = icons[r.w.id];
+      const picture = typeof file === "string" && !this.missing.has(file) ? file : null;
+      return collapsed ? this.compact(r, t, fill, picture) : this.row(r, t, fill, picture, fromIndex, sp);
     };
     // Where the active space's row lands among the children this returns: the list scrolls by its direct
     // children, and machine headers, login notes and loading rows count too.
@@ -524,7 +617,7 @@ export class SpaceList {
       .when(g.behind > 0, (el) => el.child(div().flex_none().child(`\u2193${g.behind}`)));
   }
 
-  row({ w, i, g, tree }, t, fill, fromIndex, sp) {
+  row({ w, i, g, tree }, t, fill, picture, fromIndex, sp) {
     const on = w.active;
     const emoji = EMOJI.exec(w.name)?.[0];
     const letters = lettersOn();
@@ -574,15 +667,15 @@ export class SpaceList {
           .gap(9)
           .items_center()
           .when(Boolean(tree), el => el.pl(22).child(svg("mods/workspace-chrome/branch.svg").size(13).flex_none().text_color(t.dim)))
-          .when(!tree && letters, el => el.child(letterMark(w.name, fill, 18, 10.5)))
+          .when(!tree && letters, el => el.child(withPicture(picture, 18, fill, letterMark(w.name, fill, 18, 10.5))))
           .when(!tree && !letters, el => el.child(h_flex().w(15).flex_none().items_center().justify_center()
-            .child(emoji ? div().text_size(13).child(emoji) : div().size(9).rounded(3).bg(fill))))
+            .child(withPicture(picture, 15, fill, emoji ? div().text_size(13).child(emoji) : div().size(9).rounded(3).bg(fill)))))
           .child(div().flex_initial().min_w(SIDE_MIN).truncate().text_color(on ? t.foreground : t.muted).child(emoji && !tree ? w.name.slice(emoji.length).trimStart() : w.name))
           .child(g ? this.gitTail(g, tree, w.name, t) : div().flex_1()),
       );
   }
 
-  compact({ w }, t, fill) {
+  compact({ w }, t, fill, picture) {
     const emoji = EMOJI.exec(w.name)?.[0];
     return railCell(h_flex()
       .id(`space-${w.id}`)
@@ -598,15 +691,16 @@ export class SpaceList {
       .on_mouse_down("right", () => this.menu(w))
       .tooltip(w.name)
       // The same mark as the open list (the color dot a size up), so a folded space is still recognised.
-      .child(lettersOn() ? letterMark(w.name, fill, 18, 10.5)
+      .child(withPicture(picture, 18, fill, lettersOn() ? letterMark(w.name, fill, 18, 10.5)
         : emoji ? div().text_size(14).child(emoji)
-        : div().size(12).rounded(4).bg(fill).opacity(w.active ? 1 : 0.75))
+        : div().size(12).rounded(4).bg(fill).opacity(w.active ? 1 : 0.75)))
       .child(div().absolute().right(2).text_size(10).text_color(tone(t, w.status)).child(glyph(w.status))));
   }
 
   rows(t, collapsed, sp) {
     const ms = machines();
     const colors = { ...(shared("space.colors") ?? {}) };
+    const icons = shared("space.icons") ?? {};
     let changed = false;
     // Absent spaces can be on a machine whose layout has not loaded yet.
     if (sp.length && this.machinesLoaded && ms.length && ms.every(m => m.layout === "ready")
@@ -617,6 +711,8 @@ export class SpaceList {
         delete colors[id];
         changed = true;
       }
+      if (Object.keys(icons).some(id => !ids.has(id)))
+        setShared("space.icons", Object.fromEntries(Object.entries(icons).filter(([id]) => ids.has(id))));
     }
     const counts = new Map(PALETTE.map(([token]) => [token, 0]));
     for (const color of Object.values(colors)) if (counts.has(color)) counts.set(color, counts.get(color) + 1);
@@ -629,6 +725,6 @@ export class SpaceList {
       changed = true;
     }
     if (changed) setShared("space.colors", colors);
-    return this.grouped(t, collapsed, sp, ms, colors);
+    return this.grouped(t, collapsed, sp, ms, colors, icons);
   }
 }

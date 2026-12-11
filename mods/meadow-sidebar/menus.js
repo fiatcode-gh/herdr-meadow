@@ -1,7 +1,7 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
 import { closeOverlay, exec, keys, machines, openOverlay, panes, props, run, setShared, shared, spaces, window } from "herdr";
-import { coreMachines, DEFAULT_COLOR, PALETTE, markFill, place } from "./spaces.js";
+import { coreMachines, DEFAULT_COLOR, PALETTE, markFill, place, removeIcon } from "./spaces.js";
 
 export function formatShortcut(keys, mac) {
   const labels = mac
@@ -126,6 +126,15 @@ export class SidebarMenu {
       ...(this.git ? [worktree("New worktree", "new"), worktree("Open worktree", "open")] : []),
       ...(this.git === "linked" ? [worktree("Remove worktree", "remove")] : []),
       { label: "Color", icon: "circle-check", action: () => { this.colors = !this.colors; this.colorAt = -1; } },
+      // The list behind the popup opens the picker: a popup's pending work ends when it closes.
+      { label: "Icon", icon: "square", action: () => {
+        setShared("space.iconPick", { space: id, at: Date.now() });
+        closeOverlay(props().overlay);
+      } },
+      ...(shared("space.icons")?.[id] ? [{ label: "Remove icon", icon: "minus", action: () => {
+        closeOverlay(props().overlay);
+        removeIcon(id);
+      } }] : []),
       { ...command("Close", "x", "space.close"), separated: true },
     ];
   }

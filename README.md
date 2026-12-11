@@ -39,6 +39,11 @@ What the mods reach outside Herdr:
 - `meadow-toast` runs `notify-send`.
 - `meadow-files` runs `test -d` on a ctrl-clicked path and reads the files you
   open in it, like Herdr's own Files panel.
+- `meadow-sidebar` copies the picture you choose as a space's icon into
+  `space-icons/` in Herdr's folder (`mkdir`, `cp`), lists that folder (`find`),
+  and deletes (`rm`) any file there that no space uses: a replaced or removed
+  icon, the icon of a closed space, or anything else you put there. The
+  folder belongs to Meadow; don't keep your own pictures in it.
 
 ## Install
 
@@ -119,7 +124,8 @@ Switch to another layout first, then:
 ```
 
 It removes exactly what the install put there, keeps anything you edited since
-(say `--force` to remove those too) and leaves `pasture.json` alone.
+(say `--force` to remove those too) and leaves `pasture.json` and the space
+icons in `space-icons/` alone.
 
 ## After a Herdr update
 
