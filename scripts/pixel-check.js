@@ -1,0 +1,156 @@
+// Checks Meadow's pixel kit (`mods/meadow-pixel/`), the assets and shared code the Pixel
+// style draws with:
+//   - copies: every `mods/*/pixel.js` is byte-identical to `mods/meadow-pixel/pixel.js`
+//     (a mod can't import from another mod's folder, so each keeps a copy);
+//   - fonts: `fonts/` holds exactly the bundled Pixel Operator files, pinned by sha256;
+//   - manifest: `icons.js` lists the icon inventory and the marks, and `icons/` holds
+//     exactly those files plus the spinner strip;
+//   - SVG rules: every icon is 7 art pixels wide (the spinner 8 frames tall), one colour,
+//     crisp edges, drawn as one-row rects inside its canvas; only the spinner dims cells;
+//   - references: every literal `pixelIcon("…")` and `iconFor("…", "…"` in Meadow's mods
+//     names an icon that exists.
+//
+// Run: node scripts/pixel-check.js   (exit 0 and PASS when every check holds)
+
+import { createHash } from "node:crypto";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+const ROOT = fileURLToPath(new URL("../", import.meta.url));
+const MODS = `${ROOT}mods`;
+const KIT = `${MODS}/meadow-pixel`;
+const failures = [];
+const fail = (what) => failures.push(what);
+
+const INVENTORY = [
+  "arrow-down", "arrow-left", "arrow-up", "branch", "changes", "check", "chevron-down",
+  "chevron-right", "circle-check", "clock", "close", "file", "folder", "git-branch", "layers",
+  "minus", "monitor", "pin", "pin-off", "plus", "search", "server", "settings", "sidebar",
+  "split-down", "split-right", "square", "square-pen", "unzoom", "warning", "win-close",
+  "win-max", "win-min", "win-restore", "x", "zoom",
+];
+const MARK_NAMES = ["mark-blocked", "mark-idle"];
+const FONTS = {
+  "PixelOperator.ttf": "8d805274eaf227855147153182a96a86ff395ddbc7d2d378095af8831b764a3e",
+  "PixelOperator-Bold.ttf": "c1963fa21043a357212e0a9e8ae1986bc375c1759e68bd3533c4f71b164614b0",
+  "PixelOperator8.ttf": "5cccb9ef6cf18977b6e5721d49a1a6e78dd6a6f1c4f69537470f7dc1dc829ffc",
+  "PixelOperator8-Bold.ttf": "b46a109cdac6c2f7acb4a57451dc3c8f7e2d391b871500270eadf139f0ac906e",
+  "LICENSE-PixelOperator.txt": "f4e7f373b9b996950337e8d41a4a2939c2d90b7725e9baf3d5084a22717ad328",
+};
+
+const list = (dir) => (existsSync(dir) ? readdirSync(dir) : []);
+const sameSet = (a, b) => a.length === b.length && [...a].sort().join() === [...b].sort().join();
+const diffNames = (have, want) => {
+  const missing = want.filter((n) => !have.includes(n));
+  const extra = have.filter((n) => !want.includes(n));
+  return `missing [${missing.join(", ")}], extra [${extra.join(", ")}]`;
+};
+
+// Copies --------------------------------------------------------------------
+
+function copies() {
+  const original = `${KIT}/pixel.js`;
+  if (!existsSync(original)) return fail("copies: mods/meadow-pixel/pixel.js is missing");
+  const text = readFileSync(original);
+  for (const mod of list(MODS)) {
+    const copy = `${MODS}/${mod}/pixel.js`;
+    if (mod === "meadow-pixel" || !existsSync(copy)) continue;
+    if (!readFileSync(copy).equals(text)) fail(`copies: mods/${mod}/pixel.js differs from mods/meadow-pixel/pixel.js`);
+  }
+}
+
+// Fonts ---------------------------------------------------------------------
+
+function fonts() {
+  const dir = `${KIT}/fonts`;
+  const have = list(dir);
+  if (!sameSet(have, Object.keys(FONTS))) fail(`fonts: fonts/ ${diffNames(have, Object.keys(FONTS))}`);
+  for (const [name, sha] of Object.entries(FONTS)) {
+    if (!have.includes(name)) continue;
+    const got = createHash("sha256").update(readFileSync(`${dir}/${name}`)).digest("hex");
+    if (got !== sha) fail(`fonts: ${name} sha256 ${got}, want ${sha}`);
+  }
+}
+
+// Manifest and SVG rules ----------------------------------------------------
+
+async function manifest() {
+  const svgs = list(`${KIT}/icons`).filter((n) => n.endsWith(".svg")).map((n) => n.slice(0, -4));
+  if (!existsSync(`${KIT}/icons.js`)) {
+    fail("manifest: mods/meadow-pixel/icons.js is missing");
+    return svgs;
+  }
+  const { ICONS, MARKS } = await import("../mods/meadow-pixel/icons.js");
+  if (!sameSet(ICONS, INVENTORY)) fail(`manifest: ICONS ${diffNames(ICONS, INVENTORY)}`);
+  if (JSON.stringify(MARKS) !== JSON.stringify(MARK_NAMES)) fail(`manifest: MARKS is ${JSON.stringify(MARKS)}, want ${JSON.stringify(MARK_NAMES)}`);
+  const want = [...ICONS, ...MARKS, "spinner"];
+  if (!sameSet(svgs, want)) fail(`manifest: icons/ ${diffNames(svgs, want)}`);
+  return svgs;
+}
+
+const RECT = /<rect x="(\d+)" y="(\d+)" width="(\d+)" height="1"( fill-opacity="0\.3")?\/>/y;
+
+function svgRules(names) {
+  for (const name of names) {
+    const h = name === "spinner" ? 56 : 7;
+    const head = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 7 ${h}" width="7" height="${h}" shape-rendering="crispEdges" fill="currentColor">`;
+    const tail = "</svg>\n";
+    const text = readFileSync(`${KIT}/icons/${name}.svg`, "utf8");
+    if (!text.startsWith(head) || !text.endsWith(tail)) {
+      fail(`svg: ${name}.svg root or ending is not the kit's`);
+      continue;
+    }
+    const body = text.slice(head.length, -tail.length);
+    if (body === "") fail(`svg: ${name}.svg draws nothing`);
+    RECT.lastIndex = 0;
+    while (RECT.lastIndex < body.length) {
+      const at = RECT.lastIndex;
+      const m = RECT.exec(body);
+      if (!m) {
+        fail(`svg: ${name}.svg has something other than a one-row rect at ${at}`);
+        break;
+      }
+      const [x, y, w] = [m[1], m[2], m[3]].map(Number);
+      if (w < 1 || x + w > 7 || y + 1 > h) fail(`svg: ${name}.svg rect ${m[0]} leaves the canvas`);
+      if (m[4] && name !== "spinner") fail(`svg: ${name}.svg dims a cell (only the spinner may)`);
+    }
+  }
+}
+
+// References ----------------------------------------------------------------
+
+function jsFiles(dir) {
+  return list(dir).flatMap((n) => {
+    const path = `${dir}/${n}`;
+    if (statSync(path).isDirectory()) return jsFiles(path);
+    return n.endsWith(".js") ? [path] : [];
+  });
+}
+
+function references(names) {
+  const files = list(MODS).filter((m) => m.startsWith("meadow-")).flatMap((m) => jsFiles(`${MODS}/${m}`));
+  for (const file of files) {
+    if (file === `${KIT}/icons.js`) continue;
+    const text = readFileSync(file, "utf8");
+    const used = [
+      ...[...text.matchAll(/pixelIcon\("([a-z0-9-]+)"\)/g)].map((m) => m[1]),
+      ...[...text.matchAll(/iconFor\("[^"]+",\s*"([a-z0-9-]+)"/g)].map((m) => m[1]),
+    ];
+    for (const name of used) if (!names.includes(name)) fail(`references: ${file.slice(ROOT.length)} uses icon "${name}", not in icons/`);
+  }
+}
+
+// Report --------------------------------------------------------------------
+
+copies();
+fonts();
+const names = await manifest();
+svgRules(names);
+references(names);
+
+if (failures.length === 0) {
+  console.log("PASS");
+} else {
+  for (const what of failures) console.log(`FAIL: ${what}`);
+  process.exitCode = 1;
+}
