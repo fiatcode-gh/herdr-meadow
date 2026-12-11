@@ -165,16 +165,26 @@ and 10 px corners on every card and pane:
   shows the same outline. A second pick replaces it; Remove icon brings the emoji,
   letter or dot back. Any other file, or a copy that fails, leaves the space
   as it was and shows a notification. Closing the space removes its picture.
-- **Files panel**: a tree of the focused pane's folder; click a file to
-  preview it. Markdown shows formatted, with a **Source** chip to see the
-  text; other files show as read-only code with a **Wrap** chip (soft wrap, on
-  by default). Both choices are remembered.
+- **Files panel**: a tree of the focused pane's folder, with open files as
+  tabs under its heading. The first tab is the tree (the folder's name, never
+  closed). A single click on a file previews it in one temporary tab (its name
+  italic; underlined in Pixel), which the next single click replaces; a
+  double-click on the file or on that tab keeps it. An open file is never
+  opened twice, only shown. At most 8 file tabs: one more closes the least
+  recently used. × or a middle-click closes a tab; closing the shown one shows
+  the last one used, or the tree. Past the panel's width the strip scrolls
+  sideways and brings the shown tab into view. Each tab keeps its scroll
+  (source and formatted Markdown each), cursor and Markdown view while open,
+  and each folder its tabs while Herdr runs.
+  Markdown shows formatted, with a **Source** chip to see the text; other
+  files show as read-only code with a **Wrap** chip (soft wrap, on by default,
+  for every tab). Both choices are remembered.
 - **Changes panel**: the uncommitted files of the focused pane's repository
   with their +/− counts; click one to see its diff. A message and **Commit**
   commit them all.
 - **Ctrl-click a file path** in a terminal (with an optional `:line`): the
-  Files panel opens on it, at that line (as source). Folders, images, media,
-  archives, PDFs and remote paths go to the usual opener.
+  Files panel opens it in a kept tab, at that line (as source). Folders,
+  images, media, archives, PDFs and remote paths go to the usual opener.
 - **Notifications**: Herdr's toasts, bottom right. While the window isn't
   active, each one also goes to the desktop through `notify-send`, with no
   button. A notification about an agent shows its creature (32 px), in the
@@ -280,7 +290,25 @@ and 10 px corners on every card and pane:
     `Source` chips in `localStorage`; `link.js` exports `handleLink`, sets
     shared `meadow-files.open` `{path, line, at}` and runs `layout.select
     {stack: "panel-body", child: "files"}` and `layout.show {id: "panel"}`;
-    `mod.json` has `link_handlers: [{kind: "file", pattern: "."}]`.
+    `mod.json` has `link_handlers: [{kind: "file", pattern: "."}]`. Tabs
+    instead of the shipped ← back: the rules are pure code in `tabs.js`
+    (`openTab`, `keepTab`, `showTab`, `closeTab`, `switchFolder`; no Herdr
+    imports), each open tab keeps its own `EditorState`, Markdown text,
+    Source choice and, for Markdown, a `ScrollHandle` made when the file loads
+    and attached to the formatted view with `track_scroll` (a scroll position
+    kept by element id alone is lost while that view isn't drawn); all
+    released when the tab closes or the folder changes (a folder keeps only
+    its tab paths, beside its open tree folders in one saved entry, and
+    reloads the shown one). A file row opens on the press (`on_mouse_down`),
+    a double-click being the press's `click_count` 2; a press keeps the tree
+    up 500 ms so the second press still lands on its row. Tabs share the
+    strip (`flex_1`, at least 72 px, Pixel 80, so a few letters and the × show,
+    at most 160 px, names truncated); the strip is `overflow_x_scroll` with a
+    `ScrollHandle` whose `scroll_to_item` reveals a newly shown tab, again
+    after the strip is resized. The tree's position is a `ScrollHandle` made
+    in `init`, moved to the top on a folder switch. In Pixel
+    tabs are square with 2 px borders, the shown one's `accent` and the
+    others `CLEAR`.
   - `meadow-changes` (from `changes`): the same list, diff, commit, folder
     watch, polling and shared repo-status cache. In Pixel: the header, list,
     notes and commit bar get `pixelText`, `ts()` sizes, `rad()` corners and
@@ -410,12 +438,15 @@ and 10 px corners on every card and pane:
   errors.
 - `node scripts/pasture-check.js` prints PASS.
 - `node scripts/toast-check.js` prints PASS.
+- `node scripts/files-check.js` prints PASS.
 - `node scripts/pixel-check.js` prints PASS, `python3
   mods/meadow-pixel/art-src/build.py --check` exits 0, and `herdr-app check
   mods/meadow-pixel` passes.
 - With `CHECK_STYLE` set to `"smooth"` in a scratch copy, the `herdr-app check
   --print-spec` of `meadow-sidebar`, `meadow-tabs`, `meadow-pane`,
-  `meadow-files` and `meadow-toast` equals the one from before Pixel;
+  `meadow-files` (apart from its tab strip, which replaced the ← back button,
+  and the tree's scroll handle)
+  and `meadow-toast` equals the one from before Pixel;
   `meadow-menu`'s equals the shipped `menu`'s (props stubbed for a tab, a
   pane, a space and none), `meadow-new-menu`'s the shipped `new-menu`'s,
   `meadow-changes`'s the shipped `changes`'s, and
@@ -445,8 +476,13 @@ and 10 px corners on every card and pane:
   gap.
 - With `pasture.json` set, one request goes to Open-Meteo and its weather
   shows; with Weather off or no file, no request and only the clock sky.
-- Ctrl-clicking `src/app.ts:12` in a terminal opens Files at line 12; a
-  Markdown file opens formatted and Source switches to its text.
+- Ctrl-clicking `src/app.ts:12` in a terminal opens Files at line 12, in a
+  kept tab; a Markdown file opens formatted and Source switches to its text.
+- In both styles: single clicks in the tree preview files in one italic
+  (Pixel: underlined) tab, a double-click keeps one, a ninth tab closes the
+  least recently used, × and a middle-click close tabs, switching tabs keeps
+  each one's scroll and Markdown view, and leaving a folder and coming back
+  brings its tabs back.
 - With a PNG chosen for one space and an SVG for another, both show in the
   list and on the rail, with Space marks on letter and on colour. A second
   pick leaves one file for that space in `space-icons/`; Remove icon brings

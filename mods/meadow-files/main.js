@@ -1,8 +1,9 @@
 // A lazy file browser for the focused pane's folder, with bounded read-only previews.
 import { View, div, svg } from "gpui-kit";
-import { v_flex, h_flex, Editor, EditorState, TextView } from "gpui-base";
+import { v_flex, h_flex, Editor, EditorState, TextView, ScrollHandle } from "gpui-base";
 import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, settings, window, props, shared } from "herdr";
-import { pixel, pixelText, ts, rad, iconFor, pixelIcon, ICON, BORDER } from "./pixel.js";
+import { pixel, pixelText, ts, rad, iconFor, ICON, BORDER, CLEAR } from "./pixel.js";
+import { noTabs, openTab, keepTab, showTab, closeTab, switchFolder } from "./tabs.js";
 
 // Shared key link.js writes to ask this panel to open a file: { path, line, at }.
 const OPEN = "meadow-files.open";
@@ -63,6 +64,9 @@ const under = (root, path) => path.startsWith("/") ? path : `${root.endsWith("/"
 const LANG = { ts: "js", tsx: "js", mts: "js", cts: "js", jsx: "js", mjs: "js", toml: "yaml", jsonc: "json", svelte: "html", vue: "html", markdown: "md" };
 const MARKDOWN = /\.(md|markdown)$/i;
 const PER_FOLDER = 500, TOTAL = 5000;
+// How long a press on a file keeps the tree up: at least the platforms' usual double-click time,
+// counted like it from the first press, so a double-click's second press still lands on the row.
+const DOUBLE_CLICK_MS = 500;
 
 async function directory(path, on) {
   const windowsDirectory = async () => {
@@ -91,7 +95,13 @@ async function directory(path, on) {
 
 export default class Files extends View {
   init(_props, cx) {
-    this.saved = new Map();
+    this.saved = new Map(); this.tabs = noTabs();
+    // Each open tab's content, by path: { code, markdown, scroll, sourceView, fileError }. Only this folder's.
+    this.views = new Map();
+    // The tab strip's position, so the shown tab can be brought into view.
+    this.stripScroll = ScrollHandle.new();
+    // The tree's position, kept while a file tab shows; a new folder's tree starts at the top.
+    this.treeScroll = ScrollHandle.new();
     this.entries = new Map(); this.folders = new Set(); this.pending = new Set(); this.marks = {};
     this.openedAt = shared(OPEN)?.at; // a request from before this copy started is stale
     this.refresh(cx);
@@ -147,15 +157,14 @@ export default class Files extends View {
     const { cwd, on } = location(), next = key();
     const visiting = next !== this.context?.key;
     if (visiting) {
-      if (this.context) {
-        this.saved.set(this.context.key, { folders: this.folders, file: this.file });
-        this.context.watch?.pending?.cancel();
-      }
-      const saved = this.saved.get(next);
-      this.context = { key: next, cwd, on, dirtyAt: 0 }; this.root = cwd; this.on = on; this.entries = new Map(); this.folders = new Set(saved?.folders);
-      this.pending = new Set(); this.marks = {}; this.show(null); this.error = null; this.limited = false;
-      this.loading = false;
-      if (saved?.file) this.show(saved.file, cx);
+      if (this.context) this.context.watch?.pending?.cancel();
+      // A folder keeps its tabs and open folders, not its editors: the shown tab loads again on the next render.
+      for (const path of [...this.views.keys()]) this.drop(path);
+      const saved = switchFolder(this.saved, this.context?.key ?? null, { folders: this.folders, tabs: this.tabs }, next);
+      this.context = { key: next, cwd, on, dirtyAt: 0 }; this.root = cwd; this.on = on; this.entries = new Map(); this.folders = new Set(saved.folders);
+      this.pending = new Set(); this.marks = {}; this.error = null; this.limited = false;
+      this.loading = false; this.held = null; this.tabs = saved.tabs; this.revealed = undefined; // a new strip: show its tab
+      this.treeScroll.scroll_to_item(0);
     }
     const context = this.context;
     const now = Date.now();
@@ -238,32 +247,69 @@ export default class Files extends View {
     cx.notify();
   }
 
-  // line: a link asked for this file at a line, so it shows as source there even when it's Markdown.
-  show(path, cx, line) {
-    this.code?.release(); this.code = null; this.markdown = null; this.file = path; this.fileError = null;
-    this.sourceView = line != null || this.source();
-    if (!path || !cx) return;
+  // One tab's content. line: a link asked for this file at a line, so it shows as source there even when it's Markdown.
+  load(path, cx, line) {
+    const view = { code: null, markdown: null, fileError: null, sourceView: line != null || this.source() };
+    this.views.set(path, view);
     const context = this.context, root = this.root, on = this.on;
+    const live = () => this.views.get(path) === view && this.current(context);
     cx.spawn(async cx => {
       try {
         const text = await readTextFile(under(root, path), { on });
-        if (this.file !== path || !this.current(context)) return;
-        if (text === null) { this.fileError = "This file is no longer available"; return; }
-        if (text.includes("\0")) { this.fileError = "Binary file · no text preview"; return; }
+        if (!live()) return;
+        if (text === null) { view.fileError = "This file is no longer available"; return; }
+        if (text.includes("\0")) { view.fileError = "Binary file · no text preview"; return; }
         const t = theme(), ext = path.includes(".") ? path.split(".").pop() : "txt";
         const value = text.length > 400000 ? text.slice(0, 400000) + "\n… (file truncated)" : text;
-        if (MARKDOWN.test(path)) this.markdown = value;
-        this.code = EditorState.new({ language: LANG[ext] ?? ext, readonly: true, soft_wrap: this.wrap(), value,
+        // Formatted Markdown scrolls by its own handle (made here, not in render), which keeps its
+        // place while another tab or its source shows.
+        if (MARKDOWN.test(path)) { view.markdown = value; view.scroll = ScrollHandle.new(); }
+        view.code = EditorState.new({ language: LANG[ext] ?? ext, readonly: true, soft_wrap: this.wrap(), value,
           syntax: { keyword: t.ansi5, string: t.ansi2, comment: t.dim, function: t.ansi4, type: t.ansi3, number: t.ansi1, constant: t.ansi6,
             heading: t.accent, code: t.ansi6, link: t.ansi4, quote: t.muted, list: t.ansi3 } });
         if (line > 1) {
           let at = 0;
           for (let n = 1; n < line && at !== -1; n++) at = text.indexOf("\n", at) + 1 || -1;
-          if (at > 0) this.code.set_selected_range({ start: at, end: at });
+          if (at > 0) view.code.set_selected_range({ start: at, end: at });
         }
-      } catch { if (this.file === path && this.current(context)) this.fileError = "Cannot preview this file (binary, too large, or unreadable)"; }
+      } catch { if (live()) view.fileError = "Cannot preview this file (binary, too large, or unreadable)"; }
       finally { cx.notify(); }
     });
+  }
+
+  // Frees a tab's editor and scroll handle once its tab closes or the panel leaves its folder.
+  drop(path) {
+    const view = this.views.get(path);
+    view?.code?.release(); view?.scroll?.release();
+    this.views.delete(path);
+  }
+
+  // keep: a double-click or a link, so the tab stays; otherwise the preview tab shows it.
+  open(path, cx, keep, line) {
+    const { tabs, closed } = openTab(this.tabs, path, keep);
+    this.tabs = tabs; this.held = null;
+    for (const gone of closed) this.drop(gone);
+    // A line asked of an open tab loads it again there, as a newly opened one would be.
+    if (line != null) this.drop(path);
+    if (!this.views.has(path)) this.load(path, cx, line);
+  }
+
+  // A press on a file previews it, and the tree stays up a double-click's time from that press,
+  // so a double-click's second press (click_count 2) still lands on the file's row and keeps it.
+  openFromTree(path, cx, clicks) {
+    this.open(path, cx, clicks >= 2);
+    if (clicks < 2) {
+      // Only this press's timer ends its hold: an earlier press of the same file must not cut it short.
+      const press = this.press = (this.press ?? 0) + 1;
+      this.held = path;
+      cx.timer.after(DOUBLE_CLICK_MS, cx => { if (this.press === press && this.held === path) { this.held = null; cx.notify(); } });
+    }
+    cx.notify();
+  }
+
+  close(path) {
+    this.tabs = closeTab(this.tabs, path);
+    this.drop(path);
   }
 
   openRequested(cx) {
@@ -272,7 +318,7 @@ export default class Files extends View {
     this.openedAt = request.at;
     const root = this.root?.endsWith("/") ? this.root : `${this.root}/`;
     const path = this.root && request.path.startsWith(root) ? request.path.slice(root.length) : request.path;
-    this.show(path, cx, request.line);
+    this.open(path, cx, true, request.line);
   }
 
   rows(prefix, depth, out, t) {
@@ -282,7 +328,8 @@ export default class Files extends View {
       if (out.length >= TOTAL) break;
       const path = prefix ? `${prefix}/${entry.name}` : entry.name, open = this.folders.has(path), mark = this.marks[under(this.root, path)];
       out.push(h_flex().id(`file-${path}`).h(28).flex_none().pl(8 + depth * 18).pr(8).gap(7).items_center().rounded(rad(7)).cursor_pointer().hover(s => s.bg(t.hover))
-        .on_click((_e, cx) => entry.dir ? this.toggle(path, cx) : this.show(path, cx))
+        .when(entry.dir, el => el.on_click((_e, cx) => this.toggle(path, cx)))
+        .when(!entry.dir, el => el.on_mouse_down("left", (e, cx) => this.openFromTree(path, cx, e.click_count)))
         .child(entry.dir ? iconFor("meadow-files", `chevron-${open ? "down" : "right"}`, 12).flex_none().text_color(t.dim) : div().w(P ? ICON : 12).flex_none())
         .child(iconFor("meadow-files", entry.dir ? "folder" : "file", 14).flex_none().text_color(t.muted))
         .child(div().flex_1().min_w(0).truncate().child(entry.name))
@@ -296,10 +343,10 @@ export default class Files extends View {
   wrap() { return localStorage.getItem("wrap") !== "0"; }
   // Markdown shows formatted unless the person chose its source; kept across restarts.
   source() { return localStorage.getItem("source") === "1"; }
-  toggleSource() {
-    if (this.markdown == null) return;
-    this.sourceView = !this.sourceView;
-    localStorage.setItem("source", this.sourceView ? "1" : "0");
+  toggleSource(view) {
+    if (view?.markdown == null) return;
+    view.sourceView = !view.sourceView;
+    localStorage.setItem("source", view.sourceView ? "1" : "0");
   }
 
   chip(t, id, label, on, action) {
@@ -309,37 +356,79 @@ export default class Files extends View {
       .on_click(action).child(label);
   }
 
+  // A tab in the strip. Smooth: rounded, the shown one with a 1 px border; Pixel: square, the
+  // shown one with the 2 px accent border and the others a clear one. Tabs share the strip's
+  // width, from enough for a few letters of the name and the × up to 160 px, names cut short.
+  tab(t, id, shown, tip) {
+    const P = pixel();
+    return h_flex().id(id).flex_1().min_w(P ? 80 : 72).max_w(160).h(P ? 28 : 26).px(P ? 6 : 8).gap(6).items_center().overflow_hidden().cursor_pointer()
+      .rounded(rad(6)).when(P, el => el.border(BORDER)).when(!P, el => el.border_1()).border_color(shown ? (P ? t.accent : t.border) : CLEAR)
+      .when(shown, el => el.bg(t.selected)).hover(s => s.bg(t.hover)).text_color(shown ? t.foreground : t.muted).tooltip(tip);
+  }
+
+  // The tree's tab, then one per open file: click shows it, double-click keeps a preview,
+  // × or a middle-click closes it. The preview's name is italic (Pixel Operator has no italic,
+  // so in Pixel it is underlined 2 px instead). Tabs past the panel's width scroll sideways,
+  // and a tab newly shown is brought into view.
+  strip(t, bare, shown) {
+    const P = pixel(), { open, preview } = this.tabs;
+    if (shown !== this.revealed) { this.revealed = shown; this.stripScroll.scroll_to_item(shown === null ? 0 : open.indexOf(shown) + 1); }
+    return h_flex().id("files-tabs").flex_none().px(8).py(4).gap(4).items_center().overflow_x_scroll().track_scroll(this.stripScroll).text_size(ts(12))
+      // A narrower panel can push the shown tab out of view: bring it back.
+      .on_size_change((_size, cx) => { this.revealed = undefined; cx.notify(); })
+      .when(!bare, el => el.border_b(1).border_color(t.border))
+      .child(this.tab(t, "files-tab-tree", shown === null, this.root ?? "No folder")
+        .on_click((_e, cx) => { this.tabs = showTab(this.tabs, null); this.held = null; cx.notify(); })
+        .child(iconFor("meadow-files", "folder", 14).flex_none().text_color(t.muted))
+        .child(div().flex_1().min_w(0).truncate().child(this.root?.split(/[\\/]/).pop() || "Files")))
+      .children(open.map(path => this.tab(t, `files-tab-${path}`, path === shown, path)
+        .on_click((e, cx) => { this.tabs = showTab(this.tabs, path); if (e.click_count >= 2) this.tabs = keepTab(this.tabs, path); this.held = null; cx.notify(); })
+        .on_mouse_down("middle", (_e, cx) => { cx.stop_propagation(); this.close(path); cx.notify(); })
+        .child(div().flex_1().min_w(0).truncate().when(path === preview, el => P ? el.underline().text_decoration_2() : el.italic())
+          .child(path.split(/[\\/]/).pop()))
+        .child(div().id(`files-tab-close-${path}`).flex_none().text_color(t.dim).hover(s => s.text_color(t.foreground))
+          .accessibility_label("Close").tooltip("Close")
+          .on_click((_e, cx) => { cx.stop_propagation(); this.close(path); cx.notify(); }).child(iconFor("pane", "close", 12)))))
+      .when(P, pixelText);
+  }
+
   render(cx) {
     if (key() !== this.context?.key) this.refresh(cx);
     else this.refreshIfDue(cx);
     this.openRequested(cx);
+    // While a single click's tree hold lasts, the tree still shows.
+    const active = this.tabs.active, file = this.held === active ? null : active;
+    // A tab shown again after its folder came back loads here.
+    if (active && !this.views.has(active)) this.load(active, cx);
+    const view = file ? this.views.get(file) : null;
     const t = theme();
-    const font = this.code ? settings() : null;
+    const font = view?.code ? settings() : null;
     const bare = props()?.bare === true;
     const P = pixel();
-    const formatted = this.markdown != null && !this.sourceView;
+    const formatted = view?.markdown != null && !view.sourceView;
     return v_flex().id("files").size_full().min_h(0).overflow_hidden().text_color(t.foreground).text_size(13)
       .when(!bare, el => el.rounded(rad(10)).bg(t.background).when(P, el => el.border(BORDER)).when(!P, el => el.border_1()).border_color(t.border))
       .child(h_flex().h(bare ? 32 : 42).flex_none().px(14).gap(8).items_center()
         .when(bare, el => el.text_size(ts(12.5)))
         .when(!bare, el => el.border_b(1).border_color(t.border))
-        .when(Boolean(this.file), el => el.child(div().id("files-back").w(20).cursor_pointer().text_color(t.muted).on_click((_e, cx) => { this.show(null); cx.notify(); }).child(P ? pixelIcon("arrow-left") : "←")))
         .child((bare ? div().font_medium() : div().font_semibold()).child("Files"))
-        .child(div().flex_1().min_w(0).truncate().text_right().text_size(ts(bare ? 12.5 : 12)).text_color(t.dim).child(this.file ?? this.root?.split(/[\\/]/).pop() ?? ""))
-        .when(this.markdown != null, el => el.child(this.chip(t, "files-source", "Source", this.sourceView,
-          (_e, cx) => { this.toggleSource(); cx.notify(); })))
-        .when(Boolean(this.code) && !formatted, el => el.child(this.chip(t, "files-wrap", "Wrap", this.wrap(),
-          (_e, cx) => { const wrap = !this.wrap(); localStorage.setItem("wrap", wrap ? "1" : "0"); this.code?.set_soft_wrap(wrap); cx.notify(); })))
+        .child(div().flex_1().min_w(0).truncate().text_right().text_size(ts(bare ? 12.5 : 12)).text_color(t.dim).child(file ?? this.root?.split(/[\\/]/).pop() ?? ""))
+        .when(view?.markdown != null, el => el.child(this.chip(t, "files-source", "Source", view.sourceView,
+          (_e, cx) => { this.toggleSource(view); cx.notify(); })))
+        .when(Boolean(view?.code) && !formatted, el => el.child(this.chip(t, "files-wrap", "Wrap", this.wrap(),
+          (_e, cx) => { const wrap = !this.wrap(); localStorage.setItem("wrap", wrap ? "1" : "0"); for (const v of this.views.values()) v.code?.set_soft_wrap(wrap); cx.notify(); })))
         .when(P, pixelText))
-      .when(!this.file, el => el.child(v_flex().id("files-tree").flex_1().min_h(0).overflow_y_scrollbar().p(6).children(this.rows("", 0, [], t))
+      .child(this.strip(t, bare, file))
+      .when(!file, el => el.child(v_flex().id("files-tree").flex_1().min_h(0).overflow_y_scrollbar().track_scroll(this.treeScroll).p(6).children(this.rows("", 0, [], t))
         .when(Boolean(this.error) || !this.entries.get("")?.length, el => el.child(div().p(8).text_size(ts(12)).text_color(t.dim).child(this.error || (this.loading ? "Loading files…" : this.root ? "No files" : "No folder"))))
         .when(this.limited, el => el.child(div().p(8).text_size(ts(11)).text_color(t.dim).child("File list limited to 500 entries per folder and 5,000 total")))
         .when(P, pixelText)))
-      .when(Boolean(this.file), el => el.child(formatted
-        ? v_flex().id("files-markdown").flex_1().min_h(0).overflow_y_scrollbar().px(18).py(12).text_size(13.5)
-          .child(TextView.markdown(`files-md-${this.file}`, this.markdown).selectable(true))
-        : this.code
-          ? Editor.new(this.code).font_family(font.font_family).text_size(font.font_size).flex_1().min_h(0)
-          : div().p(12).text_color(t.dim).child(this.fileError || "Loading file…")));
+      // Each tab's formatted Markdown keeps its place in its own scroll handle (see load).
+      .when(Boolean(file), el => el.child(formatted
+        ? v_flex().id(`files-markdown-${file}`).flex_1().min_h(0).overflow_y_scrollbar().track_scroll(view.scroll).px(18).py(12).text_size(13.5)
+          .child(TextView.markdown(`files-md-${file}`, view.markdown).selectable(true))
+        : view?.code
+          ? Editor.new(view.code).font_family(font.font_family).text_size(font.font_size).flex_1().min_h(0)
+          : div().p(12).text_color(t.dim).child(view?.fileError || "Loading file…")));
   }
 }
