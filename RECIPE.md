@@ -115,8 +115,8 @@ and 10 px corners on every card and pane:
 ## How it behaves
 
 - **Agent states**, the same in every place they show:
-  - working: a spinner in the sidebar row, tab and pane header (in Pixel an
-    8-frame pixel spinner); the creature
+  - working: a spinner in the sidebar row, tab and pane header (in Pixel the
+    idle ring with a filled core that fades in and out); the creature
     walks back and forth over its own stretch of its lane, at its own pace and
     its own way round (two-frame walk), so no two walk alike, and now and then
     does a small happy skip (4 px);
@@ -278,10 +278,11 @@ and 10 px corners on every card and pane:
     stays the original literal in place (`P ? new : old`). Under `herdr-app
     check` there are no layout options, so `pixel()` follows `CHECK_STYLE`
     (`"pixel"`).
-  - The pixel spinner: `icons/spinner.svg` stacks 8 frames, each 7 art rows
-    and a blank row under it (16 px apart); a blank-line spacer above it is
-    shortened by native `frames` every 110 ms, so one frame's 7 rows at a
-    time show in a 14 px window (the pasture's hop trick).
+  - The Pixel working mark (`spinner`): `icons/mark-idle.svg` at full colour
+    with `icons/core.svg` (3×3, centred in the ring) over it, the core's
+    opacity swinging 0.25 to 1 every 1000 ms (native `loop`). Only opacity
+    animates, so the mark never moves at any screen scale, and a still frame
+    is a ring with a filled core, never the hollow idle ring.
   - Popups: Meadow's own popups open with `frame: "none"` and 6 px more each
     way, and `popupFrame` draws the 2 px border and the hard 2 px shadow.
   - Glyphs Pixel Operator lacks are replaced, in Pixel only: `↑` `↓` `←` `→` with
@@ -580,14 +581,14 @@ and 10 px corners on every card and pane:
   like the shipped menus. `scripts/upstream-merge.sh` merges every clone.
 - Switching Style from Pixel to Smooth and back changes the look at once,
   with no restart.
-- In Pixel, the four marks show: a `!` tile, a check, a spinner and a hollow
-  ring.
+- In Pixel, the four marks show: a `!` tile, a check, a ring with a fading
+  core and a hollow ring; the working mark does not move.
 - After a fresh install on a machine without Pixel Operator installed, the
   pixel font shows.
 - With four agents reporting working, blocked, done and idle, the strip shows
   a walking, a standing (`!` bubble), a sitting (✓ bubble) and a sleeping
   (`z`) creature, and the sidebar and tabs show a spinner, `!`, a dot (in
-  Pixel: the pixel spinner, `!` tile and check).
+  Pixel: the ring with a fading core, `!` tile and check).
 - A done creature hops about every 10 s and a needs-you one about every 5 s,
   never two in the air at once.
 - A new agent is greeted by its neighbours (one hop each), a finishing one

@@ -6,9 +6,8 @@ pixel an icon is 14 px. File names equal the Herdr icon names they replace.
 
   ICONS  name -> grid, drawn as icons/<name>.svg
   SAME   extra names drawn from another ICONS grid (close and win-close are x)
-  MARKS  agent state marks; `check` doubles as the done mark
-  RING   the spinner's 16 cells, (row, col) clockwise from the top row's left
-         cell: the cells of mark-idle. build.py lights 4 of them per frame.
+  MARKS  agent state marks; `check` doubles as the done mark, and working is
+         mark-idle with `core` drawn over it (pixel.js fades the core)
 """
 
 
@@ -369,9 +368,14 @@ MARKS = {
         ".#...#.",
         "..###..",
     ),
+    # Working: centred in the idle ring's hollow, drawn over it; its opacity pulses.
+    "core": grid(
+        ".......",
+        ".......",
+        "..###..",
+        "..###..",
+        "..###..",
+        ".......",
+        ".......",
+    ),
 }
-
-RING = [
-    (0, 2), (0, 3), (0, 4), (1, 5), (2, 6), (3, 6), (4, 6), (5, 5),
-    (6, 4), (6, 3), (6, 2), (5, 1), (4, 0), (3, 0), (2, 0), (1, 1),
-]

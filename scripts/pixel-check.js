@@ -4,11 +4,10 @@
 //     `mods/*/pixel.js` is byte-identical to `mods/meadow-pixel/pixel.js`
 //     (a mod can't import from another mod's folder, so each keeps a copy);
 //   - fonts: `fonts/` holds exactly the bundled Pixel Operator files, pinned by sha256;
-//   - manifest: `icons.js` lists the icon inventory and the marks, and `icons/` holds
-//     exactly those files plus the spinner strip;
-//   - SVG rules: every icon is 7 art pixels wide (the spinner 8 frames of 7 art rows and one
-//     blank row each), one colour, crisp edges, drawn as one-row rects inside its canvas; only
-//     the spinner dims cells;
+//   - manifest: `icons.js` lists the icon inventory and the marks (the working mark's
+//     `core` among them), and `icons/` holds exactly those files;
+//   - SVG rules: every icon is 7x7 art pixels, one colour, crisp edges, drawn as one-row rects
+//     inside its canvas; no icon dims a cell (the working mark fades by opacity instead);
 //   - references: every literal `pixelIcon("…")` and `iconFor("…", "…"` in Meadow's mods
 //     names an icon that exists;
 //   - layout: `layouts/meadow.json` opens its options with the `style` choice (Pixel default,
@@ -34,9 +33,7 @@ const INVENTORY = [
   "split-down", "split-right", "square", "square-pen", "terminal", "unzoom", "warning", "win-close",
   "win-max", "win-min", "win-restore", "x", "zoom",
 ];
-const MARK_NAMES = ["mark-blocked", "mark-idle"];
-const SPIN_FRAMES = 8;
-const SPIN_PITCH = 8; // art rows per spinner frame: 7 drawn and a blank one under them
+const MARK_NAMES = ["core", "mark-blocked", "mark-idle"];
 const COPIES = ["meadow-changes", "meadow-files", "meadow-menu", "meadow-new-menu", "meadow-pane", "meadow-sidebar", "meadow-tabs", "meadow-toast"];
 const FONTS = {
   "PixelOperator.ttf": "8d805274eaf227855147153182a96a86ff395ddbc7d2d378095af8831b764a3e",
@@ -92,7 +89,7 @@ async function manifest() {
   const { ICONS, MARKS } = await import("../mods/meadow-pixel/icons.js");
   if (!sameSet(ICONS, INVENTORY)) fail(`manifest: ICONS ${diffNames(ICONS, INVENTORY)}`);
   if (JSON.stringify(MARKS) !== JSON.stringify(MARK_NAMES)) fail(`manifest: MARKS is ${JSON.stringify(MARKS)}, want ${JSON.stringify(MARK_NAMES)}`);
-  const want = [...ICONS, ...MARKS, "spinner"];
+  const want = [...ICONS, ...MARKS];
   if (!sameSet(svgs, want)) fail(`manifest: icons/ ${diffNames(svgs, want)}`);
   return svgs;
 }
@@ -101,8 +98,7 @@ const RECT = /<rect x="(\d+)" y="(\d+)" width="(\d+)" height="1"( fill-opacity="
 
 function svgRules(names) {
   for (const name of names) {
-    const h = name === "spinner" ? SPIN_FRAMES * SPIN_PITCH : 7;
-    const head = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 7 ${h}" width="7" height="${h}" shape-rendering="crispEdges" fill="currentColor">`;
+    const head = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 7 7" width="7" height="7" shape-rendering="crispEdges" fill="currentColor">`;
     const tail = "</svg>\n";
     const text = readFileSync(`${KIT}/icons/${name}.svg`, "utf8");
     if (!text.startsWith(head) || !text.endsWith(tail)) {
@@ -120,10 +116,8 @@ function svgRules(names) {
         break;
       }
       const [x, y, w] = [m[1], m[2], m[3]].map(Number);
-      if (w < 1 || x + w > 7 || y + 1 > h) fail(`svg: ${name}.svg rect ${m[0]} leaves the canvas`);
-      if (m[4] && name !== "spinner") fail(`svg: ${name}.svg dims a cell (only the spinner may)`);
-      // The blank row under each frame: a frame shown a row off at a fractional scale shows no neighbour.
-      if (name === "spinner" && y % SPIN_PITCH === 7) fail(`svg: spinner.svg draws on row 7 of frame ${Math.floor(y / SPIN_PITCH)} (left blank)`);
+      if (w < 1 || x + w > 7 || y + 1 > 7) fail(`svg: ${name}.svg rect ${m[0]} leaves the canvas`);
+      if (m[4]) fail(`svg: ${name}.svg dims a cell (icons are one colour)`);
     }
   }
 }

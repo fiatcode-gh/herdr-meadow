@@ -19,9 +19,10 @@ worktree and machine dialogs, Settings) keep Herdr's rounded frame.
 
 Status never relies on colour alone, and each state has its own shape. In
 Pixel, "needs you" is a pixel `!` tile, "done" a pixel check, "working" a
-pixel spinner and "idle" a hollow ring. Smooth keeps the `!` and the dot. The
-creatures show `!` and ✓ in both. The colours come from the Okabe-Ito palette,
-so Meadow reads the same with red-green colour blindness.
+ring with a filled core that fades in and out, and "idle" a hollow ring.
+Smooth keeps the `!` and the dot. The creatures show `!` and ✓ in both. The
+colours come from the Okabe-Ito palette, so Meadow reads the same with
+red-green colour blindness.
 
 ## What's in it
 
@@ -188,7 +189,7 @@ It rewrites the SVGs in `mods/pasture/art/` and puts review sheets in
 checkout, `install.sh` copies only tracked files, so `git add` a new sprite
 before you install it.
 
-Meadow's pixel icons, marks and spinner are generated from
+Meadow's pixel icons and marks are generated from
 `mods/meadow-pixel/art-src/icons.py`:
 
 ```sh

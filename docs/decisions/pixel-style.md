@@ -41,6 +41,11 @@ font and frame. Code:
 - **Changes in Pixel** (`meadow-changes`, a clone of `changes`): in Meadow it
   is a panel tab beside Files, not a window, so it follows the style like
   Files does. Its diff keeps the terminal font and size, like the terminal.
+- **A Pixel working mark that never moves** (user, from a live probe): the
+  idle ring at full colour with a 3×3 core in its hollow whose opacity
+  swings 0.25 to 1 every second (native `loop`). Only opacity animates, so no
+  screen scale can shift, bob or crop it (see the spinner trap below), and a
+  still frame still differs from idle by shape: a filled core in the ring.
 
 ## Rejected
 
@@ -50,6 +55,11 @@ font and frame. Code:
   rounded outer frame.
 - **Copying Herdr's dialogs and Settings:** too much logic to own and keep
   merged for a frame.
+- **The 8-frame pixel spinner strip** (`icons/spinner.svg`, a blank-line
+  spacer shortened by `frames`): it moved by whole rows, and a fractional
+  screen scale rounds rows (see Traps).
+- **A pulsing filled disc or Herdr's spinning arc** for working in Pixel: the
+  user chose the ring with a fading core over both, side by side live.
 
 ## Traps
 
@@ -62,10 +72,11 @@ font and frame. Code:
   folder; delete them afterwards.
 - Smooth identity is proved by `--print-spec` diffs in a scratch copy with
   `CHECK_STYLE = "smooth"` in every `pixel.js`.
-- **At a fractional screen scale (about 1.15) the spinner's spacer rounds**,
-  so a frame can land a row off and its window showed a row of the frame
-  next to it. The strip leaves a blank art row under every frame (16 px
-  apart, 7 rows drawn), so a slip of up to one row shows nothing (`2a96e7e`).
+- **At a fractional screen scale (about 1.15) a mark that moves by rows
+  can't hold still:** the old spinner strip's blank-line spacer rounded, so a
+  frame landed a row off, bobbing and showing a row of the frame next to it.
+  A blank art row under every frame (`2a96e7e`) hid the neighbour but not the
+  bob, so the working mark now animates only opacity (see Decisions).
 - **At a fractional scale a label as wide as its text can wrap or cut**
   ("Wra" / "p", "Worki…"): every chip, badge, button and menu row is
   `whitespace_nowrap` in Pixel, and a fixed short label never `truncate`s

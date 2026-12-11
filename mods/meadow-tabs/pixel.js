@@ -38,30 +38,24 @@ export const pixelIcon = (name) => svg(`${KIT}/icons/${name}.svg`).size(ICON);
 /** Herdr's icon `mods/<from>/<name>.svg` at `size` in Smooth; Meadow's pixel icon `name` in Pixel. */
 export const iconFor = (from, name, size) => (pixel() ? pixelIcon(name) : svg(`mods/${from}/${name}.svg`).size(size));
 
-const SPIN_FRAMES = 8;
-const SPIN_MS = 110;
-// A frame's 7 art rows and the blank row under them, at 2 px: a frame drawn up to a row off
-// (spacer rounding at a fractional screen scale) shows a blank row, never one of its neighbour's.
-const SPIN_PITCH = 16;
-// The spacer above the strip, by frame: 8 blank lines show the strip's first frame, 1 its last.
-const SPIN_AIR = Array.from({ length: SPIN_FRAMES }, (_, i) => Array(SPIN_FRAMES - i).fill(" ").join("\n"));
+// The working core's pulse: Herdr's native `loop`, opacity only, so nothing moves.
+const PULSE = { from: 0.25, to: 1, period: 1000 };
 
 /**
- * The working spinner: icons/spinner.svg stacks 8 frames 16 px apart; native `frames` shorten a
- * blank-line spacer above it (the pasture's hop trick), so one frame's 7 art rows at a time show
- * in a 14 px window.
- * Every spinner runs on Herdr's one clock. `key`: unique within the view.
+ * The working mark: the idle ring at full colour with a 3x3 core in its hollow whose opacity
+ * pulses. Nothing in it moves, so no screen scale can shift or crop it; a still frame is a ring
+ * with a filled core, unlike the hollow idle ring.
+ * Every pulse runs on Herdr's one clock. `key`: unique within the view.
  */
 export function spinner(t, key) {
-  return div().id(`spin-${key}`).relative().size(ICON).flex_none().overflow_hidden().text_color(t.working)
-    .child(div().absolute().left(0).top(-SPIN_FRAMES * SPIN_PITCH).w(ICON).flex().flex_col()
-      .child(div().id(`spin-air-${key}`).w(ICON).flex_none().text_size(1).line_height(`${SPIN_PITCH}px`).frames(SPIN_AIR, SPIN_MS))
-      .child(svg(`${KIT}/icons/spinner.svg`).w(ICON).h(SPIN_FRAMES * SPIN_PITCH).flex_none()));
+  return div().id(`spin-${key}`).relative().size(ICON).flex_none().text_color(t.working)
+    .child(pixelIcon("mark-idle").absolute().left(0).top(0))
+    .child(pixelIcon("core").id(`spin-core-${key}`).absolute().left(0).top(0).loop("opacity", PULSE));
 }
 
 const MARK = { blocked: "mark-blocked", done: "check", idle: "mark-idle" };
 
-/** An agent state's 14 px mark, its shape telling the state (`!` tile, check, ring, spinner); an empty slot otherwise. */
+/** An agent state's 14 px mark, its shape telling the state (`!` tile, check, ring, ring with a core); an empty slot otherwise. */
 export function statusMark(t, status, key) {
   if (status === "working") return spinner(t, key);
   if (!MARK[status]) return div().w(ICON).flex_none();

@@ -1,6 +1,6 @@
-"""Generate Meadow's pixel icons, marks and spinner strip from the grids in
-icons.py, plus the manifest icons.js, then render a review sheet from the SVGs
-(the SVGs are what the sheet shows).
+"""Generate Meadow's pixel icons and marks from the grids in icons.py, plus the
+manifest icons.js, then render a review sheet from the SVGs (the SVGs are what
+the sheet shows).
 
     uv run --with pillow python mods/meadow-pixel/art-src/build.py
     python3 mods/meadow-pixel/art-src/build.py --check   # exit 1 if a generated file is stale
@@ -8,11 +8,9 @@ icons.py, plus the manifest icons.js, then render a review sheet from the SVGs
 SVGs go to ../icons/, the manifest to ../icons.js; the review sheet goes to a
 fresh temporary folder, never into the repository. --check needs no Pillow.
 
-SVG conventions: a 7x7 viewBox (the spinner 7x64: 8 frames stacked, each 7 rows
-and a blank row under it, so a frame drawn a row off at a fractional screen
-scale shows no row of its neighbour), one <rect> per horizontal run of drawn
-cells in a row, rows top to bottom, fill="currentColor" so the mod tints it,
-crisp edges.
+SVG conventions: a 7x7 viewBox, one <rect> per horizontal run of drawn cells
+in a row, rows top to bottom, fill="currentColor" so the mod tints it, crisp
+edges.
 """
 import re
 import sys
@@ -27,9 +25,6 @@ KIT = Path(__file__).resolve().parent.parent
 ICON_DIR = KIT / "icons"
 MANIFEST = KIT / "icons.js"
 SIZE = 7
-FRAMES = 8
-PITCH = SIZE + 1  # spinner rows per frame: the 7 drawn and a blank one
-DIM = ' fill-opacity="0.3"'
 
 
 def validate(name, rows):
@@ -40,44 +35,24 @@ def validate(name, rows):
             raise ValueError(f"{name}: row {i} is not {SIZE} of '#'/'.': {row!r}")
 
 
-def svg(height, rects):
-    head = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {SIZE} {height}" '
-            f'width="{SIZE}" height="{height}" shape-rendering="crispEdges" fill="currentColor">')
-    return head + "".join(rects) + "</svg>\n"
-
-
-def runs(cells, y):
-    """One rect per horizontal run of equal non-empty cells: cells[x] is None, "" (full) or DIM."""
+def runs(row, y):
+    """One rect per horizontal run of drawn cells in a row."""
     out, x = [], 0
     while x < SIZE:
-        kind = cells[x]
-        if kind is None:
+        if row[x] != "#":
             x += 1
             continue
         start = x
-        while x < SIZE and cells[x] == kind:
+        while x < SIZE and row[x] == "#":
             x += 1
-        out.append(f'<rect x="{start}" y="{y}" width="{x - start}" height="1"{kind}/>')
+        out.append(f'<rect x="{start}" y="{y}" width="{x - start}" height="1"/>')
     return out
 
 
 def icon_svg(rows):
-    return svg(SIZE, [r for y, row in enumerate(rows) for r in runs(["" if c == "#" else None for c in row], y)])
-
-
-def spinner_svg():
-    if len(icons.RING) != 16 or len(set(icons.RING)) != 16:
-        raise ValueError("RING: want 16 distinct cells")
-    rects = []
-    for f in range(FRAMES):
-        lit = {icons.RING[(2 * f + j) % 16] for j in range(4)}
-        for y in range(SIZE):
-            cells = [None] * SIZE
-            for r, c in icons.RING:
-                if r == y:
-                    cells[c] = "" if (r, c) in lit else DIM
-            rects += runs(cells, y + PITCH * f)
-    return svg(PITCH * FRAMES, rects)
+    head = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {SIZE} {SIZE}" '
+            f'width="{SIZE}" height="{SIZE}" shape-rendering="crispEdges" fill="currentColor">')
+    return head + "".join(r for y, row in enumerate(rows) for r in runs(row, y)) + "</svg>\n"
 
 
 def texts():
@@ -86,7 +61,6 @@ def texts():
     for name, rows in grids.items():
         validate(name, rows)
     out = {ICON_DIR / f"{name}.svg": icon_svg(rows) for name, rows in grids.items()}
-    out[ICON_DIR / "spinner.svg"] = spinner_svg()
     names = sorted([*icons.ICONS, *icons.SAME])
     marks = sorted(icons.MARKS)
     js = lambda xs: "[" + ", ".join(f'"{x}"' for x in xs) + "]"  # noqa: E731
@@ -122,14 +96,14 @@ def write(want):
     print(f"wrote {len(want) - 1} SVGs to {ICON_DIR.relative_to(KIT.parent.parent)} and {MANIFEST.name}")
 
 
-RECT = re.compile(r'<rect x="(\d+)" y="(\d+)" width="(\d+)" height="1"( fill-opacity="0\.3")?/>')
+RECT = re.compile(r'<rect x="(\d+)" y="(\d+)" width="(\d+)" height="1"/>')
 
 
 def cells(path):
-    """(x, y, alpha) of every drawn cell in a generated SVG."""
-    for x, y, w, dim in RECT.findall(path.read_text()):
+    """(x, y) of every drawn cell in a generated SVG."""
+    for x, y, w in RECT.findall(path.read_text()):
         for dx in range(int(w)):
-            yield int(x) + dx, int(y), 0.3 if dim else 1.0
+            yield int(x) + dx, int(y)
 
 
 def sheet():
@@ -138,19 +112,21 @@ def sheet():
     bg, fg = (0x18, 0x1B, 0x21), (0xD4, 0xD8, 0xE0)
     hexrgb = lambda h: tuple(int(h[i:i + 2], 16) for i in (1, 3, 5))  # noqa: E731
     mix = lambda c, a: tuple(round(b + (x - b) * a) for x, b in zip(c, bg))  # noqa: E731
+    blue = hexrgb("#56b4e9")
     names = sorted([*icons.ICONS, *icons.SAME])
-    marks = [("mark-blocked", "#e69f00"), ("check", "#1fb58a"), ("mark-idle", "#7c8494")]
-    entries = [(n, fg) for n in names] + [(n, hexrgb(c)) for n, c in marks]
+    marks = [("mark-blocked", hexrgb("#e69f00")), ("check", hexrgb("#1fb58a")), ("mark-idle", hexrgb("#7c8494")),
+             ("core", blue)]
+    entries = [(n, fg) for n in names] + marks
     cols, cell_w, cell_h = 6, 150, 80
     rows = -(-len(entries) // cols)
-    spin_top = 10 + rows * cell_h
-    img = Image.new("RGB", (cols * cell_w + 20, spin_top + 20 + 7 * 8 + 20 + 14 + 10), bg)
+    work_top = 10 + rows * cell_h
+    img = Image.new("RGB", (cols * cell_w + 20, work_top + 20 + 7 * 8 + 10 + 14 + 10), bg)
     draw = ImageDraw.Draw(img)
 
-    def paint(drawn, ox, oy, scale, colour):
-        for x, y, a in drawn:
+    def paint(drawn, ox, oy, scale, colour, alpha=1.0):
+        for x, y in drawn:
             draw.rectangle([ox + x * scale, oy + y * scale, ox + (x + 1) * scale - 1, oy + (y + 1) * scale - 1],
-                           fill=mix(colour, a))
+                           fill=mix(colour, alpha))
 
     for i, (name, colour) in enumerate(entries):
         ox, oy = 10 + (i % cols) * cell_w, 10 + (i // cols) * cell_h
@@ -158,14 +134,14 @@ def sheet():
         paint(drawn, ox, oy, 2, colour)
         paint(drawn, ox + 24, oy, 8, colour)
         draw.text((ox, oy + 60), name, fill=colour)
-    draw.text((10, spin_top), "spinner frames 0-7 (110 ms each), at 8 px and 2 px", fill=fg)
-    blue = hexrgb("#56b4e9")
-    strip = list(cells(ICON_DIR / "spinner.svg"))
-    for f in range(FRAMES):
-        frame = [(x, y - PITCH * f, a) for x, y, a in strip if PITCH * f <= y < PITCH * f + SIZE]
-        ox = 10 + f * 70
-        paint(frame, ox, spin_top + 20, 8, blue)
-        paint(frame, ox, spin_top + 20 + 7 * 8 + 10, 2, blue)
+    draw.text((10, work_top), "working: mark-idle + core, core at the pulse's ends (opacity 1, 0.25), at 8 px and 2 px",
+              fill=fg)
+    ring, core = list(cells(ICON_DIR / "mark-idle.svg")), list(cells(ICON_DIR / "core.svg"))
+    for i, alpha in enumerate((1.0, 0.25)):
+        ox = 10 + i * 70
+        for scale, oy in ((8, work_top + 20), (2, work_top + 20 + 7 * 8 + 10)):
+            paint(ring, ox, oy, scale, blue)
+            paint(core, ox, oy, scale, blue, alpha)
     out = Path(tempfile.mkdtemp(prefix="meadow-pixel-")) / "sheet.png"
     img.save(out)
     print(f"review sheet: {out}")
