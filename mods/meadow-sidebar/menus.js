@@ -2,6 +2,7 @@ import { div } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
 import { closeOverlay, exec, keys, machines, openOverlay, panes, props, run, setShared, shared, spaces, window } from "herdr";
 import { coreMachines, DEFAULT_COLOR, PALETTE, markFill, place, removeIcon } from "./spaces.js";
+import { SORTS, sortOf } from "./agents.js";
 import { BORDER, iconFor, pixel, pixelText, popupFrame, rad, ts } from "./pixel.js";
 
 export function formatShortcut(keys, mac) {
@@ -62,6 +63,7 @@ export function icon(name, size) {
 export class SidebarMenu {
   constructor(options, cx) {
     this.options = options;
+    if (options.menu === "sort") return;
     this.at = 0;
     this.colors = false;
     this.focus = cx.focus_handle();
@@ -150,7 +152,38 @@ export class SidebarMenu {
     closeOverlay(props().overlay);
   }
 
+  // The agents' sort: the shipped `agents` mod's sort menu (props {sortMenu: true}), square in Pixel.
+  sort(t) {
+    const on = sortOf().id;
+    const P = pixel();
+    const view = v_flex()
+      .w_full()
+      .p(5)
+      .bg(t.popover)
+      .text_size(ts(12.8))
+      .when(P, pixelText)
+      .child(div().px(8).pt(4).pb(6).text_size(ts(11)).text_color(t.dim).child("Sort agents"))
+      .children(SORTS.map((s) => h_flex()
+        .id(`sort-${s.id}`)
+        .h(P ? 32 : 31)
+        .px(8)
+        .gap(9)
+        .rounded(rad(7))
+        .items_center()
+        .text_color(t.foreground)
+        .hover((el) => el.bg(t.hover))
+        .on_click(() => {
+          setShared("agents.sort", s.id);
+          closeOverlay(props().overlay);
+        })
+        .child(icon(s.icon, 14).text_color(t.muted))
+        .child(div().flex_1().child(s.label))
+        .when(s.id === on, (el) => el.child(icon("check", 14).text_color(t.foreground)))));
+    return P ? popupFrame(t, view) : view;
+  }
+
   render(t) {
+    if (this.options.menu === "sort") return this.sort(t);
     const menu = this.options.menu === "space" ? this.spaceItems() : this.machines();
     const selected = shared("space.colors")?.[this.options.space] ?? DEFAULT_COLOR;
     const P = pixel();

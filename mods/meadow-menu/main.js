@@ -6,7 +6,7 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { run, props, closeOverlay, openOverlay, theme, keys, window, terminals, spaces, panes, exec } from "herdr";
-import { pixel, pixelText, pixelIcon, popupFrame, ts, rad, BORDER } from "./pixel.js";
+import { pixel, pixelText, pixelIcon, popupFrame, popupSize, ts, rad, BORDER } from "./pixel.js";
 
 // Where a space is now: its first terminal's live folder, else where it was made.
 function place(s) {
@@ -84,6 +84,15 @@ function items(p, git) {
 // Pixel: Meadow's pixel icon for each name below; its split icons stand for panel-right/-bottom.
 const PIXEL_ICON = { "panel-bottom": "split-down", "panel-right": "split-right" };
 
+// A line above Close, Keybinds and the first theme.
+const separated = (list, i) => i > 0 && (list[i][1].endsWith(".close") || list[i][1] === "app.help" || (list[i][1] === "app.theme" && list[i - 1][1] !== "app.theme"));
+
+// Pixel: the terminal menu's size inside its frame. 224 px wide: the widest row, "Split right"
+// with "Ctrl Shift Enter", takes 212 px with its edges and gaps, 222 with the padding. Tall
+// enough for its items: 32 px rows, 10 px separators, 5 px padding.
+const PANE_WIDTH = 224;
+const pixelHeight = (list) => 10 + list.length * 32 + list.filter((_, i) => separated(list, i)).length * 10;
+
 function menuIcon(command, args) {
   const name = command.endsWith(".close") ? "x" : command.endsWith(".rename") ? "square-pen" : command.endsWith(".new") ? "plus" : command === "worktree" ? "git-branch" : command === "app.help" ? "terminal" : command === "app.theme" ? "settings" : command === "pane.split" ? (args?.direction === "down" ? "panel-bottom" : "panel-right") : command === "pane.zoom" ? "square" : "terminal";
   return pixel() ? pixelIcon(PIXEL_ICON[name] ?? name) : svg(`mods/workspace-chrome/${name}.svg`).size(14);
@@ -150,11 +159,22 @@ function shortcut(name, args) {
 
 export default class Menu extends View {
   init(_props, cx) {
+    const p = props();
+    // Pixel: Herdr opens the terminal menu (tab "pane") itself, at the pointer in its own rounded
+    // frame (220 × 260, Herdr's default). This copy draws nothing and hands over to a frameless
+    // popup that fits the items, at the pointer (a popup's default place), which is still where
+    // the right-click was.
+    if (pixel() && p?.tab === "pane" && !p.reopened) {
+      this.handedOver = true;
+      const { overlay, ...rest } = p;
+      closeOverlay(overlay);
+      openOverlay({ mod: "meadow-menu", kind: "popup", ...popupSize(PANE_WIDTH, pixelHeight(items(p))), props: { ...rest, reopened: true } });
+      return;
+    }
     this.at = 0;
     this.git = null;
     this.handle = cx.focus_handle();
     this.handle.focus();
-    const p = props();
     const space = p?.tab === "space" && spaces().find((s) => s.id === p.target?.id);
     const folder = space && place(space);
     if (folder)
@@ -173,25 +193,21 @@ export default class Menu extends View {
   }
 
   render(cx) {
+    if (this.handedOver) return div();
     const t = theme();
     const P = pixel();
     const list = items(props(), this.git);
-    // In Pixel, Meadow's tab bar opens the menu with frame "none" (popupSize), so it draws its own
-    // frame; Herdr opens the terminal menu (tab "pane") in Herdr's frame at mod.json's size, 220 px
-    // wide as shipped, so there the rows sit closer to the edge: icon, "Split right", "Ctrl Shift
-    // Enter" and gaps take 194 px of a row, 214 with the edges.
-    const own = P && props()?.tab !== "pane";
+    // In Pixel every copy is frameless (the tab bar's popupSize, the terminal menu's reopen above)
+    // and draws its own frame.
     const view = v_flex()
       .id("menu")
       .track_focus(this.handle)
       .w_full()
       .min_h(0)
-      .p(P && !own ? 2 : 5)
+      .p(5)
       .bg(t.popover)
       .text_size(ts(12.8))
       .when(P, pixelText)
-      // Inside Herdr's frame: a 2 px border down to its bottom.
-      .when(P && !own, (el) => el.h_full().border(BORDER).border_color(t.border))
       .on_key_down((e, cx) => {
         if (e.key === "down") this.at = (this.at + 1) % list.length;
         else if (e.key === "up") this.at = (this.at + list.length - 1) % list.length;
@@ -203,12 +219,12 @@ export default class Menu extends View {
       .children(
         list.map((it, i) =>
           v_flex()
-            .when(i > 0 && (it[1].endsWith(".close") || it[1] === "app.help" || (it[1] === "app.theme" && list[i - 1][1] !== "app.theme")), el => el.child(div().mx(7).my(4).h(P ? BORDER : 1).bg(t.border)))
+            .when(separated(list, i), el => el.child(div().mx(7).my(4).h(P ? BORDER : 1).bg(t.border)))
             .child(h_flex()
             .id(`mi-${i}`)
             .h(P ? 32 : 31)
-            .px(P && !own ? 6 : 8)
-            .gap(P ? 8 : 9)
+            .px(8)
+            .gap(9)
             .rounded(rad(7))
             .items_center()
             .justify_between()
@@ -222,6 +238,6 @@ export default class Menu extends View {
             .when(!P || Boolean(shortcut(it[1], it[2])), (el) => el.child(div().text_size(ts(11)).when(P, (el) => el.flex_none()).text_color(t.dim).child(shortcut(it[1], it[2]))))),
         ),
       );
-    return own ? popupFrame(t, view) : view;
+    return P ? popupFrame(t, view) : view;
   }
 }

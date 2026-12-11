@@ -72,11 +72,17 @@ and 10 px corners on every card and pane:
 - Rows are square; hover and selection stay flat fills, and a selected or
   focused row also gets a 2 px accent border (others a clear one, so nothing
   moves).
-- Meadow's own popups (space menu, machines menu, hidden-tabs menu, tab
-  menu) are square with a 2 px border and a hard 2 px shadow down and right.
-- The terminal's right-click menu keeps Herdr's frame and size (220 × 260),
-  with a 2 px border inside it; its rows sit 2 px closer to the edge and its
-  gaps are 8 px, so "Split right" and its "Ctrl Shift Enter" fit.
+- Every menu is square in Pixel: Meadow's popups (space, machines, agents
+  sort, hidden-tabs, tab, terminal and new-tab menus) open frameless and draw
+  a 2 px border and a hard 2 px shadow down and right; inside, 5 px padding,
+  32 px rows, 2 px separators.
+- The terminal's right-click menu is opened by Herdr in its own rounded frame
+  (220 × 260); in Pixel it reopens itself frameless at the same place, 224 px
+  wide (the widest row, "Split right" with "Ctrl Shift Enter", needs 222) and
+  as tall as its items.
+- Herdr's frame (rounded) stays on the toast (reopening it would take it out
+  of Herdr's notification handling) and on Herdr's own windows: the worktree
+  and machine dialogs, the Changes panel, Settings.
 
 **The pasture**, inside its 42 px:
 
@@ -216,7 +222,7 @@ and 10 px corners on every card and pane:
     letters, `MARK_FONT`), `pixelIcon`, `iconFor`, `statusMark`, `spinner`,
     `popupSize`, `popupFrame`. A mod can't
     import another mod's file, so each of `meadow-sidebar`, `meadow-tabs`,
-    `meadow-pane`, `meadow-files`, `meadow-toast` and `meadow-menu` keeps a byte-identical
+    `meadow-pane`, `meadow-files`, `meadow-toast`, `meadow-menu` and `meadow-new-menu` keeps a byte-identical
     copy; `scripts/pixel-check.js` fails on any difference. Every Smooth value
     stays the original literal in place (`P ? new : old`). Under `herdr-app
     check` there are no layout options, so `pixel()` follows `CHECK_STYLE`
@@ -253,6 +259,10 @@ and 10 px corners on every card and pane:
     too, and spaces whose file is missing show their mark.
     `image(file)` draws it, `size - 4` with `rounded(3)`, on an `h_flex` tile
     with `rounded(5)` filled with the space's mark colour.
+    The Agents heading's sort button opens `meadow-sidebar {menu: "sort"}`
+    (Smooth 200 × 140, the shipped call; Pixel `popupSize(200, 100)`): the
+    shipped `agents` mod's sort menu (`{sortMenu: true}`) with its `SORTS`
+    (in `agents.js`), writing the same shared `agents.sort`.
   - `meadow-tabs` (from `sheet-tabs`): `statusMark`: a 14 px `!` badge
     (`blocked` at 15% behind) or a 6 px `done` dot; in Pixel the kit's marks.
   - `meadow-pane` (from `sheet-pane`): `border_b(1)` in `border`.
@@ -270,12 +280,24 @@ and 10 px corners on every card and pane:
   - `meadow-menu` (from `menu`): the tab bar opens it on a tab right-click
     (`{tab: "tab", target: {id, space}}`; in Pixel `popupSize(220, 116)`,
     frame none), and the layout's `terminal_menu` makes Herdr open it on a
-    terminal right-click at its `mod.json` size (none given, so Herdr's
+    terminal right-click (`{tab: "pane", target: {pane, terminal}}`) in
+    Herdr's frame at its `mod.json` size (none given, so Herdr's default
     220 × 260). Same items and actions as `menu`, each on the clicked tab or
     terminal. In Pixel: the pixel font, 32 px square rows, 2 px separators,
     the kit's icons (`terminal` added; `split-right` and `split-down` for
-    `panel-right` and `panel-bottom`), shortcut hints in words, and no empty
-    hint. It draws `popupFrame` itself unless Herdr opened it (`tab: "pane"`).
+    `panel-right` and `panel-bottom`), shortcut hints in words, no empty
+    hint, and `popupFrame`. The copy Herdr opens closes itself in `init`,
+    draws nothing, and opens `meadow-menu` again as a `popup` with
+    `popupSize(224, 10 + 32 × rows + 10 × separators)` and the same props
+    plus `reopened: true`, at the pointer (a popup's default), which is still
+    where the click was. Smooth doesn't reopen.
+  - `meadow-new-menu` (from `new-menu`): the tab bar's + opens it (Smooth
+    250 × 512, the shipped call; Pixel `popupSize(250, 178 + 32 × agents)`,
+    the agents counted from shared `new-menu.agents` as the menu first lists
+    them, 1 to 10, the list scrolling past that). Same items and actions as
+    `new-menu`. In Pixel: the pixel font, 32 px square rows, a 2 px separator,
+    the kit's `terminal`, `plus` and `branch` icons (agents keep their own),
+    shortcut hints in words, and `popupFrame`.
   - `pasture`: `agents()`, `spaces()`, `layoutOptions()`, `window()`,
     `settings().zoom`, `readTextFile(appHome() + "/pasture.json")`,
     `fetch("https://api.open-meteo.com/v1/forecast?latitude=…&longitude=…&current=weather_code&timezone=auto")`,
@@ -283,9 +305,8 @@ and 10 px corners on every card and pane:
     spots and the last weather.
   - `resize`: a popup overlay (`overlay` in `mod.json`) that focuses its own
     handle and runs `pane.resize {direction, px}` on keys.
-- Shipped mods it uses as they are: `changes` (in the panel), `agents` (the
-  sort menu) and `new-menu` (the tab bar's +), `worktree` and `machine-add` (dialogs opened from
-  meadow-sidebar), and assets from
+- Shipped mods it uses as they are: `changes` (in the panel), `worktree` and
+  `machine-add` (dialogs opened from meadow-sidebar and the menus), and assets from
   `workspace-chrome`, `pane`, `tabs`, `files` and `changes`.
 - Art: `mods/pasture/art/*.svg`, one `<rect>` per pixel, generated by
   `art-src/build.py` from the grids in `art-src/sprites.py` (species × poses
@@ -349,26 +370,34 @@ and 10 px corners on every card and pane:
   `"smooth"` in every `pixel.js` of a scratch copy and check that.
 - Pixel Operator lacks `● ↑ ↓ ← ⚠ ⇧ ⌃ ✓`, so Meadow draws icons in their
   place; user text (names, emoji) falls back to the system font.
-- The toast's and the terminal menu's outer frames (corners and shadow) are
-  drawn by Herdr, which opens them, the terminal menu at its `mod.json`
-  width and height; Meadow squares and borders only the content inside. A
-  `mod.json` is the same in both styles, so dropping the frame there would
-  drop Smooth's too.
+- The toast's outer frame (corners and shadow) is drawn by Herdr, which opens
+  it; Meadow squares and borders only the content inside. Herdr also opens
+  the terminal menu in its frame, at its `mod.json` size, and a `mod.json` is
+  the same in both styles (dropping the frame there would drop Smooth's too),
+  so in Pixel the menu reopens itself frameless instead.
 - `resize` has no key until the person binds one (`"ctrl-shift-r":
   "mod.open:resize"` in the global section).
 
 ## Done when
 
 - `herdr-app check mods/<name>` passes for `meadow-sidebar`, `meadow-tabs`,
-  `meadow-pane`, `meadow-files`, `meadow-toast`, `meadow-menu`, `pasture` and `resize`;
+  `meadow-pane`, `meadow-files`, `meadow-toast`, `meadow-menu`, `meadow-new-menu`, `pasture` and `resize`;
   `layout.switch {name: "meadow"}` shows it and `herdr-app status` has no
   errors.
 - `node scripts/pasture-check.js` prints PASS.
 - `node scripts/pixel-check.js` prints PASS, `python3
   mods/meadow-pixel/art-src/build.py --check` exits 0, and `herdr-app check
   mods/meadow-pixel` passes.
-- With `CHECK_STYLE` set to `"smooth"` in a scratch copy, each `meadow-*`
-  clone's `herdr-app check --print-spec` equals the one from before Pixel.
+- With `CHECK_STYLE` set to `"smooth"` in a scratch copy, the `herdr-app check
+  --print-spec` of `meadow-sidebar`, `meadow-tabs`, `meadow-pane`,
+  `meadow-files` and `meadow-toast` equals the one from before Pixel;
+  `meadow-menu`'s equals the shipped `menu`'s (props stubbed for a tab, a
+  pane, a space and none), `meadow-new-menu`'s the shipped `new-menu`'s, and
+  `meadow-sidebar {menu: "sort"}`'s the shipped `agents {sortMenu: true}`'s.
+- In Pixel, a tab right-click, a terminal right-click, the tab bar's + and
+  the Agents sort button each show a square pixel menu, and every item acts
+  on what was clicked (the tab, the pane or terminal); in Smooth all four look
+  like the shipped menus. `scripts/upstream-merge.sh` merges every clone.
 - Switching Style from Pixel to Smooth and back changes the look at once,
   with no restart.
 - In Pixel, the four marks show: a `!` tile, a check, a spinner and a hollow

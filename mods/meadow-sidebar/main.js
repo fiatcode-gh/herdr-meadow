@@ -148,7 +148,8 @@ export default class SheetSide extends View {
     const grouped = groupedBySpace();
     const sort = this.button(t, "sheet-agent-sort", grouped ? "layers" : "clock",
       `Sort agents: ${grouped ? "Grouped by space" : "Priority"}`,
-      () => openOverlay({ mod: "agents", kind: "popup", width: 200, height: 140, props: { sortMenu: true } }));
+      // Pixel: a 26 px heading and two 32 px rows inside 5 px padding.
+      () => openOverlay({ mod: "meadow-sidebar", kind: "popup", ...popupSize(200, pixel() ? 100 : 140), props: { menu: "sort" } }));
     const P = pixel();
     return v_flex().min_h(0).text_size(ts(13))
       .when(fit, el => el.w_full().flex_1().mt(6).border_t(P ? BORDER : 1).border_color(t.border))

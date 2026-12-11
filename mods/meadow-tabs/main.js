@@ -58,6 +58,16 @@ function savedPanels() {
   return {};
 }
 
+// Pixel: the new-tab menu's height inside its frame. meadow-new-menu first lists the agents the
+// active space's machine last reported (shared "new-menu.agents"): the installed ones and two
+// others. Its Terminal row, heading, separator and last three rows take 178 px; each agent 32,
+// one at least (the "Checking…" line), ten at most (then the list scrolls).
+function newMenuHeight() {
+  const known = shared("new-menu.agents")?.[spaces().find(s => s.active)?.machine ?? ""] ?? [];
+  const installed = known.filter(a => a.installed).length;
+  return 178 + Math.min(10, Math.max(1, installed + Math.min(2, known.length - installed))) * 32;
+}
+
 export default class Tabs extends View {
   init(_props, cx) {
     // Opened as the popup listing tabs scrolled out of view.
@@ -380,7 +390,7 @@ export default class Tabs extends View {
         .when(hiddenRight.length > 0, el => el.child(fade("right"))))
       .when(hiddenRight.length > 0, el => el.child(more("right", hiddenRight)))
       .child(div().h(tabH).self_end().flex_none().flex().items_center()
-        .child(button("tab-new", iconFor("workspace-chrome", "plus", 15), "New tab", () => openOverlay({ mod: "new-menu", kind: "popup", width: 250, height: 512 }))))
+        .child(button("tab-new", iconFor("workspace-chrome", "plus", 15), "New tab", () => openOverlay({ mod: "meadow-new-menu", kind: "popup", ...popupSize(250, P ? newMenuHeight() : 512) }))))
       .child(div().flex_1())
       .child(h_flex().h(tabH).self_end().flex_none().items_center()
         .when(panelIcons && enabled.includes("files"), el => el.child(panelButton("files", "Files", "files", "file")))
