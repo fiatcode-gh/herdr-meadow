@@ -166,14 +166,16 @@ and 10 px corners on every card and pane:
   letter or dot back. Any other file, or a copy that fails, leaves the space
   as it was and shows a notification. Closing the space removes its picture.
 - **Files panel**: a tree of the focused pane's folder, with open files as
-  tabs under its heading. The first tab is the tree (the folder's name, never
-  closed). A single click on a file previews it in one temporary tab (its name
-  italic; underlined in Pixel), which the next single click replaces; a
+  tabs under its heading. The first tab is the tree: a small square with the
+  folder icon, the folder's name as its tooltip, fixed at the strip's left and
+  never closed. A single click on a file previews it in one temporary tab (its
+  name italic; underlined in Pixel), which the next single click replaces; a
   double-click on the file or on that tab keeps it. An open file is never
   opened twice, only shown. At most 8 file tabs: one more closes the least
-  recently used. × or a middle-click closes a tab; closing the shown one shows
-  the last one used, or the tree. Past the panel's width the strip scrolls
-  sideways and brings the shown tab into view. Each tab keeps its scroll
+  recently used. File tabs show the whole name and the ×. × or a middle-click
+  closes a tab; closing the shown one shows the last one used, or the tree.
+  When the file tabs don't fit, they scroll sideways beside the tree tab and
+  the shown one comes into view. Each tab keeps its scroll
   (source and formatted Markdown each), cursor and Markdown view while open,
   and each folder its tabs while Herdr runs.
   Markdown shows formatted, with a **Source** chip to see the text; other
@@ -301,12 +303,14 @@ and 10 px corners on every card and pane:
     its tab paths, beside its open tree folders in one saved entry, and
     reloads the shown one). A file row opens on the press (`on_mouse_down`),
     a double-click being the press's `click_count` 2; a press keeps the tree
-    up 500 ms so the second press still lands on its row. Tabs share the
-    strip (`flex_1`, at least 72 px, Pixel 80, so a few letters and the × show,
-    at most 160 px, names truncated); the strip is `overflow_x_scroll` with a
-    `ScrollHandle` whose `scroll_to_item` reveals a newly shown tab, again
-    after the strip is resized. The tree's position is a `ScrollHandle` made
-    in `init`, moved to the top on a folder switch. In Pixel
+    up 500 ms so the second press still lands on its row. In the tab strip,
+    the tree tab is icon-only and square (28 px in Pixel, 26 px in
+    Smooth, the tab height), named by its tooltip and `accessibility_label`,
+    and sits outside the scrolling part. File tabs are `flex_none`, as wide
+    as the whole name and the ×, in an `overflow_x_scroll` row with a
+    `ScrollHandle` whose `scroll_to_item` reveals a newly shown file tab,
+    again after that row is resized. The tree's position is a `ScrollHandle`
+    made in `init`, moved to the top on a folder switch. In Pixel
     tabs are square with 2 px borders, the shown one's `accent` and the
     others `CLEAR`.
   - `meadow-changes` (from `changes`): the same list, diff, commit, folder

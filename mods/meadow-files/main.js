@@ -165,6 +165,7 @@ export default class Files extends View {
       this.pending = new Set(); this.marks = {}; this.error = null; this.limited = false;
       this.loading = false; this.held = null; this.tabs = saved.tabs; this.revealed = undefined; // a new strip: show its tab
       this.treeScroll.scroll_to_item(0);
+      if (this.tabs.open.length) this.stripScroll.scroll_to_item(0); // a new folder's file tabs start at their beginning
     }
     const context = this.context;
     const now = Date.now();
@@ -356,39 +357,41 @@ export default class Files extends View {
       .on_click(action).child(label);
   }
 
-  // A tab in the strip. Smooth: rounded, the shown one with a 1 px border; Pixel: square, the
-  // shown one with the 2 px accent border and the others a clear one. Tabs share the strip's
-  // width, from enough for a few letters of the name and the × up to 160 px, names cut short.
+  // A tab in the strip, as wide as its content so the whole name and the × show; the strip
+  // scrolls instead of shrinking it. Smooth: rounded, the shown one with a 1 px border; Pixel:
+  // square, the shown one with the 2 px accent border and the others a clear one.
   tab(t, id, shown, tip) {
     const P = pixel();
-    return h_flex().id(id).flex_1().min_w(P ? 80 : 72).max_w(160).h(P ? 28 : 26).px(P ? 6 : 8).gap(6).items_center().overflow_hidden().cursor_pointer()
+    return h_flex().id(id).flex_none().h(P ? 28 : 26).px(P ? 6 : 8).gap(6).items_center().cursor_pointer()
       .rounded(rad(6)).when(P, el => el.border(BORDER)).when(!P, el => el.border_1()).border_color(shown ? (P ? t.accent : t.border) : CLEAR)
       .when(shown, el => el.bg(t.selected)).hover(s => s.bg(t.hover)).text_color(shown ? t.foreground : t.muted).tooltip(tip);
   }
 
-  // The tree's tab, then one per open file: click shows it, double-click keeps a preview,
-  // × or a middle-click closes it. The preview's name is italic (Pixel Operator has no italic,
-  // so in Pixel it is underlined 2 px instead). Tabs past the panel's width scroll sideways,
-  // and a tab newly shown is brought into view.
+  // The tree's tab, a square folder icon named after the folder, stays at the left outside the
+  // scrolling part, so it never moves. Then one per open file: click shows it, double-click keeps
+  // a preview, × or a middle-click closes it. The preview's name is italic (Pixel Operator has no
+  // italic, so in Pixel it is underlined 2 px instead). File tabs past the panel's width scroll
+  // sideways, and a file tab newly shown is brought into view.
   strip(t, bare, shown) {
     const P = pixel(), { open, preview } = this.tabs;
-    if (shown !== this.revealed) { this.revealed = shown; this.stripScroll.scroll_to_item(shown === null ? 0 : open.indexOf(shown) + 1); }
-    return h_flex().id("files-tabs").flex_none().px(8).py(4).gap(4).items_center().overflow_x_scroll().track_scroll(this.stripScroll).text_size(ts(12))
-      // A narrower panel can push the shown tab out of view: bring it back.
-      .on_size_change((_size, cx) => { this.revealed = undefined; cx.notify(); })
+    const folder = this.root ? this.root.split(/[\\/]/).pop() || this.root : "No folder";
+    if (shown !== this.revealed) { this.revealed = shown; if (shown !== null) this.stripScroll.scroll_to_item(open.indexOf(shown)); }
+    return h_flex().id("files-tabs").flex_none().px(8).py(4).gap(4).items_center().text_size(ts(12))
       .when(!bare, el => el.border_b(1).border_color(t.border))
-      .child(this.tab(t, "files-tab-tree", shown === null, this.root ?? "No folder")
+      .child(this.tab(t, "files-tab-tree", shown === null, folder).size(P ? 28 : 26).px(0).justify_center().accessibility_label(folder)
         .on_click((_e, cx) => { this.tabs = showTab(this.tabs, null); this.held = null; cx.notify(); })
-        .child(iconFor("meadow-files", "folder", 14).flex_none().text_color(t.muted))
-        .child(div().flex_1().min_w(0).truncate().child(this.root?.split(/[\\/]/).pop() || "Files")))
-      .children(open.map(path => this.tab(t, `files-tab-${path}`, path === shown, path)
-        .on_click((e, cx) => { this.tabs = showTab(this.tabs, path); if (e.click_count >= 2) this.tabs = keepTab(this.tabs, path); this.held = null; cx.notify(); })
-        .on_mouse_down("middle", (_e, cx) => { cx.stop_propagation(); this.close(path); cx.notify(); })
-        .child(div().flex_1().min_w(0).truncate().when(path === preview, el => P ? el.underline().text_decoration_2() : el.italic())
-          .child(path.split(/[\\/]/).pop()))
-        .child(div().id(`files-tab-close-${path}`).flex_none().text_color(t.dim).hover(s => s.text_color(t.foreground))
-          .accessibility_label("Close").tooltip("Close")
-          .on_click((_e, cx) => { cx.stop_propagation(); this.close(path); cx.notify(); }).child(iconFor("pane", "close", 12)))))
+        .child(iconFor("meadow-files", "folder", 14).flex_none().text_color(shown === null ? t.foreground : t.muted)))
+      .child(h_flex().id("files-tabs-open").flex_1().min_w(0).gap(4).items_center().overflow_x_scroll().track_scroll(this.stripScroll)
+        // A narrower panel can push the shown tab out of view: bring it back.
+        .on_size_change((_size, cx) => { this.revealed = undefined; cx.notify(); })
+        .children(open.map(path => this.tab(t, `files-tab-${path}`, path === shown, path)
+          .on_click((e, cx) => { this.tabs = showTab(this.tabs, path); if (e.click_count >= 2) this.tabs = keepTab(this.tabs, path); this.held = null; cx.notify(); })
+          .on_mouse_down("middle", (_e, cx) => { cx.stop_propagation(); this.close(path); cx.notify(); })
+          .child(div().flex_none().whitespace_nowrap().when(path === preview, el => P ? el.underline().text_decoration_2() : el.italic())
+            .child(path.split(/[\\/]/).pop()))
+          .child(div().id(`files-tab-close-${path}`).flex_none().text_color(t.dim).hover(s => s.text_color(t.foreground))
+            .accessibility_label("Close").tooltip("Close")
+            .on_click((_e, cx) => { cx.stop_propagation(); this.close(path); cx.notify(); }).child(iconFor("pane", "close", 12))))))
       .when(P, pixelText);
   }
 
@@ -413,10 +416,11 @@ export default class Files extends View {
         .when(!bare, el => el.border_b(1).border_color(t.border))
         .child((bare ? div().font_medium() : div().font_semibold()).child("Files"))
         .child(div().flex_1().min_w(0).truncate().text_right().text_size(ts(bare ? 12.5 : 12)).text_color(t.dim).child(file ?? this.root?.split(/[\\/]/).pop() ?? ""))
-        .when(view?.markdown != null, el => el.child(this.chip(t, "files-source", "Source", view.sourceView,
-          (_e, cx) => { this.toggleSource(view); cx.notify(); })))
+        // Wrap comes first, so Source keeps the right edge whether or not Wrap shows.
         .when(Boolean(view?.code) && !formatted, el => el.child(this.chip(t, "files-wrap", "Wrap", this.wrap(),
           (_e, cx) => { const wrap = !this.wrap(); localStorage.setItem("wrap", wrap ? "1" : "0"); for (const v of this.views.values()) v.code?.set_soft_wrap(wrap); cx.notify(); })))
+        .when(view?.markdown != null, el => el.child(this.chip(t, "files-source", "Source", view.sourceView,
+          (_e, cx) => { this.toggleSource(view); cx.notify(); })))
         .when(P, pixelText))
       .child(this.strip(t, bare, file))
       .when(!file, el => el.child(v_flex().id("files-tree").flex_1().min_h(0).overflow_y_scrollbar().track_scroll(this.treeScroll).p(6).children(this.rows("", 0, [], t))
