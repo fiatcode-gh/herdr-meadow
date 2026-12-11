@@ -34,7 +34,7 @@ const INVENTORY = [
   "win-max", "win-min", "win-restore", "x", "zoom",
 ];
 const MARK_NAMES = ["mark-blocked", "mark-idle"];
-const COPIES = ["meadow-files", "meadow-menu", "meadow-new-menu", "meadow-pane", "meadow-sidebar", "meadow-tabs", "meadow-toast"];
+const COPIES = ["meadow-changes", "meadow-files", "meadow-menu", "meadow-new-menu", "meadow-pane", "meadow-sidebar", "meadow-tabs", "meadow-toast"];
 const FONTS = {
   "PixelOperator.ttf": "8d805274eaf227855147153182a96a86ff395ddbc7d2d378095af8831b764a3e",
   "PixelOperator-Bold.ttf": "c1963fa21043a357212e0a9e8ae1986bc375c1759e68bd3533c4f71b164614b0",

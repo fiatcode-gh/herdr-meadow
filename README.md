@@ -11,9 +11,9 @@ are, the weather.
 Meadow draws in a pixel style by default: a pixel font, square edges and pixel
 icons, all on the creatures' 2 px grid. Settings > Look > Style switches to
 Smooth, the rounded look with Herdr's own font. In Pixel every menu is square
-(space, machines, agents sort, tab, terminal and new-tab menus); the toast and
-Herdr's own windows (the worktree and machine dialogs, the Changes panel,
-Settings) keep Herdr's rounded frame.
+(space, machines, agents sort, tab, terminal and new-tab menus) and the
+Files/Changes panel is pixel too; the toast and Herdr's own windows (the
+worktree and machine dialogs, Settings) keep Herdr's rounded frame.
 
 ![Meadow](preview.png)
 
@@ -33,6 +33,7 @@ so Meadow reads the same with red-green colour blindness.
 | `mods/meadow-tabs` | tab bar with the same status marks (from `sheet-tabs`) |
 | `mods/meadow-pane` | pane header with a divider line (from `sheet-pane`) |
 | `mods/meadow-files` | Files panel: Wrap toggle, Markdown shown formatted with a Source button, and ctrl-click on a file path in a terminal opens it here at its line (from `files`) |
+| `mods/meadow-changes` | Changes panel: the uncommitted files, their diff and a Commit button, in the pixel style too (from `changes`) |
 | `mods/meadow-toast` | notifications that also go to the desktop while Herdr is in the background, with the agent's creature as their picture (from `toast`) |
 | `mods/meadow-menu` | the tab and terminal right-click menus, in the pixel style too (from `menu`) |
 | `mods/meadow-new-menu` | the tab bar's + menu: a terminal, an agent, a space or a worktree, in the pixel style too (from `new-menu`) |
@@ -53,6 +54,8 @@ What the mods reach outside Herdr:
 - `meadow-toast` runs `notify-send`.
 - `meadow-files` runs `test -d` on a ctrl-clicked path and reads the files you
   open in it, like Herdr's own Files panel.
+- `meadow-changes` runs `git` (status and diff, and `add -A` and `commit` when
+  you commit) and watches the folder, like Herdr's own Changes panel.
 - `meadow-sidebar` copies the picture you choose as a space's icon into
   `space-icons/` in Herdr's folder (`mkdir`, `cp`), lists that folder (`find`),
   and deletes (`rm`) any file there that no space uses: a replaced or removed
@@ -153,15 +156,16 @@ icons in `space-icons/` alone.
 
 ## After a Herdr update
 
-The seven `meadow-*` mods are clones of mods Herdr ships, so Herdr's later fixes
+The eight `meadow-*` mods are clones of mods Herdr ships, so Herdr's later fixes
 don't reach them by themselves. With a clean checkout:
 
 ```sh
 scripts/upstream-merge.sh
 ```
 
-It merges what changed in Herdr's shipped `files`, `sheet-side`, `sheet-tabs`,
-`sheet-pane`, `toast`, `menu` and `new-menu` since the version in `upstream/VERSION` into the clones
+It merges what changed in Herdr's shipped `files`, `changes`, `sheet-side`,
+`sheet-tabs`, `sheet-pane`, `toast`, `menu` and `new-menu` since the version
+in `upstream/VERSION` into the clones
 (a three-way `git merge-file` per file, with Herdr's own paths renamed as
 `mod.clone` does), updates `upstream/`, and reports "no upstream changes",
 what it merged, or the conflicts it left marked in `mods/`. Review with

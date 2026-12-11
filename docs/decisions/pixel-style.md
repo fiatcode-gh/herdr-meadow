@@ -4,8 +4,9 @@ Meadow gets a Settings > Look choice "Style": Pixel (default) and Smooth.
 Pixel draws Meadow's own mods on the pasture's 2 px grid: the bundled Pixel
 Operator fonts, square 2 px edges, pixel-art icons and status marks, a bigger
 sidebar and square menus. Smooth renders exactly as before. Left out: the
-terminal font, the pasture itself, and Herdr's own large windows (worktree and
-machine dialogs, Changes, Settings), which keep Herdr's font and frame. Code:
+terminal font (also in the Changes diff), the pasture itself, and Herdr's own
+large windows (worktree and machine dialogs, Settings), which keep Herdr's
+font and frame. Code:
 `mods/meadow-pixel/` (kit) and the `meadow-*` mods; proof:
 `node scripts/pixel-check.js`.
 
@@ -37,6 +38,9 @@ machine dialogs, Changes, Settings), which keep Herdr's font and frame. Code:
   shipped sort ids and `agents.sort` key. Herdr opens the terminal menu
   itself inside its frame, so in Pixel it closes and reopens itself frameless
   at the pointer; no flash was visible live.
+- **Changes in Pixel** (`meadow-changes`, a clone of `changes`): in Meadow it
+  is a panel tab beside Files, not a window, so it follows the style like
+  Files does. Its diff keeps the terminal font and size, like the terminal.
 
 ## Rejected
 

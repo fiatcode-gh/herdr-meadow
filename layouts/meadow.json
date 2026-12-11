@@ -340,7 +340,7 @@
                   "id": "changes",
                   "type": "block",
                   "content": {
-                    "mod": "changes",
+                    "mod": "meadow-changes",
                     "props": {
                       "bare": true
                     }
