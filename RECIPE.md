@@ -278,9 +278,10 @@ and 10 px corners on every card and pane:
     stays the original literal in place (`P ? new : old`). Under `herdr-app
     check` there are no layout options, so `pixel()` follows `CHECK_STYLE`
     (`"pixel"`).
-  - The pixel spinner: `icons/spinner.svg` stacks 8 frames; a blank-line
-    spacer above it is shortened by native `frames` every 110 ms, so one frame
-    at a time shows in a 14 px window (the pasture's hop trick).
+  - The pixel spinner: `icons/spinner.svg` stacks 8 frames, each 7 art rows
+    and a blank row under it (16 px apart); a blank-line spacer above it is
+    shortened by native `frames` every 110 ms, so one frame's 7 rows at a
+    time show in a 14 px window (the pasture's hop trick).
   - Popups: Meadow's own popups open with `frame: "none"` and 6 px more each
     way, and `popupFrame` draws the 2 px border and the hard 2 px shadow.
   - Glyphs Pixel Operator lacks are replaced, in Pixel only: `↑` `↓` `←` `→` with

@@ -20,9 +20,9 @@ export default class PixelKit extends View {
       .child(markText(div()).child("Pixel Operator 8: space marks"))
       .child(h_flex().flex_wrap().gap(8).children(ICONS.map((name) => h_flex().id(`kit-${name}`).size(24)
         .items_center().justify_center().tooltip(name).child(pixelIcon(name)))))
-      .child(h_flex().gap(16).items_center().children(STATES.map(([status, word]) => h_flex().gap(6).items_center()
+      .child(h_flex().gap(16).items_center().whitespace_nowrap().children(STATES.map(([status, word]) => h_flex().gap(6).items_center()
         .child(statusMark(t, status, `kit-${status}`)).child(word))))
-      .child(h_flex().id("kit-toast").h(28).px(8).items_center().self_start().border(BORDER).border_color(t.border)
+      .child(h_flex().id("kit-toast").h(28).px(8).items_center().self_start().whitespace_nowrap().border(BORDER).border_color(t.border)
         .cursor_pointer().hover((s) => s.bg(t.hover))
         .on_click(() => notify({ title: "Meadow pixel kit", body: "A notification in the Pixel style", level: "info" }))
         .child("Show a toast"));

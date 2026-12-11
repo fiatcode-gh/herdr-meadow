@@ -81,7 +81,7 @@ export default class NewMenu extends View {
   row(id, icon, name, action, hint = "", enabled = true) {
     const t = theme();
     const P = pixel();
-    return h_flex().id(id).h(P ? 32 : 31).px(9).gap(10).rounded(rad(7)).items_center().flex_none()
+    return h_flex().id(id).h(P ? 32 : 31).px(9).gap(10).rounded(rad(7)).items_center().flex_none().when(P, el => el.whitespace_nowrap())
       .text_color(enabled ? t.foreground : t.dim).when(enabled, el => el.hover(s => s.bg(t.selected)))
       .on_click(() => { if (enabled) { closeOverlay(props().overlay); action(); } })
       .child(icon).child(div().flex_1().when(P, el => el.min_w(0).truncate()).child(name)).child(div().text_size(ts(11)).when(P, el => el.flex_none()).text_color(t.dim).child(hint));

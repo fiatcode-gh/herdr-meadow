@@ -40,19 +40,23 @@ export const iconFor = (from, name, size) => (pixel() ? pixelIcon(name) : svg(`m
 
 const SPIN_FRAMES = 8;
 const SPIN_MS = 110;
+// A frame's 7 art rows and the blank row under them, at 2 px: a frame drawn up to a row off
+// (spacer rounding at a fractional screen scale) shows a blank row, never one of its neighbour's.
+const SPIN_PITCH = 16;
 // The spacer above the strip, by frame: 8 blank lines show the strip's first frame, 1 its last.
 const SPIN_AIR = Array.from({ length: SPIN_FRAMES }, (_, i) => Array(SPIN_FRAMES - i).fill(" ").join("\n"));
 
 /**
- * The working spinner: icons/spinner.svg stacks 8 frames; native `frames` shorten a blank-line
- * spacer above it (the pasture's hop trick), so one frame at a time shows in a 14 px window.
+ * The working spinner: icons/spinner.svg stacks 8 frames 16 px apart; native `frames` shorten a
+ * blank-line spacer above it (the pasture's hop trick), so one frame's 7 art rows at a time show
+ * in a 14 px window.
  * Every spinner runs on Herdr's one clock. `key`: unique within the view.
  */
 export function spinner(t, key) {
   return div().id(`spin-${key}`).relative().size(ICON).flex_none().overflow_hidden().text_color(t.working)
-    .child(div().absolute().left(0).top(-SPIN_FRAMES * ICON).w(ICON).flex().flex_col()
-      .child(div().id(`spin-air-${key}`).w(ICON).flex_none().text_size(1).line_height(`${ICON}px`).frames(SPIN_AIR, SPIN_MS))
-      .child(svg(`${KIT}/icons/spinner.svg`).w(ICON).h(SPIN_FRAMES * ICON).flex_none()));
+    .child(div().absolute().left(0).top(-SPIN_FRAMES * SPIN_PITCH).w(ICON).flex().flex_col()
+      .child(div().id(`spin-air-${key}`).w(ICON).flex_none().text_size(1).line_height(`${SPIN_PITCH}px`).frames(SPIN_AIR, SPIN_MS))
+      .child(svg(`${KIT}/icons/spinner.svg`).w(ICON).h(SPIN_FRAMES * SPIN_PITCH).flex_none()));
 }
 
 const MARK = { blocked: "mark-blocked", done: "check", idle: "mark-idle" };

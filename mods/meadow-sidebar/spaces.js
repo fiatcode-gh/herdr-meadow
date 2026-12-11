@@ -547,7 +547,7 @@ export class SpaceList {
         .border_color(t.chrome).bg(connected ? t.ansi2 : t.dim);
       const head = h_flex().id(`machine-${m ?? "local"}`).h(P ? 32 : 26).flex_none().px(collapsed ? 0 : 8).gap(7).items_center().text_size(ts(11)).text_color(t.dim)
         .when(collapsed, el => el.mt(4).w(P ? 56 : RAIL_CELL).justify_center().rounded(rad(6)).tooltip(login ? `${m} needs a login: run ${login}. Click for Copy.` : m ? `${m} · ${connected ? "connected" : (machine?.state ?? "asleep").replace(/_/g, " ")}` : "This computer"))
-        .when(P && !collapsed, el => el.border_b(BORDER).border_color(t.border))
+        .when(P && !collapsed, el => el.border_b(BORDER).border_color(t.border).whitespace_nowrap())
         .cursor_pointer().hover(s => s.bg(t.hover))
         .on_click((_e, cx) => {
           if (collapsed && login) { run("app.settings", { section: "machines" }); return; }
@@ -575,7 +575,7 @@ export class SpaceList {
             .on_click((_e, cx) => { cx.stop_propagation(); run("space.new", { machine: m ?? "" }); }).child(P ? pixelIcon("plus") : "+")))
           .child(div().size(6).rounded(rad(3)).flex_none().bg(connected ? t.ansi2 : t.dim))
           .child(iconFor("workspace-chrome", `chevron-${folded ? "right" : "down"}`, 11).flex_none()));
-      const empty = h_flex().id(`machine-new-${m ?? "local"}`).h(P ? 32 : 28).flex_none().px(collapsed ? 0 : 8).gap(7).items_center().rounded(rad(7))
+      const empty = h_flex().id(`machine-new-${m ?? "local"}`).h(P ? 32 : 28).flex_none().px(collapsed ? 0 : 8).gap(7).items_center().rounded(rad(7)).when(P, el => el.whitespace_nowrap())
         .text_size(ts(12)).text_color(t.dim).hover(s => s.bg(t.hover).text_color(t.foreground))
         .on_click(() => run("space.new", { machine: m ?? "" }))
         .when(collapsed, el => el.w(P ? 56 : RAIL_CELL).rounded(rad(6)).justify_center().tooltip(`New space on ${m ?? "this computer"}`)
@@ -589,7 +589,7 @@ export class SpaceList {
         .child(h_flex().gap(5).items_center()
           .child(div().flex_1().min_w(0).truncate().tooltip(login).text_size(ts(11)).text_color(t.muted).child(login))
           .child(div().id(`machine-login-copy-${m}`).flex_none()
-            .when(!P, b => b.px(5).py(2).rounded(4)).when(P, b => b.h(24).px(6).flex().items_center().border(BORDER).border_color(t.border))
+            .when(!P, b => b.px(5).py(2).rounded(4)).when(P, b => b.h(24).px(6).flex().items_center().border(BORDER).border_color(t.border).whitespace_nowrap())
             .text_size(ts(11)).text_color(t.foreground).bg(t.raised).cursor_pointer().hover(s => s.bg(t.hover))
             .on_click((_e, cx) => { cx.stop_propagation(); cx.write_to_clipboard(login); this.copiedLogin = login; cx.notify(); })
             .child(this.copiedLogin === login ? "Copied" : "Copy")))] : [];
@@ -630,10 +630,10 @@ export class SpaceList {
       .when(stacked, (el) => el.justify_start().min_w(0))
       .when(Boolean(where), (el) => el.child(div().min_w(0).max_w(110).when(stacked, d => d.max_w_full()).truncate().tooltip(where).child(where)))
       .when(g.ahead > 0, (el) => el.child(P
-        ? h_flex().flex_none().items_center().gap(2).child(pixelIcon("arrow-up").flex_none()).child(String(g.ahead))
+        ? h_flex().flex_none().items_center().gap(2).whitespace_nowrap().child(pixelIcon("arrow-up").flex_none()).child(String(g.ahead))
         : div().flex_none().child(`\u2191${g.ahead}`)))
       .when(g.behind > 0, (el) => el.child(P
-        ? h_flex().flex_none().items_center().gap(2).child(pixelIcon("arrow-down").flex_none()).child(String(g.behind))
+        ? h_flex().flex_none().items_center().gap(2).whitespace_nowrap().child(pixelIcon("arrow-down").flex_none()).child(String(g.behind))
         : div().flex_none().child(`\u2193${g.behind}`)));
   }
 

@@ -31,7 +31,7 @@ export default class SheetSide extends View {
   search(t, mac, width) {
     const hint = formatShortcut(keys().find(k => k.section === "global" && k.action === "app.palette")?.keys, mac);
     return h_flex().id("sheet-search").h(28).flex_1().min_w(0).items_center().px(9).gap(8).rounded(rad(7))
-      .bg(t.hover).text_color(t.dim).hover(s => s.bg(t.selected).text_color(t.foreground)).cursor_pointer()
+      .bg(t.hover).text_color(t.dim).hover(s => s.bg(t.selected).text_color(t.foreground)).cursor_pointer().when(pixel(), el => el.whitespace_nowrap())
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click(() => run("app.palette"))
       .child(pixel() ? pixelIcon("search").flex_none() : image("frame/welcome/herdr.png").size(16).rounded(4).flex_none())
       .child(div().flex_1().min_w(0).truncate().text_size(ts(12.5)).child("Search or run"))
@@ -73,7 +73,7 @@ export default class SheetSide extends View {
     const P = pixel();
     return h_flex().h(P ? 32 : 30).flex_none().px(8).items_center().justify_between()
       .text_size(ts(11.5)).font_medium().text_color(t.dim)
-      .when(P, el => headText(el).border_b(BORDER).border_color(t.border)).child(title);
+      .when(P, el => headText(el).border_b(BORDER).border_color(t.border).whitespace_nowrap()).child(title);
   }
 
   footer(t, narrow) {
@@ -94,7 +94,8 @@ export default class SheetSide extends View {
       .child(h_flex().id("sheet-machines").h(28).min_w(0).px(8).gap(9).items_center().rounded(rad(7))
         .text_size(ts(12.5)).text_color(t.muted).hover(s => s.bg(t.hover).text_color(t.foreground)).cursor_pointer().on_click(openMachines)
         .child(icon(machine ? "server" : "monitor", 15))
-        .child(div().min_w(0).truncate().child(label)).child(icon("chevron-down", 13)))
+        // A fixed short label never truncates in Pixel (see pixel-style.md); machine names still do.
+        .child(div().when(!(P && !machine), el => el.min_w(0).truncate()).when(P && !machine, el => el.flex_none().whitespace_nowrap()).child(label)).child(icon("chevron-down", 13)))
       .child(settings);
   }
 

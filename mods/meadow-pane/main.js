@@ -76,7 +76,7 @@ export default class Pane extends View {
       .border_b(P ? BORDER : 1)
       .border_color(t.border)
       .text_size(ts(12.5))
-      .when(P, pixelText)
+      .when(P, el => pixelText(el).whitespace_nowrap())
       .on_hover((hovered, cx) => { this.hovered = hovered; cx.notify(); })
       .on_click(() => run("pane.focus", { pane }))
       .when(Boolean(pic), (el) => el.child(div().flex_none().opacity(p.focused || background ? 1 : 0.6).child(pic)))

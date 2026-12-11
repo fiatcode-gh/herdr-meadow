@@ -610,7 +610,7 @@ export default class Files extends View {
 
   chip(t, id, label, on, action) {
     const P = pixel();
-    return div().id(id).flex_none().when(P, el => el.h(24).px(6).flex().items_center()).when(!P, el => el.px(6).py(1).rounded(5)).cursor_pointer().text_size(ts(11.5))
+    return div().id(id).flex_none().when(P, el => el.h(24).px(6).flex().items_center().whitespace_nowrap()).when(!P, el => el.px(6).py(1).rounded(5)).cursor_pointer().text_size(ts(11.5))
       .text_color(on ? t.accent : t.dim).when(P, el => el.border(BORDER)).when(!P, el => el.border_1()).border_color(on ? t.accent : t.border).hover(s => s.bg(t.hover))
       .on_click(action).child(label);
   }
@@ -619,7 +619,7 @@ export default class Files extends View {
   // `live`, dimmed and inert when not.
   action(t, id, label, live, run) {
     const P = pixel();
-    return div().id(id).flex_none().when(P, el => el.h(24).px(6).flex().items_center()).when(!P, el => el.px(6).py(1).rounded(5)).text_size(ts(11.5))
+    return div().id(id).flex_none().when(P, el => el.h(24).px(6).flex().items_center().whitespace_nowrap()).when(!P, el => el.px(6).py(1).rounded(5)).text_size(ts(11.5))
       .when(P, el => el.border(BORDER)).when(!P, el => el.border_1()).border_color(t.border)
       .when(live, el => el.text_color(t.muted).cursor_pointer().hover(s => s.bg(t.hover)).on_click(run))
       .when(!live, el => el.text_color(t.dim).opacity(0.5))
@@ -646,13 +646,13 @@ export default class Files extends View {
       .child(div().id("files-results-close").flex_none().text_color(t.dim).hover(s => s.text_color(t.foreground))
         .accessibility_label("Close").tooltip("Close")
         .on_click((_e, cx) => this.closeSearch(cx)).child(iconFor("pane", "close", 12)))
-      .when(P, pixelText);
+      .when(P, el => pixelText(el).whitespace_nowrap());
     const content = [];
     if (message) content.push(note(message));
     else if (search.failed) content.push(note(search.failed));
     else if (!list) content.push(note("Searching…"));
     else if (list.count === 0) content.push(h_flex().p(8).text_size(ts(12)).text_color(t.dim)
-      .child(div().when(P, pixelText).child("No matches for ")).child(div().min_w(0).truncate().font_family(font.font_family).child(search.text)));
+      .child(div().when(P, el => pixelText(el).whitespace_nowrap()).child("No matches for ")).child(div().min_w(0).truncate().font_family(font.font_family).child(search.text)));
     else {
       for (const { path, rows } of list.groups) {
         content.push(div().id(`files-result-group-${path}`).flex_none().px(8).pt(6).pb(2).text_size(ts(11.5)).text_color(t.dim).truncate().when(P, pixelText).child(path));
@@ -846,7 +846,7 @@ export default class Files extends View {
           (_e, cx) => { const wrap = !this.wrap(); localStorage.setItem("wrap", wrap ? "1" : "0"); for (const v of this.views.values()) v.code?.set_soft_wrap(wrap); cx.notify(); })))
         .when(view?.markdown != null, el => el.child(this.chip(t, "files-source", "Source", view.sourceView,
           (_e, cx) => { this.toggleSource(view); cx.notify(); })))
-        .when(P, pixelText))
+        .when(P, el => pixelText(el).whitespace_nowrap()))
       .child(this.strip(t, bare, file))
       .when(!file, el => el.child(v_flex().id("files-tree").flex_1().min_h(0).overflow_y_scrollbar().track_scroll(this.treeScroll).p(6).children(this.rows("", 0, [], t))
         .when(Boolean(this.error) || !this.entries.get("")?.length, el => el.child(div().p(8).text_size(ts(12)).text_color(t.dim).child(this.error || (this.loading || !this.context ? "Loading files…" : this.root ? "No files" : "No folder"))))

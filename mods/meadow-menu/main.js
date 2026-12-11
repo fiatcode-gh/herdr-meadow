@@ -228,6 +228,7 @@ export default class Menu extends View {
             .rounded(rad(7))
             .items_center()
             .justify_between()
+            .when(P, (el) => el.whitespace_nowrap())
             .text_color(t.foreground)
             .when(i === this.at, (el) => el.bg(t.selected))
             .hover((s) => s.bg(t.hover))

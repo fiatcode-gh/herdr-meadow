@@ -62,6 +62,13 @@ font and frame. Code:
   folder; delete them afterwards.
 - Smooth identity is proved by `--print-spec` diffs in a scratch copy with
   `CHECK_STYLE = "smooth"` in every `pixel.js`.
+- **At a fractional screen scale (about 1.15) the spinner's spacer rounds**,
+  so a frame can land a row off and its window showed a row of the frame
+  next to it. The strip leaves a blank art row under every frame (16 px
+  apart, 7 rows drawn), so a slip of up to one row shows nothing.
+- **At a fractional scale a label as wide as its text can wrap or cut**
+  ("Wra" / "p", "Worki…"): every chip, badge, button and menu row is
+  `whitespace_nowrap` in Pixel, and a fixed short label never `truncate`s.
 
 ## Open
 

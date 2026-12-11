@@ -313,12 +313,12 @@ export default class Changes extends View {
         .child((bare ? div().font_medium() : div().font_semibold()).child("Changes"))
         .child(div().when(P, el => el.h(24).px(6).flex().items_center()).when(!P, el => el.px(5).py(1).rounded(4)).when(P, el => el.border(BORDER)).when(!P, el => el.border_1()).border_color(t.border).text_size(ts(10)).text_color(t.muted).child(`${this.files.length} files`))
         .child(div().flex_1()).child(div().text_size(ts(11)).text_color(t.ansi2).child(`+${add}`)).child(div().text_size(ts(11)).text_color(t.ansi1).child(`−${del}`))
-        .when(P, pixelText))
+        .when(P, el => pixelText(el).whitespace_nowrap()))
       // overflow_y_scrollbar() wraps the list, so its flex sizing never reached the panel's layout.
       .child(div().flex_1().min_h(44).max_h(this.files.length * 28 + 12).relative().border_b(P ? BORDER : 1).border_color(t.border)
         .child(v_flex().id("changes-list").absolute().inset_0().overflow_y_scroll().p(6).when(P, pixelText).children(this.files.map((f) => {
         const parts = f.path.split("/"), name = parts.pop();
-        return h_flex().id(`change-${f.path}`).h(28).flex_none().px(8).gap(8).items_center().rounded(rad(7)).cursor_pointer().when(P, (e) => e.border(BORDER).border_color(this.open === f.path ? t.accent : CLEAR)).when(this.open === f.path, (e) => e.bg(t.selected)).hover((s) => s.bg(t.hover)).on_click((_e, cx) => this.pick(f.path, cx))
+        return h_flex().id(`change-${f.path}`).h(28).flex_none().px(8).gap(8).items_center().rounded(rad(7)).cursor_pointer().when(P, (e) => e.border(BORDER).border_color(this.open === f.path ? t.accent : CLEAR).whitespace_nowrap()).when(this.open === f.path, (e) => e.bg(t.selected)).hover((s) => s.bg(t.hover)).on_click((_e, cx) => this.pick(f.path, cx))
           .child(div().w(14).text_size(ts(11)).text_color(f.status === "A" ? t.ansi2 : f.status === "D" ? t.ansi1 : f.status === "U" ? t.ansi1 : t.blocked).child(f.status))
           .child(h_flex().flex_1().min_w(0).child(div().text_color(t.dim).truncate().child(parts.length ? parts.join("/") + "/" : "")).child(div().max_w(260).min_w(0).truncate().child(name)))
           .when(f.add > 0, (e) => e.child(div().text_size(ts(11)).text_color(t.ansi2).child(`+${f.add}`))).when(f.del > 0, (e) => e.child(div().text_size(ts(11)).text_color(t.ansi1).child(`−${f.del}`)));
@@ -334,6 +334,6 @@ export default class Changes extends View {
       .when(Boolean(this.note), (e) => e.child(div().px(10).pb(8).text_size(ts(11)).when(P, pixelText).text_color(t.ansi1).child(this.note)))
       .child(h_flex().flex_none().p(10).gap(8).border_t(P ? BORDER : 1).border_color(t.border).when(P, pixelText)
         .child(div().id("commit-message").flex_1().min_w(0).h(32).px(10).flex().items_center().rounded(rad(8)).when(P, el => el.border(BORDER)).when(!P, el => el.border_1()).border_color(this.typing ? t.accent : t.border).cursor_text().on_mouse_down("left", (_e, cx) => cx.stop_propagation()).child(Input.new(this.input).h_full().text_size(ts(12)).text_color(t.foreground)))
-        .child(div().id("commit").h(32).px(14).flex().items_center().rounded(rad(8)).bg(enabled ? t.solid : t.raised).text_color(enabled ? t.solid_foreground : t.dim).text_size(ts(12)).when(enabled, (e) => e.cursor_pointer()).on_click((_e, cx) => this.commit(cx)).child(this.busy ? "Committing…" : "Commit")));
+        .child(div().id("commit").h(32).px(14).flex().items_center().rounded(rad(8)).when(P, (e) => e.whitespace_nowrap()).bg(enabled ? t.solid : t.raised).text_color(enabled ? t.solid_foreground : t.dim).text_size(ts(12)).when(enabled, (e) => e.cursor_pointer()).on_click((_e, cx) => this.commit(cx)).child(this.busy ? "Committing…" : "Commit")));
   }
 }

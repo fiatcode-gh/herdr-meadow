@@ -6,8 +6,9 @@
 //   - fonts: `fonts/` holds exactly the bundled Pixel Operator files, pinned by sha256;
 //   - manifest: `icons.js` lists the icon inventory and the marks, and `icons/` holds
 //     exactly those files plus the spinner strip;
-//   - SVG rules: every icon is 7 art pixels wide (the spinner 8 frames tall), one colour,
-//     crisp edges, drawn as one-row rects inside its canvas; only the spinner dims cells;
+//   - SVG rules: every icon is 7 art pixels wide (the spinner 8 frames of 7 art rows and one
+//     blank row each), one colour, crisp edges, drawn as one-row rects inside its canvas; only
+//     the spinner dims cells;
 //   - references: every literal `pixelIcon("…")` and `iconFor("…", "…"` in Meadow's mods
 //     names an icon that exists;
 //   - layout: `layouts/meadow.json` opens its options with the `style` choice (Pixel default,
@@ -34,6 +35,8 @@ const INVENTORY = [
   "win-max", "win-min", "win-restore", "x", "zoom",
 ];
 const MARK_NAMES = ["mark-blocked", "mark-idle"];
+const SPIN_FRAMES = 8;
+const SPIN_PITCH = 8; // art rows per spinner frame: 7 drawn and a blank one under them
 const COPIES = ["meadow-changes", "meadow-files", "meadow-menu", "meadow-new-menu", "meadow-pane", "meadow-sidebar", "meadow-tabs", "meadow-toast"];
 const FONTS = {
   "PixelOperator.ttf": "8d805274eaf227855147153182a96a86ff395ddbc7d2d378095af8831b764a3e",
@@ -98,7 +101,7 @@ const RECT = /<rect x="(\d+)" y="(\d+)" width="(\d+)" height="1"( fill-opacity="
 
 function svgRules(names) {
   for (const name of names) {
-    const h = name === "spinner" ? 56 : 7;
+    const h = name === "spinner" ? SPIN_FRAMES * SPIN_PITCH : 7;
     const head = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 7 ${h}" width="7" height="${h}" shape-rendering="crispEdges" fill="currentColor">`;
     const tail = "</svg>\n";
     const text = readFileSync(`${KIT}/icons/${name}.svg`, "utf8");
@@ -119,6 +122,8 @@ function svgRules(names) {
       const [x, y, w] = [m[1], m[2], m[3]].map(Number);
       if (w < 1 || x + w > 7 || y + 1 > h) fail(`svg: ${name}.svg rect ${m[0]} leaves the canvas`);
       if (m[4] && name !== "spinner") fail(`svg: ${name}.svg dims a cell (only the spinner may)`);
+      // The blank row under each frame: a frame shown a row off at a fractional scale shows no neighbour.
+      if (name === "spinner" && y % SPIN_PITCH === 7) fail(`svg: spinner.svg draws on row 7 of frame ${Math.floor(y / SPIN_PITCH)} (left blank)`);
     }
   }
 }

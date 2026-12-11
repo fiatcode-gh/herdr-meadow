@@ -69,7 +69,7 @@ export default class Toast extends View {
           .when(Boolean(login), (el) => el.child(h_flex().gap(8).items_center()
             .child(div().flex_1().min_w(0).truncate().tooltip(command).text_size(ts(12)).text_color(t.muted).child(command))
             .child(div().id("toast-login-copy").flex_none()
-              .when(P, (el) => el.h(24).px(6).flex().items_center().border(BORDER).border_color(t.border))
+              .when(P, (el) => el.h(24).px(6).flex().items_center().border(BORDER).border_color(t.border).whitespace_nowrap())
               .when(!P, (el) => el.px(6).py(3).rounded(4)).bg(t.raised)
               .text_size(ts(12)).text_color(t.foreground).cursor_pointer().hover(s => s.bg(t.hover))
               .on_click((_e, cx) => { cx.stop_propagation(); cx.write_to_clipboard(command); this.copied = true; cx.notify(); })

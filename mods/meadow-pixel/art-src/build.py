@@ -8,9 +8,11 @@ icons.py, plus the manifest icons.js, then render a review sheet from the SVGs
 SVGs go to ../icons/, the manifest to ../icons.js; the review sheet goes to a
 fresh temporary folder, never into the repository. --check needs no Pillow.
 
-SVG conventions: a 7x7 viewBox (the spinner 7x56, 8 frames stacked), one
-<rect> per horizontal run of drawn cells in a row, rows top to bottom,
-fill="currentColor" so the mod tints it, crisp edges.
+SVG conventions: a 7x7 viewBox (the spinner 7x64: 8 frames stacked, each 7 rows
+and a blank row under it, so a frame drawn a row off at a fractional screen
+scale shows no row of its neighbour), one <rect> per horizontal run of drawn
+cells in a row, rows top to bottom, fill="currentColor" so the mod tints it,
+crisp edges.
 """
 import re
 import sys
@@ -26,6 +28,7 @@ ICON_DIR = KIT / "icons"
 MANIFEST = KIT / "icons.js"
 SIZE = 7
 FRAMES = 8
+PITCH = SIZE + 1  # spinner rows per frame: the 7 drawn and a blank one
 DIM = ' fill-opacity="0.3"'
 
 
@@ -73,8 +76,8 @@ def spinner_svg():
             for r, c in icons.RING:
                 if r == y:
                     cells[c] = "" if (r, c) in lit else DIM
-            rects += runs(cells, y + SIZE * f)
-    return svg(SIZE * FRAMES, rects)
+            rects += runs(cells, y + PITCH * f)
+    return svg(PITCH * FRAMES, rects)
 
 
 def texts():
@@ -159,7 +162,7 @@ def sheet():
     blue = hexrgb("#56b4e9")
     strip = list(cells(ICON_DIR / "spinner.svg"))
     for f in range(FRAMES):
-        frame = [(x, y - SIZE * f, a) for x, y, a in strip if SIZE * f <= y < SIZE * (f + 1)]
+        frame = [(x, y - PITCH * f, a) for x, y, a in strip if PITCH * f <= y < PITCH * f + SIZE]
         ox = 10 + f * 70
         paint(frame, ox, spin_top + 20, 8, blue)
         paint(frame, ox, spin_top + 20 + 7 * 8 + 10, 2, blue)

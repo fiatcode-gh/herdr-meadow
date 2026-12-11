@@ -212,7 +212,7 @@ export class AgentList {
     const title = full ? a.space_name || label : detail ?? (/^\d+$/.test(label) ? a.program?.name || label : label);
     const helperStatus = members.reduce((top, kid) => urgency(kid.status) > urgency(top) ? kid.status : top, null);
     return h_flex().id(`agent-${a.address}`).h(P ? 36 : 30).px(8).gap(7).rounded(rad(7))
-      .when(P, el => el.border(BORDER).border_color(a.focused ? t.accent : CLEAR)).flex_none().items_center()
+      .when(P, el => el.border(BORDER).border_color(a.focused ? t.accent : CLEAR).whitespace_nowrap()).flex_none().items_center()
       .when(a.focused, el => el.bg(t.selected))
       .hover(s => s.bg(t.hover)).cursor_pointer()
       .tooltip([a.space_name, detail, machine].filter(Boolean).join(" · "))
@@ -327,12 +327,14 @@ export class AgentList {
     }
     return groups.flatMap(({ id, label, members, state }) => {
       const idle = state === "idle";
+      // A space's name gives way when long; a fixed header (Pinned, a status) is shown whole.
+      const fixed = P && !id.startsWith("space-");
       const open = idle ? this.idleOpen : !this.folded.has(id);
       const top = members.reduce((top, { agent }) => urgency(agent.status) > urgency(top) ? agent.status : top, null);
       const header = h_flex().id(`agent-section-${id}`).mt(4).h(P ? 32 : 26).px(8).gap(7).flex_none().items_center().text_size(ts(11.5))
-        .text_color(idle ? t.muted : t[state] ?? t.dim).child(div().font_medium().when(P, headText).truncate().child(label))
+        .text_color(idle ? t.muted : t[state] ?? t.dim).child(div().font_medium().when(P, headText).when(!fixed, el => el.truncate()).when(fixed, el => el.flex_none()).child(label))
         .when(byPriority || !open, el => el.child(div().text_color(t.dim).child(String(members.length))))
-        .rounded(rad(7)).when(P, el => el.border_b(BORDER).border_color(t.border)).hover(s => s.bg(t.hover)).cursor_pointer()
+        .rounded(rad(7)).when(P, el => el.border_b(BORDER).border_color(t.border).whitespace_nowrap()).hover(s => s.bg(t.hover)).cursor_pointer()
         .on_click((_e, cx) => {
           if (idle) {
             this.idleOpen = !open;
