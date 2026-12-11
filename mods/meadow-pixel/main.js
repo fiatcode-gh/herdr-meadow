@@ -6,7 +6,7 @@ import { View, div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { notify, theme } from "herdr";
 import { ICONS } from "./icons.js";
-import { BORDER, headText, pixelIcon, pixelText, statusMark } from "./pixel.js";
+import { BORDER, headText, markText, pixelIcon, pixelText, statusMark } from "./pixel.js";
 
 const STATES = [["blocked", "needs you"], ["done", "done"], ["working", "working"], ["idle", "idle"]];
 
@@ -17,7 +17,7 @@ export default class PixelKit extends View {
       .child(headText(div()).child("Meadow pixel kit"))
       .child(div().child("Pixel Operator: the quick brown fox jumps over the lazy dog 0123456789"))
       .child(div().font_bold().child("Pixel Operator Bold: needs you · done · working · idle"))
-      .child(headText(div()).child("Pixel Operator 8: Spaces Agents"))
+      .child(markText(div()).child("Pixel Operator 8: space marks"))
       .child(h_flex().flex_wrap().gap(8).children(ICONS.map((name) => h_flex().id(`kit-${name}`).size(24)
         .items_center().justify_center().tooltip(name).child(pixelIcon(name)))))
       .child(h_flex().gap(16).items_center().children(STATES.map(([status, word]) => h_flex().gap(6).items_center()
