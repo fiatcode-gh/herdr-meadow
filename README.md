@@ -8,11 +8,17 @@ with a `!` when it needs you, sits with a ✓ when it is done and sleeps when it
 is idle. Behind them the sky follows your clock and, if you tell it where you
 are, the weather.
 
+Meadow draws in a pixel style by default: a pixel font, square edges and pixel
+icons, all on the creatures' 2 px grid. Settings > Look > Style switches to
+Smooth, the rounded look with Herdr's own font.
+
 ![Meadow](preview.png)
 
-Status never relies on colour alone: "needs you" is a `!` and "done" a dot or a
-✓ everywhere (sidebar, tabs, creatures), and the colours come from the
-Okabe-Ito palette, so Meadow reads the same with red-green colour blindness.
+Status never relies on colour alone, and each state has its own shape. In
+Pixel, "needs you" is a pixel `!` tile, "done" a pixel check, "working" a
+pixel spinner and "idle" a hollow ring. Smooth keeps the `!` and the dot. The
+creatures show `!` and ✓ in both. The colours come from the Okabe-Ito palette,
+so Meadow reads the same with red-green colour blindness.
 
 ## What's in it
 
@@ -27,8 +33,10 @@ Okabe-Ito palette, so Meadow reads the same with red-green colour blindness.
 | `mods/meadow-toast` | notifications that also go to the desktop while Herdr is in the background (from `toast`) |
 | `mods/pasture` | the creature strip, its pixel art (`art/`) and the art's source (`art-src/`) |
 | `mods/resize` | an extra: a kitty-style resize mode for panes |
+| `mods/meadow-pixel` | what the Pixel style draws with: the Pixel Operator fonts (`fonts/`), the pixel icons (`icons/`, `icons.js`) and their source (`art-src/`), and `pixel.js`, the code every `meadow-*` mod keeps a copy of. Its "Meadow pixel kit" view shows the fonts, icons and marks: `herdr-app do mod.open '{"name":"meadow-pixel"}'` |
 | `upstream/`, `scripts/upstream-merge.sh` | the Herdr files the `meadow-*` mods were cloned from, and a script to merge Herdr's later changes into them |
 | `scripts/pasture-check.js` | checks the pasture's walk and hops the way Herdr plays them: each walk stays in its lane and under its speed, no two walkers alike, never two creatures in the air, greetings and cheers played once and in time (`node scripts/pasture-check.js`) |
+| `scripts/pixel-check.js` | checks the pixel kit: every `pixel.js` copy is the same, the fonts are the bundled ones, the icons are all there and drawn on the 7×7 grid in one colour, every icon the mods name exists, and the Style option in `meadow.json` patches only what it may (`node scripts/pixel-check.js`) |
 | `RECIPE.md` | the brief to build Meadow from scratch |
 
 What the mods reach outside Herdr:
@@ -63,6 +71,11 @@ The script copies the files into Herdr's folder; it doesn't symlink them,
 because Herdr doesn't hot-reload a symlinked mod folder. It never overwrites a
 file you changed since the last install, or one it didn't put there, unless you
 pass `--force`, and it never takes a name Herdr ships.
+
+The pixel font ships inside `mods/meadow-pixel/fonts/`, so there is nothing to
+install system-wide. Herdr loads it when it starts or on the next look change;
+if a fresh install still shows Herdr's font, switch the look once (or restart
+Herdr).
 
 `meadow-files` handles ctrl-clicks on file paths in terminals. The first time
 Herdr sees a mod with link rules while you're on one of your own layouts, it
@@ -157,6 +170,21 @@ It rewrites the SVGs in `mods/pasture/art/` and puts review sheets in
 checkout, `install.sh` copies only tracked files, so `git add` a new sprite
 before you install it.
 
+Meadow's pixel icons, marks and spinner are generated from
+`mods/meadow-pixel/art-src/icons.py`:
+
+```sh
+uv run --with pillow python mods/meadow-pixel/art-src/build.py
+```
+
+It rewrites `mods/meadow-pixel/icons/` and `icons.js` and prints the path of a
+review sheet in a fresh temporary folder.
+`python3 mods/meadow-pixel/art-src/build.py --check` (no Pillow needed) fails
+when a generated file is out of date.
+
 ## License
 
 MIT, code and pixel art alike. See [LICENSE](LICENSE).
+
+The bundled Pixel Operator fonts are by Jayvee Enaguas, under CC0 1.0. See
+`mods/meadow-pixel/fonts/LICENSE-PixelOperator.txt`.

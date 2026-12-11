@@ -1,14 +1,19 @@
 # Meadow
 
-A solid, dark Herdr window in three rounded cards (sidebar, work area,
-Files/Changes panel) on a near-black frame, with a sky-blue border on whatever
-has the keyboard. Under the terminals a 44 px strip shows one small pixel
-creature per agent; its pose tells the agent's state without relying on
-colour, and behind it the sky follows the clock and the local weather.
+A solid, dark Herdr window in three cards (sidebar, work area, Files/Changes
+panel) on a near-black frame, with a sky-blue border on whatever has the
+keyboard. Under the terminals a 44 px strip shows one small pixel creature per
+agent; its pose tells the agent's state without relying on colour, and behind
+it the sky follows the clock and the local weather. Two styles: Pixel (the
+default) draws everything on the creatures' 2 px grid; Smooth is the rounded
+look.
 
 ![Meadow](preview.png)
 
 ## What you see
+
+Pixel is the default style. The list below is Smooth, the look Meadow had
+before Pixel; Pixel's numbers follow it.
 
 Left to right, with 8 px of frame (`#0b0d11`) around and between everything
 and 10 px corners on every card and pane:
@@ -45,6 +50,29 @@ and 10 px corners on every card and pane:
   cursor `#e69f00`; the 16 ANSI colours are the Okabe-Ito set with an orange
   red `#e0703a` and a blue-green `#1fb58a`.
 
+**Pixel** changes only shape, size, font and icons; colours stay the same:
+
+- Sidebar 300 px wide, rail 60 px (macOS 76 in both styles).
+- Cards (sidebar, work, pasture, panel) and panes: square corners, 2 px
+  borders; the focused pane's border is 2 px of accent. The pasture card is
+  46 px, so the strip inside stays 42 px.
+- Space rows 40 px, worktree rows 36; space marks (letter or picture) 24 px,
+  on the rail too; colour-mode dots 12 px in the list and 16 on the rail,
+  square.
+- Agent rows 36 px, helper rows 32; section headers (Spaces, Agents, agent
+  groups, machine groups) 32 px with a 2 px rule under them; loading and "New
+  space there" rows 32.
+- Tabs and pane headers 36 px; menu rows 32.
+- Icons 14 px, drawn from 7×7 art at 2 px per art pixel; marks 14; program
+  icons 16.
+- Text 16 px on a 16 px line in Pixel Operator; section headings in its Bold;
+  Pixel Operator 8 only for the letters in space marks.
+- Rows are square; hover and selection stay flat fills, and a selected or
+  focused row also gets a 2 px accent border (others a clear one, so nothing
+  moves).
+- Meadow's own popups (space menu, machines menu, hidden-tabs menu) are
+  square with a 2 px border and a hard 2 px shadow down and right.
+
 **The pasture**, inside its 42 px:
 
 - a sky gradient by time of day (from the machine clock): dawn 04:45, day
@@ -71,16 +99,21 @@ and 10 px corners on every card and pane:
 ## How it behaves
 
 - **Agent states**, the same in every place they show:
-  - working: a spinner in the sidebar row, tab and pane header; the creature
+  - working: a spinner in the sidebar row, tab and pane header (in Pixel an
+    8-frame pixel spinner); the creature
     walks back and forth over its own stretch of its lane, at its own pace and
     its own way round (two-frame walk), so no two walk alike, and now and then
     does a small happy skip (4 px);
   - needs you (blocked): an orange `!` badge in the sidebar and tab, never just
-    a dot; the creature stops, faces front and shows a yellow `!` bubble that
+    a dot (in Pixel a pixel tile with the `!` knocked out, which also replaces
+    the "Needs you" pills in the sidebar row and pane header); the creature
+    stops, faces front and shows a yellow `!` bubble that
     pulses gently, and hops about every 5 s;
-  - done: a blue-green dot; the creature sits with a ✓ bubble and hops (8 px)
+  - done: a blue-green dot (in Pixel a pixel check); the creature sits with a
+    ✓ bubble and hops (8 px)
     about every 10 s for as long as it is done;
-  - idle: the creature sleeps with a big and a small floating `z`.
+  - idle: a hollow ring in the sidebar row (tabs and pane headers show
+    nothing); the creature sleeps with a big and a small floating `z`.
 - No two creatures are ever in the air at once: hops take turns, and with many
   creatures each hops less often, but at least once a minute. Only the body
   hops; bubbles stay put.
@@ -94,8 +127,12 @@ and 10 px corners on every card and pane:
   a `+N` chip on the right lists the rest in its tooltip.
 - Hover a creature: `agent name · space (state)`. Click: shows that agent.
 - Clicking a space, tab or agent selects it; the sidebar button folds the
-  sidebar to a 44 px rail (or hides it, per the option); folds of the agent
-  groups are kept per layout.
+  sidebar to a rail (44 px, 60 in Pixel) or hides it, per the option; folds of
+  the agent groups are kept per layout.
+- **Switching Style** takes effect at once, no restart. A sidebar still at the
+  old style's default width or rail width takes the new style's (268 and 300,
+  44 and 60); a width the person dragged to stays. A fresh install in Pixel
+  widens the layout file's 268 to 300 once.
 - **Space colours**: a space's right-click menu has Color, with 12 swatches
   in two rows. The first six (cyan, yellow, blue, magenta, green, red) follow
   the theme in colour mode and use one strong colour each under a letter; the
@@ -122,9 +159,10 @@ and 10 px corners on every card and pane:
 - **Notifications**: Herdr's toasts, bottom right. While the window isn't
   active, each one also goes to the desktop through `notify-send`, with no
   button.
-- **Options** (Settings > Look): Sidebar button (fold to rail / hide), Space
-  marks (letter / colour), Helpers (shown / folded), Creatures (hides the
-  strip and its gap), Weather (no weather and no requests when off).
+- **Options** (Settings > Look): Style (Pixel / Smooth), Sidebar button (fold
+  to rail / hide), Space marks (letter / colour), Helpers (shown / folded),
+  Creatures (hides the strip and its gap), Weather (no weather and no requests
+  when off).
 - Animation is all native (`loop`, `frames`, `transition`). One script timer
   ticks once a minute for the clock and, every 30 minutes, the weather; it
   stops while the window is hidden or the strip is off.
@@ -139,7 +177,13 @@ and 10 px corners on every card and pane:
   `background #14161b`, `canvas #0b0d11`, `chrome #181b21`,
   `border #3a4150`; `terminal_opacity: 1`, `window_blur: false`,
   `titlebar: none`, `link_handlers: ["meadow-files"]`,
-  `toast: "meadow-toast"`, `preview: layouts/meadow.svg`, the five `options`.
+  `toast: "meadow-toast"`, `preview: layouts/meadow.svg`, the six `options`.
+  - `style` comes first: a choice, Pixel (default) or Smooth. Only `pixel` has
+    a `set`: radius 0 and border width 2 on `sidebar`, `work`, `pasture` and
+    `panel`, `pasture` 46 px, and on `main`'s pane radius 0, border 2, focus 2
+    and header height 36. Smooth is the layout file as it is. The sidebar's
+    width is not in `set` (that would lock its fold, hide and drag); the
+    sidebar mod sets it.
   - `sidebar` column (chrome, border, radius 10): `sidebar-top` block
     `meadow-sidebar {part: "top"}` 46 px with `window_drag`;
     `sidebar-lists` block `meadow-sidebar {part: "lists"}`;
@@ -155,10 +199,38 @@ and 10 px corners on every card and pane:
   - The Creatures option's `off` value hides `pasture` and `pasture-gap`.
 - Mods (the `meadow-*` ones are `mod.clone`s of Herdr 0.1.21's, so their
   `mods/<name>/` paths and overlay names carry the new name):
+  - `meadow-pixel` (Meadow's own): the Pixel Operator fonts (`fonts/`, four
+    TTFs and their licence; Herdr loads `fonts/` from any mod folder), the
+    pixel icons (`icons/*.svg` and the manifest `icons.js`, generated by
+    `art-src/build.py` from the grids in `art-src/icons.py`), the canonical
+    `pixel.js`, and a `main.js` specimen view, "Meadow pixel kit" (fonts,
+    every icon, the four marks, a "Show a toast" button).
+  - `pixel.js`: `pixel()`, `ts()` (16 px in Pixel), `rad()` (0 in Pixel),
+    `iconFor`, `statusMark`, `spinner`, `popupSize`, `popupFrame`. A mod can't
+    import another mod's file, so each of `meadow-sidebar`, `meadow-tabs`,
+    `meadow-pane`, `meadow-files` and `meadow-toast` keeps a byte-identical
+    copy; `scripts/pixel-check.js` fails on any difference. Every Smooth value
+    stays the original literal in place (`P ? new : old`). Under `herdr-app
+    check` there are no layout options, so `pixel()` follows `CHECK_STYLE`
+    (`"pixel"`).
+  - The pixel spinner: `icons/spinner.svg` stacks 8 frames; a blank-line
+    spacer above it is shortened by native `frames` every 110 ms, so one frame
+    at a time shows in a 14 px window (the pasture's hop trick).
+  - Popups: Meadow's own popups open with `frame: "none"` and 6 px more each
+    way, and `popupFrame` draws the 2 px border and the hard 2 px shadow.
+  - Glyphs Pixel Operator lacks are replaced, in Pixel only: `↑` `↓` `←` with
+    arrow icons, `⚠` with the warning icon, `»` with the chevron-right icon;
+    on the rail `●` becomes the check mark and `·` a 2×2 dot; shortcut hints
+    become words (`Ctrl Alt Shift Super Fn`, on macOS `Ctrl Opt Shift Cmd
+    Fn`); the search box's Herdr logo becomes the search icon.
   - `meadow-sidebar` (from `sheet-side`): adds `part: "lists"`, spaces and
     agents in one block (spaces sized to fit, agents under a `border_t`
     hairline); the space glyph is `!` for needs you, `●` for done; agent ages
-    use the core's `since`. Space icons: shared `space.icons`
+    use the core's `since`. In `sidebar.js` (also copied into `meadow-tabs`)
+    the default width is 268 Smooth / 300 Pixel and the rail 44 / 60;
+    `syncStyle`, run only by the `top` part, applies the Style switch rule and
+    keeps the last style applied in shared `["sidebar.style", <layout>]`
+    (none means Smooth). Space icons: shared `space.icons`
     `{ [spaceId]: "space-icons/<id>-<time>.<ext>" }` (the id with characters
     other than `[\w-]` as `_`, the time in base-36 ms) next to `space.colors`.
     The menu's Icon sets shared `space.iconPick` to `{space, at}` and closes;
@@ -174,14 +246,15 @@ and 10 px corners on every card and pane:
     `image(file)` draws it, `size - 4` with `rounded(3)`, on an `h_flex` tile
     with `rounded(5)` filled with the space's mark colour.
   - `meadow-tabs` (from `sheet-tabs`): `statusMark`: a 14 px `!` badge
-    (`blocked` at 15% behind) or a 6 px `done` dot.
+    (`blocked` at 15% behind) or a 6 px `done` dot; in Pixel the kit's marks.
   - `meadow-pane` (from `sheet-pane`): `border_b(1)` in `border`.
   - `meadow-files` (from `files`): `TextView.markdown` for `.md`, `Wrap` and
     `Source` chips in `localStorage`; `link.js` exports `handleLink`, sets
     shared `meadow-files.open` `{path, line, at}` and runs `layout.select
     {stack: "panel-body", child: "files"}` and `layout.show {id: "panel"}`;
     `mod.json` has `link_handlers: [{kind: "file", pattern: "."}]`.
-  - `meadow-toast` (from `toast`): in `init`, when `window()?.active === false`
+  - `meadow-toast` (from `toast`): in Pixel, its content gets the pixel font
+    and a 2 px border inside its box. In `init`, when `window()?.active === false`
     and not `checking()`, `exec("notify-send", ["--app-name=Herdr",
     "--urgency=…", "--", title, body])`, its rejection ignored. No `--action`:
     on Wayland Herdr can't take the activation token, so a button could not
@@ -251,6 +324,17 @@ and 10 px corners on every card and pane:
   fixed (set near the equator), not computed from the place.
 - Up to about one creature per 60 px; the rest go into `+N`.
 - Without `notify-send` only the in-window toast shows.
+- A mod cannot import another mod's file, so `pixel.js` is copied into each
+  Meadow mod; change the original in `meadow-pixel` and copy it, and
+  `node scripts/pixel-check.js` catches a copy left behind.
+- Herdr loads mod fonts when it starts or on a look change, so right after a
+  first install the font can show only after one look switch.
+- `herdr-app check` renders Pixel. To check Smooth, set `CHECK_STYLE` to
+  `"smooth"` in every `pixel.js` of a scratch copy and check that.
+- Pixel Operator lacks `● ↑ ↓ ← ⚠ ⇧ ⌃ ✓`, so Meadow draws icons in their
+  place; user text (names, emoji) falls back to the system font.
+- The toast's outer frame (its corners and shadow) is drawn by Herdr, which
+  opens the toast; Meadow squares and borders only the content inside it.
 - `resize` has no key until the person binds one (`"ctrl-shift-r":
   "mod.open:resize"` in the global section).
 
@@ -261,9 +345,21 @@ and 10 px corners on every card and pane:
   `layout.switch {name: "meadow"}` shows it and `herdr-app status` has no
   errors.
 - `node scripts/pasture-check.js` prints PASS.
+- `node scripts/pixel-check.js` prints PASS, `python3
+  mods/meadow-pixel/art-src/build.py --check` exits 0, and `herdr-app check
+  mods/meadow-pixel` passes.
+- With `CHECK_STYLE` set to `"smooth"` in a scratch copy, each `meadow-*`
+  clone's `herdr-app check --print-spec` equals the one from before Pixel.
+- Switching Style from Pixel to Smooth and back changes the look at once,
+  with no restart.
+- In Pixel, the four marks show: a `!` tile, a check, a spinner and a hollow
+  ring.
+- After a fresh install on a machine without Pixel Operator installed, the
+  pixel font shows.
 - With four agents reporting working, blocked, done and idle, the strip shows
   a walking, a standing (`!` bubble), a sitting (✓ bubble) and a sleeping
-  (`z`) creature, and the sidebar and tabs show a spinner, `!`, a dot.
+  (`z`) creature, and the sidebar and tabs show a spinner, `!`, a dot (in
+  Pixel: the pixel spinner, `!` tile and check).
 - A done creature hops about every 10 s and a needs-you one about every 5 s,
   never two in the air at once.
 - A new agent is greeted by its neighbours (one hop each), a finishing one
