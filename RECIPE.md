@@ -165,10 +165,12 @@ and 10 px corners on every card and pane:
   shows the same outline. A second pick replaces it; Remove icon brings the emoji,
   letter or dot back. Any other file, or a copy that fails, leaves the space
   as it was and shows a notification. Closing the space removes its picture.
-- **Files panel**: a tree of the focused pane's folder, with open files as
+- **Files panel**: a tree of the focused pane's repository, from its top
+  folder (outside a repository, the pane's folder), with open files as
   tabs under its heading. The first tab is the tree: a small square with the
-  folder icon, the folder's name as its tooltip, fixed at the strip's left and
-  never closed. A single click on a file previews it in one temporary tab (its
+  folder icon, the root folder's name as its tooltip, fixed at the strip's
+  left and never closed. A single click on a file previews it in one
+  temporary tab (its
   name italic; underlined in Pixel), which the next single click replaces; a
   double-click on the file or on that tab keeps it. An open file is never
   opened twice, only shown. At most 8 file tabs: one more closes the least
@@ -183,7 +185,11 @@ and 10 px corners on every card and pane:
   Close all; an item with nothing to close is dimmed, and when the shown tab
   closes the right-clicked one shows (the tree after Close all). Each tab
   keeps its scroll (source and formatted Markdown each), cursor and Markdown
-  view while open, and each folder its tabs, in their order, while Herdr runs.
+  view while open. A `cd` within the repository changes nothing in the
+  panel; a terminal in another repository brings that one's tree and tabs.
+  Each repository (per machine, the same in every space) keeps its open tree
+  folders and its tabs, in their order, across restarts, for the 64 most
+  recently visited.
   Markdown shows formatted, with a **Source** chip to see the text; other
   files show as read-only code with a **Wrap** chip (soft wrap, on by default,
   for every tab). Both choices are remembered.
@@ -300,16 +306,31 @@ and 10 px corners on every card and pane:
     {stack: "panel-body", child: "files"}` and `layout.show {id: "panel"}`;
     `mod.json` has `link_handlers: [{kind: "file", pattern: "."}]`. Tabs
     instead of the shipped ← back: the rules are pure code in `tabs.js`
-    (`openTab`, `keepTab`, `showTab`, `closeTab`, `closeTabs`, `moveTab`,
-    `switchFolder`; no Herdr imports), each open tab keeps its own
+    (`openTab`, `keepTab`, `showTab`, `closeTab`, `closeTabs`, `moveTab`;
+    no Herdr imports), each open tab keeps its own
     `EditorState`, Markdown text, Source choice and, for Markdown, a
     `ScrollHandle` made when the file loads
     and attached to the formatted view with `track_scroll` (a scroll position
     kept by element id alone is lost while that view isn't drawn); all
-    released when the tab closes or the folder changes (a folder keeps only
+    released when the tab closes or the place changes (a place keeps only
     its tab paths, beside its open tree folders in one saved entry, and
-    reloads the shown one). A file row opens on the press (`on_mouse_down`),
-    a double-click being the press's `click_count` 2; a press keeps the tree
+    reloads the shown one). A place is `[machine, root]`, the root being
+    `git rev-parse --show-toplevel` run on the pane's machine in its folder,
+    or that folder outside Git; the space is not part of it. Answers are
+    remembered per machine (`rememberTop`, `knownTop` in `places.js`): a
+    folder answered before, or under a known top, is placed at once (Git
+    then confirms a guess), any other waits for Git with the panel left as
+    it is, and only a different place switches it. Each refresh asks Git
+    again, and `git status` in the top folder gives the change marks. The saved places live in
+    `localStorage` `places` (`readPlaces`, `savePlace`, `writePlaces`,
+    `placeIn` in `places.js`: at most 64, the least recently visited dropped,
+    a place with nothing open not kept, unreadable data ignored), read in
+    `init` and written on entering a place and on each change of its tabs or
+    open folders, never while `checking()`. An open folder that can no longer
+    be listed closes on the next refresh. A ctrl-clicked path waits until the
+    focused pane's place is known. A file row opens on the press
+    (`on_mouse_down`), a double-click being the press's `click_count` 2; a
+    press keeps the tree
     up 500 ms so the second press still lands on its row. In the tab strip,
     the tree tab is icon-only and square (28 px in Pixel, 26 px in
     Smooth, the tab height), named by its tooltip and `accessibility_label`,
@@ -317,7 +338,7 @@ and 10 px corners on every card and pane:
     as the whole name and the ×, in an `overflow_x_scroll` row with a
     `ScrollHandle` whose `scroll_to_item` reveals a newly shown file tab,
     again after that row is resized. The tree's position is a `ScrollHandle`
-    made in `init`, moved to the top on a folder switch. In Pixel
+    made in `init`, moved to the top on a place switch. In Pixel
     tabs are square with 2 px borders, the shown one's `accent` and the
     others `CLEAR`. A file tab moves like a space in the sidebar: a left
     press on it (not on its ×, which stops its press) marks it dragged, a
@@ -325,7 +346,7 @@ and 10 px corners on every card and pane:
     `moveTab`, which changes only the order; the dragged tab is at 50%
     opacity while away from its place and the target gets a 2 px `accent`
     line on its left or right edge. A release anywhere else, or a move with
-    no left button held, ends the drag; a folder switch clears it. The tree
+    no left button held, ends the drag; a place switch clears it. The tree
     tab takes no drop. While dragging, a pointer within 24 px of either end
     of the file tabs (`on_window_mouse_move` on the scrolling row, window px
     divided by `settings().zoom`) starts a `cx.timer.every(200)` that runs
@@ -335,11 +356,12 @@ and 10 px corners on every card and pane:
     right press on a file tab opens the tab menu: `openOverlay` of
     `meadow-files` itself as a popup at the pointer (`popupSize(200, 170)` in
     Pixel with `popupFrame`, 200 × 165 in Smooth) with props `{menu: "tab",
-    path, tabs, copy, folder}`; that copy draws only the menu, dims items for
-    which `closeTabs` closes nothing, and writes the choice to shared
-    `meadow-files.menu` `{copy, folder, path, which, at}`, which the panel
-    applies once, when the copy and folder are its own, releasing the closed
-    tabs' editors.
+    path, tabs, copy, place}`; that copy
+    draws only the menu, dims items for which `closeTabs` closes nothing,
+    and writes the choice to shared `meadow-files.menu` `{copy, place, path,
+    which, at}`, which the panel applies once, when the copy and place are
+    its own, releasing the closed tabs' editors. That copy never reads or
+    writes the saved places.
   - `meadow-changes` (from `changes`): the same list, diff, commit, folder
     watch, polling and shared repo-status cache. In Pixel: the header, list,
     notes and commit bar get `pixelText`, `ts()` sizes, `rad()` corners and

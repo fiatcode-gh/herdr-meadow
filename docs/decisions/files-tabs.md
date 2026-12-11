@@ -3,10 +3,11 @@
 The Files panel shows open files as tabs under its heading, after a first tab
 for the tree. File tabs show the whole name and the ×, scroll sideways when
 they don't fit, can be dragged along the strip into a new order, and have a
-right-click menu to close several at once. Each folder keeps its tabs, in
-their order, while Herdr runs. Code: `mods/meadow-files/main.js` (`tab`,
-`strip`, `edgeStep`, `tabMenu`) and `mods/meadow-files/tabs.js` (the rules,
-no Herdr imports); proof: `node scripts/files-check.js`.
+right-click menu to close several at once. Each repository keeps its tabs,
+in their order, across restarts (see `files-repo-key.md`). Code:
+`mods/meadow-files/main.js` (`tab`, `strip`, `edgeStep`, `tabMenu`) and
+`mods/meadow-files/tabs.js` (the rules, no Herdr imports); proof:
+`node scripts/files-check.js`.
 
 ## Decisions
 
@@ -19,7 +20,8 @@ no Herdr imports); proof: `node scripts/files-check.js`.
   `accessibility_label`, fixed at the strip's left. Only the file tabs
   scroll, so the tree tab never moves and is never a place a file tab can be
   dropped.
-- **A folder switch starts the file tabs at their beginning** (`f6db75d`).
+- **A switch to another place starts the file tabs at their beginning**
+  (`f6db75d`).
   The shown file tab is brought into view after it is shown and after the
   strip is resized. After a move, the moved tab is brought into view where it
   was let go instead: after scrolling at an edge, the shown tab can be far
@@ -44,7 +46,7 @@ no Herdr imports); proof: `node scripts/files-check.js`.
   the dragged tab where the tab it was dropped on is, and the tabs between
   shift by one; the shown tab, the preview and the least-recently-used order
   stay. So the 8-tab limit and which tab closes next behave as before, and the
-  order is saved with the folder's tabs like the rest.
+  order is saved with the place's tabs like the rest.
 - **Clicks stay clicks.** A press and release on the same tab is a click
   (`on_click` needs both on that tab), so a release on another tab never shows
   it. The × stops its own press, so pressing it never starts a drag.
@@ -75,18 +77,18 @@ no Herdr imports); proof: `node scripts/files-check.js`.
   editors the panel releases as × does.
 - **The menu is a popup copy of `meadow-files`**, as the sidebar's menus are
   copies of `meadow-sidebar`: `props` carry the tab, the panel's tabs (to
-  dim the empty items), the panel copy and its folder, and the choice goes
-  back through `shared("meadow-files.menu")` with a time stamp, like a link's
-  open request. The panel acts on a stamp it hasn't seen, only when the copy
-  and folder are its own, so another Files panel or a later folder never
-  replays it.
+  dim the empty items), the panel copy and its place (the `place` prop),
+  and the choice goes back through `shared("meadow-files.menu")` with a time
+  stamp, like a link's open request. The panel acts on a stamp it hasn't
+  seen, only when the copy and place are its own, so another Files panel or
+  a later place never replays it.
 
 ## Rejected
 
 - **Tabs sharing the strip's width**, as the first tabs did (72 px, 80 in
   Pixel, up to 160 px, names cut short): replaced so every tab shows its whole
   name and its ×.
-- **Dragging tabs out of the strip, between folders, or reordering by
+- **Dragging tabs out of the strip, between places, or reordering by
   keyboard:** not needed yet.
 - **More tab menu items** (copy path, reveal in the tree, keep a preview) and
   **a menu on the tree tab:** not needed yet.
@@ -103,8 +105,3 @@ no Herdr imports); proof: `node scripts/files-check.js`.
   tab to the edge, and the landing line is right only while that tab fills
   the zone under the pointer; a tab is at least its padding, a letter and
   the ×, about 40 px.
-
-## Open
-
-- Tab order is kept only while Herdr runs; repository keying and saving
-  across restarts come later.

@@ -1,6 +1,6 @@
 // The Files panel's open tabs, as plain data with no Herdr imports, so
 // `node scripts/files-check.js` runs the rules the panel runs. A value is never
-// changed in place: each function returns a new one, so a folder's saved tabs
+// changed in place: each function returns a new one, so a place's saved tabs
 // stay as they were left.
 //
 //   open     the open files, in strip order (the tree tab is not one of them)
@@ -104,14 +104,4 @@ export function moveTab(tabs, path, to) {
   const open = without(tabs.open, path);
   open.splice(at, 0, path);
   return { ...tabs, open };
-}
-
-/**
- * Leaving folder `from` (null: none yet) for `to`. `saved` maps each folder left to what the panel
- * keeps of it, `{ tabs, ... }` (the panel adds its open tree folders): stores `left` for `from` and
- * returns `to`'s, or no tabs for a folder not seen yet.
- */
-export function switchFolder(saved, from, left, to) {
-  if (from !== null) saved.set(from, left);
-  return saved.get(to) ?? { tabs: noTabs() };
 }

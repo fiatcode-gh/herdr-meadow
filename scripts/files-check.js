@@ -1,17 +1,22 @@
 // Checks the Files panel's tab rules from the same pure code the mod runs
-// (`mods/meadow-files/tabs.js`): a single click previews a file in the one
-// preview tab, which the next preview replaces; a double-click (or opening a
-// kept file) keeps it; an open file is never opened twice, only focused (and
-// kept when asked); at most 8 file tabs, the preview included, the least
-// recently used closing first; closing the active tab shows the most recently
-// used one left, or the tree; a dragged tab takes the place of the tab it is
-// dropped on, changing only the order; the tab menu closes a tab, the others,
-// the ones to its left or right, or all, and the tab it was opened on shows
-// when the shown one closes; and each folder remembers its own tabs.
+// (`mods/meadow-files/tabs.js` and `places.js`): a single click previews a
+// file in the one preview tab, which the next preview replaces; a double-click
+// (or opening a kept file) keeps it; an open file is never opened twice, only
+// focused (and kept when asked); at most 8 file tabs, the preview included,
+// the least recently used closing first; closing the active tab shows the
+// most recently used one left, or the tree; a dragged tab takes the place of
+// the tab it is dropped on, changing only the order; the tab menu closes a
+// tab, the others, the ones to its left or right, or all, and the tab it was
+// opened on shows when the shown one closes; each place (a repository's top
+// folder, or a folder outside one) keeps its own tabs and open folders, at
+// most 64 places, the least recently visited dropped first, saved and read
+// back with anything unreadable ignored; and a folder under a repository top
+// Git has given is placed in that repository without asking Git first.
 //
 // Run: node scripts/files-check.js   (exit 0 and PASS when every check holds)
 
-import { MAX_TABS, noTabs, openTab, keepTab, showTab, closeTab, closeTabs, moveTab, switchFolder } from "../mods/meadow-files/tabs.js";
+import { MAX_TABS, noTabs, openTab, keepTab, showTab, closeTab, closeTabs, moveTab } from "../mods/meadow-files/tabs.js";
+import { MAX_PLACES, MAX_TOPS, placeIn, savePlace, readPlaces, writePlaces, knownTop, rememberTop } from "../mods/meadow-files/places.js";
 
 const failures = [];
 const expect = (what, got, want) => {
@@ -193,27 +198,129 @@ expect("showing a file that is not open changes nothing", view(showTab(opened(["
   expect("the menu leaves the tabs it came from as they were", five.open, ["a", "b", "c", "d", "e"]);
 }
 
-// Per folder
+// Places
+const place = (tabs, folders = []) => ({ folders, tabs });
+const keys = (places) => [...places.keys()];
 {
-  const saved = new Map();
+  const places = new Map();
+  expect("a place not seen yet has nothing open", placeIn(places, "A"), place(noTabs()));
   const inA = opened(["p.md"], false, opened(["x.md", "y.md"]).tabs).tabs;
-  const inB = switchFolder(saved, "A", { tabs: inA, folders: ["src"] }, "B");
-  expect("a new folder starts on the tree with no tabs", view(inB.tabs), view(noTabs()));
-  const inB2 = opened(["z.md"]).tabs;
-  const backInA = switchFolder(saved, "B", { tabs: inB2 }, "A");
-  expect("coming back brings the folder's tabs, active and preview", view(backInA.tabs), { open: ["x.md", "y.md", "p.md"], active: "p.md", preview: "p.md" });
-  expect("and what else the panel kept of it", backInA.folders, ["src"]);
-  expect("and the other folder kept its own", view(switchFolder(saved, "A", backInA, "B").tabs), { open: ["z.md"], active: "z.md", preview: null });
-  const used = openTab(showTab(backInA.tabs, "x.md"), "n.md", true);
-  expect("a folder's tabs keep their use order", used.tabs.used, ["y.md", "p.md", "x.md", "n.md"]);
+  savePlace(places, "A", place(inA, ["src", "src/lib"]));
+  savePlace(places, "B", place(opened(["z.md"]).tabs));
+  expect("a place's tabs come back, shown and preview", view(placeIn(places, "A").tabs), { open: ["x.md", "y.md", "p.md"], active: "p.md", preview: "p.md" });
+  expect("with their use order", placeIn(places, "A").tabs.used, ["x.md", "y.md", "p.md"]);
+  expect("and its open folders", placeIn(places, "A").folders, ["src", "src/lib"]);
+  expect("another place keeps its own", view(placeIn(places, "B").tabs), { open: ["z.md"], active: "z.md", preview: null });
+  expect("places are kept least recently visited first", keys(places), ["A", "B"]);
+  savePlace(places, "A", placeIn(places, "A"));
+  expect("saving a place again makes it the most recently visited", keys(places), ["B", "A"]);
 }
 {
-  const saved = new Map();
-  const moved = moveTab(opened(["x.md", "y.md", "z.md"]).tabs, "z.md", "x.md");
-  switchFolder(saved, "A", { tabs: moved }, "B");
-  expect("a folder's tabs come back in the order they were moved to", switchFolder(saved, "B", { tabs: noTabs() }, "A").tabs.open, ["z.md", "x.md", "y.md"]);
+  const places = new Map();
+  savePlace(places, "A", place(opened(["x.md"]).tabs));
+  expect("saving a place with something open changes the store", savePlace(places, "B", place(noTabs(), ["src"])), true);
+  expect("open folders alone are kept", placeIn(places, "B").folders, ["src"]);
+  savePlace(places, "A", place(closeTab(placeIn(places, "A").tabs, "x.md")));
+  expect("a place left with nothing open is not kept", keys(places), ["B"]);
+  expect("saving a place with nothing open, not kept before, changes nothing", savePlace(places, "C", place(noTabs())), false);
+  expect("and keeps nothing", keys(places), ["B"]);
 }
-expect("the first folder has nothing to save", view(switchFolder(new Map(), null, { tabs: noTabs() }, "A").tabs), view(noTabs()));
+{
+  const fill = (n) => {
+    const places = new Map();
+    for (let i = 0; i < n; i++) savePlace(places, `p${i}`, place(opened([`f${i}`]).tabs));
+    return places;
+  };
+  expect("the cap is 64 places", MAX_PLACES, 64);
+  const full = fill(64);
+  expect("64 places are all kept", full.size, 64);
+  savePlace(full, "p64", place(opened(["f64"]).tabs));
+  expect("a 65th drops the least recently visited", [full.size, full.has("p0"), full.has("p1"), keys(full).at(-1)], [64, false, true, "p64"]);
+  const revisited = fill(64);
+  savePlace(revisited, "p0", placeIn(revisited, "p0"));
+  savePlace(revisited, "p64", place(opened(["f64"]).tabs));
+  expect("a place visited again is not the one dropped", [revisited.has("p0"), revisited.has("p1")], [true, false]);
+}
+
+// Stored places
+{
+  const places = new Map();
+  const moved = moveTab(opened(["x.md", "y.md", "z.md"]).tabs, "z.md", "x.md");
+  savePlace(places, '[null,"/r"]', place(showTab(moved, null), ["src"]));
+  savePlace(places, '["box","/r"]', place(opened(["q.md"], false).tabs));
+  const back = readPlaces(writePlaces(places));
+  expect("stored places read back as they were, in visiting order", [...back], [...places]);
+  expect("tabs come back in the order they were moved to", placeIn(back, '[null,"/r"]').tabs.open, ["z.md", "x.md", "y.md"]);
+}
+expect("nothing stored yet: no places", keys(readPlaces(null)), []);
+for (const [what, text] of [["text that is not JSON", "{oops"], ["something not a list", '{"A":{}}'], ["null", "null"]])
+  expect(`stored ${what}: no places, no error`, keys(readPlaces(text)), []);
+{
+  const many = Array.from({ length: 70 }, (_, i) => [`p${i}`, place(opened([`f${i}`]).tabs)]);
+  const back = readPlaces(JSON.stringify(many));
+  expect("more than 64 stored keeps the 64 most recently visited", [back.size, keys(back)[0], keys(back).at(-1)], [64, "p6", "p69"]);
+}
+{
+  // a.md and b.md open, b.md shown, no preview.
+  const tabs = opened(["a.md", "b.md"]).tabs, good = ["A", place(tabs, ["src"])];
+  const nine = Array.from({ length: MAX_TABS + 1 }, (_, i) => `f${i}`);
+  const withTabs = (change) => ["B", place({ ...tabs, ...change })];
+  for (const [what, entry] of [
+    ["a place that is not a key and a value", ["B"]],
+    ["a key that is not text", [1, place(tabs)]],
+    ["a place with no tabs", ["B", { folders: [] }]],
+    ["folders that are not a list", ["B", { folders: "src", tabs }]],
+    ["a folder that is not text", ["B", { folders: [3], tabs }]],
+    ["open files that are not a list", withTabs({ open: "a.md" })],
+    ["an open file that is not text", withTabs({ open: ["a.md", 2], used: ["a.md", 2] })],
+    ["a file open twice", withTabs({ open: ["a.md", "a.md"], used: ["a.md", "a.md"], active: "a.md" })],
+    ["more than 8 tabs", withTabs({ open: nine, used: nine, active: null })],
+    ["a shown file that is not open", withTabs({ active: "c.md" })],
+    ["no shown file at all", withTabs({ active: undefined })],
+    ["a preview that is not open", withTabs({ preview: "c.md" })],
+    ["a use order missing an open file", withTabs({ used: ["b.md"] })],
+    ["a use order with a file not open", withTabs({ used: ["a.md", "c.md"] })],
+    ["a use order with a file twice", withTabs({ used: ["b.md", "b.md"] })],
+    ["an entry of 3 elements", ["B", place(tabs), 1]],
+  ]) expect(`stored ${what} is ignored, the other places kept`, [...readPlaces(JSON.stringify([good, entry]))], [good]);
+}
+
+expect("a null entry is dropped without throwing, the other places kept", [...readPlaces(JSON.stringify([["B", null], ["A", place(opened(["a.md"]).tabs)]]))].map((e) => e[0]), ["A"]);
+
+// Which repository a folder is in
+{
+  const tops = new Map();
+  rememberTop(tops, "/r/src", "/r");
+  rememberTop(tops, "/home", null);
+  rememberTop(tops, "/r/vendor/lib/x", "/r/vendor/lib");
+  expect("Git's own answer for a folder", knownTop(tops, "/r/src"), "/r");
+  expect("a folder Git said is in no repository", knownTop(tops, "/home"), null);
+  expect("a folder under a known top is in that repository", knownTop(tops, "/r/docs/a"), "/r");
+  expect("the top itself", knownTop(tops, "/r"), "/r");
+  expect("the deepest known top wins, for a repository inside another", knownTop(tops, "/r/vendor/lib/y"), "/r/vendor/lib");
+  {
+    const t = new Map();
+    rememberTop(t, "/r/vendor/lib/x", "/r/vendor/lib");
+    rememberTop(t, "/r/src", "/r");
+    expect("the deepest known top wins whichever was stored first", knownTop(t, "/r/vendor/lib/src"), "/r/vendor/lib");
+  }
+  expect("a folder whose name only starts like a top is not under it", knownTop(tops, "/rx"), undefined);
+  expect("a folder under one in no repository is unknown", knownTop(tops, "/home/me"), undefined);
+  expect("a folder nothing tells of is unknown", knownTop(tops, "/elsewhere"), undefined);
+  rememberTop(tops, "/r/vendor/lib/x", null);
+  expect("a later answer replaces an earlier one", [knownTop(tops, "/r/vendor/lib/x"), knownTop(tops, "/r/vendor/lib/y")], [null, "/r"]);
+}
+{
+  const tops = new Map();
+  for (let i = 0; i <= MAX_TOPS; i++) rememberTop(tops, `/f${i}`, null);
+  expect("past MAX_TOPS answers the oldest is forgotten", [tops.size, tops.has("/f0"), tops.has(`/f${MAX_TOPS}`)], [MAX_TOPS, false, true]);
+}
+{
+  const tops = new Map();
+  for (let i = 0; i < MAX_TOPS; i++) rememberTop(tops, `/f${i}`, null);
+  rememberTop(tops, "/f0", null); rememberTop(tops, "/new", null);
+  expect("re-remembering a folder makes it the newest", [tops.has("/f0"), tops.has("/f1")], [true, false]);
+}
 
 if (failures.length) {
   console.log(`FAIL\n${failures.join("\n")}`);

@@ -1,13 +1,14 @@
-// A lazy file browser for the focused pane's folder, with bounded read-only previews.
+// A lazy file browser for the focused pane's repository (or folder), with bounded read-only previews.
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, Editor, EditorState, TextView, ScrollHandle } from "gpui-base";
-import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, settings, window, props, shared, setShared, openOverlay, closeOverlay } from "herdr";
+import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, settings, window, props, shared, setShared, openOverlay, closeOverlay, checking } from "herdr";
 import { pixel, pixelText, ts, rad, iconFor, popupSize, popupFrame, ICON, BORDER, CLEAR } from "./pixel.js";
-import { noTabs, openTab, keepTab, showTab, closeTab, closeTabs, moveTab, switchFolder } from "./tabs.js";
+import { noTabs, openTab, keepTab, showTab, closeTab, closeTabs, moveTab } from "./tabs.js";
+import { placeIn, savePlace, readPlaces, writePlaces, knownTop, rememberTop } from "./places.js";
 
 // Shared key link.js writes to ask this panel to open a file: { path, line, at }.
 const OPEN = "meadow-files.open";
-// Shared key the tab menu writes with the item chosen: { copy, folder, path, which, at }.
+// Shared key the tab menu writes with the item chosen: { copy, place, path, which, at }.
 const MENU = "meadow-files.menu";
 // The tab menu's items, in order, each a closeTabs `which`.
 const TAB_MENU = [["Close", "this"], ["Close others", "others"], ["Close to the left", "left"], ["Close to the right", "right"], ["Close all", "all"]];
@@ -64,9 +65,17 @@ function location() {
   const space = spaces().find(s => s.active), f = focused();
   const pane = f?.pane ? panes().find(p => p.pane === f.pane) : null;
   const on = f?.pane === null ? (f.terminal?.includes("/") ? f.terminal.split("/")[0] : null) : space?.machine ?? null;
-  return { cwd: pane?.cwd || f?.cwd || space?.folder, on, space: space?.id };
+  return { cwd: pane?.cwd || f?.cwd || space?.folder, on };
 }
-const key = () => JSON.stringify(location());
+const standing = () => JSON.stringify(location());
+// A place: a repository's top folder, or a folder outside any repository (null: none), on a machine.
+const placeKey = (on, root) => JSON.stringify([on, root ?? null]);
+// The top folder of the repository `cwd` is in on machine `on`, null when it is in none, or
+// undefined when Git could not be asked.
+async function topOf(cwd, on) {
+  const top = await exec("git", ["rev-parse", "--show-toplevel"], { cwd, on }).catch(() => null);
+  return top === null ? undefined : top.code === 0 ? top.stdout.trim() : null;
+}
 // Absolute paths (from a terminal link) are used as they are.
 const under = (root, path) => path.startsWith("/") ? path : `${root.endsWith("/") ? root : root + "/"}${path}`;
 const LANG = { ts: "js", tsx: "js", mts: "js", cts: "js", jsx: "js", mjs: "js", toml: "yaml", jsonc: "json", svelte: "html", vue: "html", markdown: "md" };
@@ -105,23 +114,26 @@ export default class Files extends View {
   init(_props, cx) {
     // The tab menu is a popup copy of this mod: it only draws the menu (see tabMenu).
     if (props()?.menu) return;
-    this.saved = new Map(); this.tabs = noTabs();
+    // Each place's open folders and tabs, kept across restarts (see places.js).
+    this.places = readPlaces(localStorage.getItem("places")); this.tabs = noTabs();
+    // Git's answers, per machine: folder -> its repository's top (null: none); and where Git is being asked about.
+    this.tops = new Map(); this.asking = null;
     // A file tab being dragged along the strip, and the file tab under the pointer; null when none.
     this.dragged = this.over = null;
     // Scrolling at an edge while dragging: -1 left, 1 right, 0 none; and its repeating step.
     this.edgeWay = 0; this.edgeTimer = null; this.pressAt = null; this.dragMoved = false;
     // This copy of the panel, so a tab menu's choice reaches only the panel it was opened from.
     this.copy = Math.random();
-    // Each open tab's content, by path: { code, markdown, scroll, sourceView, fileError }. Only this folder's.
+    // Each open tab's content, by path: { code, markdown, scroll, sourceView, fileError }. Only this place's.
     this.views = new Map();
     // The tab strip's position, so the shown tab can be brought into view.
     this.stripScroll = ScrollHandle.new();
-    // The tree's position, kept while a file tab shows; a new folder's tree starts at the top.
+    // The tree's position, kept while a file tab shows; a new place's tree starts at the top.
     this.treeScroll = ScrollHandle.new();
     this.entries = new Map(); this.folders = new Set(); this.pending = new Set(); this.marks = {};
     this.openedAt = shared(OPEN)?.at; // a request from before this copy started is stale
     this.menuAt = shared(MENU)?.at; // likewise a menu choice
-    this.refresh(cx);
+    this.locate(cx);
     cx.timer.every(500, cx => this.refreshIfDue(cx));
   }
 
@@ -158,11 +170,11 @@ export default class Files extends View {
   }
 
   current(context) {
-    return this.context === context && key() === context.key;
+    return this.context === context;
   }
 
   async loadFolder(path, context) {
-    const { on, cwd: root } = context;
+    const { on, root } = context;
     const entries = await directory(path ? under(root, path) : root, on);
     if (!this.current(context) || (path && !this.folders.has(path))) return;
     const used = [...this.entries.entries()].filter(([p]) => p !== path).reduce((n, [, e]) => n + e.length, 0);
@@ -170,24 +182,72 @@ export default class Files extends View {
     if (entries.length > PER_FOLDER || used + entries.length > TOTAL) this.limited = true;
   }
 
-  refresh(cx) {
-    const { cwd, on } = location(), next = key();
-    const visiting = next !== this.context?.key;
-    if (visiting) {
-      if (this.context) this.context.watch?.pending?.cancel();
-      // A folder keeps its tabs and open folders, not its editors: the shown tab loads again on the next render.
-      for (const path of [...this.views.keys()]) this.drop(path);
-      const saved = switchFolder(this.saved, this.context?.key ?? null, { folders: this.folders, tabs: this.tabs }, next);
-      this.context = { key: next, cwd, on, dirtyAt: 0 }; this.root = cwd; this.on = on; this.entries = new Map(); this.folders = new Set(saved.folders);
-      this.pending = new Set(); this.marks = {}; this.error = null; this.limited = false;
-      this.loading = false; this.held = null; this.tabs = saved.tabs; this.revealed = undefined; // a new strip: show its tab
-      this.endTabDrag();
-      this.treeScroll.scroll_to_item(0);
-      if (this.tabs.open.length) this.stripScroll.scroll_to_item(0); // a new folder's file tabs start at their beginning
-    }
-    const context = this.context;
+  // Where the focused pane stands is new (another folder or machine): find its place. A folder
+  // Git has answered for, or one under a repository top Git has given, is placed at once (and Git
+  // checks a guess); any other waits for Git while the panel stays as it is. So a `cd` within the
+  // repository shown changes nothing, and coming back to a folder is instant.
+  locate(cx) {
+    const { cwd, on } = location(), at = standing(), tops = this.tops.get(on);
+    const top = !cwd ? null : tops ? knownTop(tops, cwd) : undefined;
+    if (top !== undefined) this.settle(at, cwd, on, top ?? cwd, cx);
+    if (!cwd || tops?.has(cwd) || this.asking === at) return;
+    this.asking = at;
+    cx.spawn(async cx => {
+      const answer = await topOf(cwd, on);
+      if (this.asking === at) this.asking = null;
+      if (answer !== undefined) this.remember(on, cwd, answer);
+      // Focus moved on meanwhile: the answer is only remembered. Git not reached: a guess stands,
+      // and a folder without one is its own place, as outside a repository.
+      if (standing() !== at || (answer === undefined && this.context?.at === at)) return;
+      this.settle(at, cwd, on, answer ?? cwd, cx);
+      cx.notify();
+    });
+  }
+
+  remember(on, cwd, top) {
+    if (!this.tops.has(on)) this.tops.set(on, new Map());
+    rememberTop(this.tops.get(on), cwd, top);
+  }
+
+  // The panel stands at `at`: folder `cwd` on machine `on`, in the place rooted at `root`. In the
+  // place shown, only that folder changes, nothing visible. Another place: the one left keeps its
+  // open folders and tabs and the new one's come back (none for a place not kept), its tree from
+  // the top. A place keeps no editors: the shown tab loads again on the next render.
+  settle(at, cwd, on, root, cx) {
+    const next = placeKey(on, root);
+    if (next === this.context?.key) { this.context.at = at; this.context.cwd = cwd; return; }
+    if (this.context) this.context.watch?.pending?.cancel();
+    const leaving = this.context && [this.context.key, { folders: [...this.folders], tabs: this.tabs }];
+    // Another panel with the same props may have written since: start from the store.
+    if (!checking()) this.places = readPlaces(localStorage.getItem("places"));
+    for (const path of [...this.views.keys()]) this.drop(path);
+    const saved = placeIn(this.places, next);
+    this.context = { key: next, at, cwd, root, on, dirtyAt: 0 }; this.root = root; this.on = on; this.entries = new Map(); this.folders = new Set(saved.folders);
+    this.pending = new Set(); this.marks = {}; this.error = null; this.limited = false;
+    this.loading = false; this.held = null; this.tabs = saved.tabs; this.revealed = undefined; // a new strip: show its tab
+    this.endTabDrag();
+    this.treeScroll.scroll_to_item(0);
+    if (this.tabs.open.length) this.stripScroll.scroll_to_item(0); // a new place's file tabs start at their beginning
+    this.keep(leaving); // the place left is saved, then the place entered as the most recently visited
+    this.refresh(cx, true);
+  }
+
+  // Saves this place's open folders and tabs, as the most recently visited, for after a restart
+  // too; `leaving` ([key, kept]): the place just left, saved first. Never while `herdr-app check` runs.
+  keep(leaving = null) {
+    // Another panel with the same props may have written since: start from the store.
+    if (!checking()) this.places = readPlaces(localStorage.getItem("places"));
+    this.keptTabs = this.tabs;
+    let changed = leaving ? savePlace(this.places, ...leaving) : false;
+    changed = savePlace(this.places, this.context.key, { folders: [...this.folders], tabs: this.tabs }) || changed;
+    if (changed && !checking()) localStorage.setItem("places", writePlaces(this.places));
+  }
+
+  // Lists the place's tree again and reads its change marks; `visiting`: the place was just entered.
+  refresh(cx, visiting = false) {
+    const context = this.context, { cwd, on, root } = context;
     const now = Date.now();
-    if (!cwd) {
+    if (!root) {
       context.catchUp = false;
       context.dirtyAt = 0;
       context.pollAt = now + 10000;
@@ -207,18 +267,25 @@ export default class Files extends View {
     this.limited = false;
     cx.spawn(async cx => {
       try {
-        this.watch(cwd, context, cx);
+        this.watch(root, context, cx);
         const dirtyAtListing = context.dirtyAt;
         for (const path of ["", ...this.folders]) {
           if (!this.current(context)) return;
-          await this.loadFolder(path, context);
+          if (!path) await this.loadFolder(path, context);
+          // An open folder that can no longer be listed (gone since it was opened or saved) closes.
+          else if (this.folders.has(path)) await this.loadFolder(path, context).catch(() => { if (this.current(context) && this.folders.has(path)) this.toggle(path, cx); });
         }
-        const top = await exec("git", ["rev-parse", "--show-toplevel"], { cwd, on }).catch(() => null);
+        const top = await topOf(cwd, on);
         if (!this.current(context)) return;
+        if (top !== undefined) {
+          this.remember(on, cwd, top);
+          // Git now puts the folder in another place (a repository made or removed, or a guess put
+          // right): the panel finds its place again, unless the pane has left that folder since.
+          if (placeKey(on, top ?? cwd) !== context.key) { if (context.cwd === cwd) context.at = null; return; }
+        }
         const marks = {};
         let covered = dirtyAtListing;
-        if (top?.code === 0) {
-          const root = top.stdout.trim();
+        if (top) {
           const scan = await repoStatus(root, on, request, cx, () => this.context === context);
           if (!scan || !this.current(context)) return;
           const { status, started, pollAt, watchAt } = scan;
@@ -263,6 +330,7 @@ export default class Files extends View {
         });
       }
     }
+    this.keep();
     cx.notify();
   }
 
@@ -296,7 +364,7 @@ export default class Files extends View {
     });
   }
 
-  // Frees a tab's editor and scroll handle once its tab closes or the panel leaves its folder.
+  // Frees a tab's editor and scroll handle once its tab closes or the panel leaves its place.
   drop(path) {
     const view = this.views.get(path);
     view?.code?.release(); view?.scroll?.release();
@@ -340,12 +408,12 @@ export default class Files extends View {
     this.open(path, cx, true, request.line);
   }
 
-  // A choice from a tab menu opened on this copy, in the folder it was opened in.
+  // A choice from a tab menu opened on this copy, in the place it was opened in.
   menuChosen() {
     const request = shared(MENU);
     if (!request || request.at === this.menuAt) return;
     this.menuAt = request.at;
-    if (request.copy !== this.copy || request.folder !== this.context?.key) return;
+    if (request.copy !== this.copy || request.place !== this.context?.key) return;
     const { tabs, closed } = closeTabs(this.tabs, request.path, request.which);
     this.tabs = tabs;
     for (const gone of closed) this.drop(gone);
@@ -444,18 +512,18 @@ export default class Files extends View {
   }
 
   // The tab menu, drawn by a popup copy of this mod (props: menu, the tab's path, and the panel's
-  // tabs, copy and folder). Pixel: square with the hard shadow, like Meadow's other menus. The
+  // tabs, copy and place). Pixel: square with the hard shadow, like Meadow's other menus. The
   // choice goes back to the panel through shared(MENU); an item with nothing to close is dimmed
   // and does nothing.
   tabMenu(t) {
-    const P = pixel(), { path, tabs, copy, folder, overlay } = props();
+    const P = pixel(), { path, tabs, copy, place, overlay } = props();
     const view = v_flex().id("files-menu").w_full().min_h(0).p(5).bg(t.popover).text_size(ts(12.8)).when(P, pixelText)
       .children(TAB_MENU.map(([label, which]) => {
         const live = closeTabs(tabs, path, which).closed.length > 0;
         return h_flex().id(`files-menu-${which}`).h(P ? 32 : 31).flex_none().px(8).rounded(rad(7)).items_center()
           .text_color(live ? t.foreground : t.dim)
           .when(live, el => el.cursor_pointer().hover(s => s.bg(t.hover)).on_click(() => {
-            setShared(MENU, { copy, folder, path, which, at: Date.now() });
+            setShared(MENU, { copy, place, path, which, at: Date.now() });
             closeOverlay(overlay);
           }))
           .child(div().flex_1().truncate().child(label));
@@ -510,7 +578,7 @@ export default class Files extends View {
           .on_mouse_down("right", (_e, cx) => {
             cx.stop_propagation(); this.cancelTabDrag(cx);
             openOverlay({ mod: "meadow-files", kind: "popup", ...popupSize(200, P ? 170 : 165),
-              props: { menu: "tab", path, tabs: this.tabs, copy: this.copy, folder: this.context.key } });
+              props: { menu: "tab", path, tabs: this.tabs, copy: this.copy, place: this.context.key } });
           })
           .child(div().flex_none().whitespace_nowrap().when(path === preview, el => P ? el.underline().text_decoration_2() : el.italic())
             .child(path.split(/[\\/]/).pop()))
@@ -524,13 +592,16 @@ export default class Files extends View {
 
   render(cx) {
     if (props()?.menu) return this.tabMenu(theme());
-    if (key() !== this.context?.key) this.refresh(cx);
+    const at = standing();
+    if (at !== this.context?.at) this.locate(cx);
     else this.refreshIfDue(cx);
-    this.openRequested(cx);
+    // A link waits until the panel knows the focused pane's place, so it opens among that place's tabs.
+    if (at === this.context?.at) this.openRequested(cx);
     this.menuChosen();
+    if (this.context && this.tabs !== this.keptTabs) this.keep();
     // While a single click's tree hold lasts, the tree still shows.
     const active = this.tabs.active, file = this.held === active ? null : active;
-    // A tab shown again after its folder came back loads here.
+    // A tab shown again after its place came back loads here.
     if (active && !this.views.has(active)) this.load(active, cx);
     const view = file ? this.views.get(file) : null;
     const t = theme();
@@ -553,7 +624,7 @@ export default class Files extends View {
         .when(P, pixelText))
       .child(this.strip(t, bare, file))
       .when(!file, el => el.child(v_flex().id("files-tree").flex_1().min_h(0).overflow_y_scrollbar().track_scroll(this.treeScroll).p(6).children(this.rows("", 0, [], t))
-        .when(Boolean(this.error) || !this.entries.get("")?.length, el => el.child(div().p(8).text_size(ts(12)).text_color(t.dim).child(this.error || (this.loading ? "Loading files…" : this.root ? "No files" : "No folder"))))
+        .when(Boolean(this.error) || !this.entries.get("")?.length, el => el.child(div().p(8).text_size(ts(12)).text_color(t.dim).child(this.error || (this.loading || !this.context ? "Loading files…" : this.root ? "No files" : "No folder"))))
         .when(this.limited, el => el.child(div().p(8).text_size(ts(11)).text_color(t.dim).child("File list limited to 500 entries per folder and 5,000 total")))
         .when(P, pixelText)))
       // Each tab's formatted Markdown keeps its place in its own scroll handle (see load).
