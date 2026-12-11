@@ -2,9 +2,11 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, Editor, EditorState, TextView, ScrollHandle } from "gpui-base";
 import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, settings, window, props, shared, setShared, openOverlay, closeOverlay, checking } from "herdr";
-import { pixel, pixelText, ts, rad, iconFor, popupSize, popupFrame, ICON, BORDER, CLEAR } from "./pixel.js";
+import { pixel, pixelText, pixelIcon, ts, rad, iconFor, popupSize, popupFrame, ICON, BORDER, CLEAR } from "./pixel.js";
 import { noTabs, openTab, keepTab, showTab, closeTab, closeTabs, moveTab } from "./tabs.js";
 import { placeIn, savePlace, readPlaces, writePlaces, knownTop, rememberTop } from "./places.js";
+import { pickSearch, lineAt, lineOffset, matchColumn, searchArgs, parseMatches, searchFailure, listMatches, countText, MAX_MATCHES } from "./search.js";
+import { recordStep, markSpot, stepJump, canStep } from "./jumps.js";
 
 // Shared key link.js writes to ask this panel to open a file: { path, line, at }.
 const OPEN = "meadow-files.open";
@@ -16,6 +18,18 @@ const TAB_MENU = [["Close", "this"], ["Close others", "others"], ["Close to the 
 // them that way, one tab every EDGE_STEP_MS. Narrower than any tab, so the tab a step brings
 // to that edge is the one under the pointer.
 const EDGE = 24, EDGE_STEP_MS = 200;
+// F12 in a file's source searches the word at the caret (or the selection); Alt-Left and
+// Alt-Right step Back and Forward through the place's history. The panel's keys, bound once for the whole
+// app, each live only inside the element whose key context it names.
+const FIND = "meadow_files::find", BACK = "meadow_files::back", FORWARD = "meadow_files::forward";
+const KEYS = [
+  { keystroke: "f12", action: FIND, context: "MeadowFilesCode" },
+  { keystroke: "alt-left", action: BACK, context: "MeadowFilesCode" },
+  { keystroke: "alt-right", action: FORWARD, context: "MeadowFilesCode" },
+];
+// Each place's history of the files shown (see jumps.js), by place key. Every copy of the panel
+// shares it while Herdr runs: one history per place, never saved.
+const jumps = globalThis[Symbol.for("meadow-files.jumps.v1")] ??= new Map();
 
 // The panels share data in one VM, but their host tasks belong to separate copies.
 const scans = globalThis[Symbol.for("herdr.repoStatus.v2")] ??= new Map();
@@ -114,6 +128,15 @@ export default class Files extends View {
   init(_props, cx) {
     // The tab menu is a popup copy of this mod: it only draws the menu (see tabMenu).
     if (props()?.menu) return;
+    // The word search: the one under way or shown ({ n, key, over, from, text, word, ignored, jump,
+    // list, failed, visible }, or { n, key, over, message, visible } for a pick message); null when
+    // none. `searches` numbers them, so each list starts at its top.
+    this.search = null; this.searches = 0;
+    // The app keeps key bindings for as long as it runs: bind them once, never while checking.
+    if (!checking() && !globalThis[Symbol.for("meadow-files.keys.v1")]) {
+      cx.bind_keys(KEYS);
+      globalThis[Symbol.for("meadow-files.keys.v1")] = true;
+    }
     // Each place's open folders and tabs, kept across restarts (see places.js).
     this.places = readPlaces(localStorage.getItem("places")); this.tabs = noTabs();
     // Git's answers, per machine: folder -> its repository's top (null: none); and where Git is being asked about.
@@ -130,6 +153,8 @@ export default class Files extends View {
     this.stripScroll = ScrollHandle.new();
     // The tree's position, kept while a file tab shows; a new place's tree starts at the top.
     this.treeScroll = ScrollHandle.new();
+    // What holds the keyboard while the results show, so Esc closes them.
+    this.resultsFocus = cx.focus_handle();
     this.entries = new Map(); this.folders = new Set(); this.pending = new Set(); this.marks = {};
     this.openedAt = shared(OPEN)?.at; // a request from before this copy started is stale
     this.menuAt = shared(MENU)?.at; // likewise a menu choice
@@ -216,6 +241,7 @@ export default class Files extends View {
   settle(at, cwd, on, root, cx) {
     const next = placeKey(on, root);
     if (next === this.context?.key) { this.context.at = at; this.context.cwd = cwd; return; }
+    this.search = null;
     if (this.context) this.context.watch?.pending?.cancel();
     const leaving = this.context && [this.context.key, { folders: [...this.folders], tabs: this.tabs }];
     // Another panel with the same props may have written since: start from the store.
@@ -335,7 +361,8 @@ export default class Files extends View {
   }
 
   // One tab's content. line: a link asked for this file at a line, so it shows as source there even when it's Markdown.
-  load(path, cx, line) {
+  // col: the caret's column on that line; focus: the file takes the keyboard (a jump from the search).
+  load(path, cx, line, col = 0, focus = false) {
     const view = { code: null, markdown: null, fileError: null, sourceView: line != null || this.source() };
     this.views.set(path, view);
     const context = this.context, root = this.root, on = this.on;
@@ -354,11 +381,9 @@ export default class Files extends View {
         view.code = EditorState.new({ language: LANG[ext] ?? ext, readonly: true, soft_wrap: this.wrap(), value,
           syntax: { keyword: t.ansi5, string: t.ansi2, comment: t.dim, function: t.ansi4, type: t.ansi3, number: t.ansi1, constant: t.ansi6,
             heading: t.accent, code: t.ansi6, link: t.ansi4, quote: t.muted, list: t.ansi3 } });
-        if (line > 1) {
-          let at = 0;
-          for (let n = 1; n < line && at !== -1; n++) at = text.indexOf("\n", at) + 1 || -1;
-          if (at > 0) view.code.set_selected_range({ start: at, end: at });
-        }
+        const at = line != null ? lineOffset(view.code.value(), line, col) : null;
+        if (at > 0) view.code.set_selected_range({ start: at, end: at });
+        if (focus) view.code.focus();
       } catch { if (live()) view.fileError = "Cannot preview this file (binary, too large, or unreadable)"; }
       finally { cx.notify(); }
     });
@@ -372,18 +397,146 @@ export default class Files extends View {
   }
 
   // keep: a double-click or a link, so the tab stays; otherwise the preview tab shows it.
-  open(path, cx, keep, line) {
+  // line, col, focus: where the caret goes and whether the file takes the keyboard (see load).
+  open(path, cx, keep, line, col = 0, focus = false) {
     const { tabs, closed } = openTab(this.tabs, path, keep);
     this.tabs = tabs; this.held = null;
     for (const gone of closed) this.drop(gone);
     // A line asked of an open tab loads it again there, as a newly opened one would be.
     if (line != null) this.drop(path);
-    if (!this.views.has(path)) this.load(path, cx, line);
+    if (!this.views.has(path)) this.load(path, cx, line, col, focus);
+  }
+
+  // F12 in a file's source: the whole word at the caret, or the selection on one line, is
+  // searched in the place's folder. A caret on no word or a selection over lines says so instead.
+  find(cx) {
+    const active = this.tabs.active, file = this.held === active ? null : active, view = file ? this.views.get(file) : null;
+    if (!view?.code || (view.markdown != null && !view.sourceView)) return;
+    const value = view.code.value(), range = view.code.selected_range(), key = this.context.key;
+    const from = { path: file, ...lineAt(value, Math.min(range.start, range.end)) };
+    const pick = pickSearch(value, range);
+    if (pick.error) {
+      this.search = { n: ++this.searches, key, over: file, message: pick.error, visible: true };
+      this.resultsFocus.focus();
+      cx.notify();
+      return;
+    }
+    this.runSearch({ key, over: file, from, text: pick.text, word: pick.word, ignored: false, jump: true }, cx);
+  }
+
+  // Runs rg for `search`. One from F12 (jump) keeps the file shown up to 250 ms, so a quick answer
+  // shows without a flash of "Searching…", and goes straight to the one definition when there is
+  // one; a search run again from the Ignored chip shows "Searching…" at once and never jumps. An
+  // answer comes too late once its search is closed or replaced, or the place has changed.
+  runSearch(search, cx) {
+    search.n = ++this.searches; search.list = null; search.failed = null; search.visible = !search.jump;
+    this.search = search;
+    const answered = () => search.list || search.failed;
+    if (search.jump) cx.timer.after(250, cx => { if (this.search === search && !answered()) { this.showSearch(search); cx.notify(); } });
+    const { root, on } = this.context;
+    cx.spawn(async cx => {
+      let result, error;
+      try { result = await exec("rg", searchArgs(search.text, search.word, search.ignored), { cwd: root, on }); } catch (e) { error = e; }
+      if (this.search !== search) return;
+      search.failed = searchFailure(result, error);
+      if (!search.failed) search.list = listMatches(parseMatches(result.stdout), search.text);
+      // A single definition on the line the search started from is where the caret already is:
+      // list its uses instead of jumping to the same line.
+      const s = search.list?.single;
+      const single = search.jump && s && !(s.path === search.from.path && s.line === search.from.line) ? s : null;
+      if (single) {
+        this.jumpTo({ path: single.path, line: single.line, col: matchColumn(single.text, search.text, search.word) }, cx);
+        return;
+      }
+      this.showSearch(search);
+      cx.notify();
+    });
+  }
+
+  // The results take the panel's body, and the keyboard when they first show; an answer for a
+  // view already shown (an Ignored re-run) leaves the keyboard where it is.
+  showSearch(search) {
+    if (search.visible) return;
+    search.visible = true;
+    this.resultsFocus.focus();
+  }
+
+  // Esc or ×: the results close and the file they were opened over shows again, with the keyboard.
+  closeSearch(cx) {
+    const over = this.search?.over;
+    this.search = null;
+    this.views.get(over)?.code?.focus();
+    cx.notify();
+  }
+
+  // Goes to spot `to` ({ path, line, col }): a jump to another file is recorded in the place's
+  // history for Back and Forward, the results close and `to` opens as a kept tab with the caret
+  // there. It takes the keyboard when the results never showed, or held it; a jump from results
+  // that lost the keyboard leaves it where it is.
+  jumpTo(to, cx) {
+    const focus = !this.search?.visible || this.resultsFocus.is_focused();
+    this.record(to);
+    this.search = null;
+    this.open(to.path, cx, true, to.line, to.col, focus);
+    cx.notify();
+  }
+
+  // The file being left by a change of the shown file: the one shown, or with the tree up, the one
+  // shown last; null when no file tab is open.
+  left() { return this.tabs.active ?? this.tabs.used.at(-1) ?? null; }
+
+  // Where `path` stands: its caret's line and column (the selection's start), or line null when it
+  // has no caret to go back to (not loaded, unreadable, or Markdown shown formatted).
+  here(path) {
+    const view = this.views.get(path);
+    if (!view?.code || (view.markdown != null && !view.sourceView)) return { path, line: null, col: 0 };
+    const range = view.code.selected_range();
+    return { path, ...lineAt(view.code.value(), Math.min(range.start, range.end)) };
+  }
+
+  // The shown file is about to change to `to`: the place's history records the file left, at its
+  // caret's line, and `to`. Call it before the tabs change, while the file left still has its editor.
+  record(to) {
+    const left = this.left();
+    recordStep(jumps, this.context.key, left === null ? null : this.here(left), to);
+  }
+
+  // Back (-1) or Forward (1): the spot it stands on takes the caret's line of the file left (a step
+  // adds no spot), then the step's spot shows. An open tab shows as it is, scroll kept, the caret
+  // put on the spot's line only when it is on another one; a tab open but not loaded since its
+  // place came back loads at the line; a closed one opens again as a kept tab at its line. A file
+  // gone since shows load's "no longer available", and the step still counts. Nothing happens
+  // past either end.
+  step(way, cx) {
+    const key = this.context.key;
+    if (!canStep(jumps, key, way)) return;
+    const left = this.left();
+    if (left !== null) markSpot(jumps, key, this.here(left));
+    const spot = stepJump(jumps, key, way);
+    this.search = null; this.held = null;
+    const view = this.views.get(spot.path);
+    if (!this.tabs.open.includes(spot.path)) this.open(spot.path, cx, true, spot.line, spot.col, true);
+    else {
+      this.tabs = showTab(this.tabs, spot.path);
+      if (!view) this.load(spot.path, cx, spot.line, spot.col, true);
+      else if (view.code) {
+        if (spot.line != null) {
+          const value = view.code.value(), range = view.code.selected_range();
+          if (lineAt(value, Math.min(range.start, range.end)).line !== spot.line) {
+            const at = lineOffset(value, spot.line, spot.col);
+            if (at !== null) view.code.set_selected_range({ start: at, end: at });
+          }
+        }
+        if (view.markdown == null || view.sourceView) view.code.focus();
+      }
+    }
+    cx.notify();
   }
 
   // A press on a file previews it, and the tree stays up a double-click's time from that press,
   // so a double-click's second press (click_count 2) still lands on the file's row and keeps it.
   openFromTree(path, cx, clicks) {
+    this.record({ path, line: null, col: 0 });
     this.open(path, cx, clicks >= 2);
     if (clicks < 2) {
       // Only this press's timer ends its hold: an earlier press of the same file must not cut it short.
@@ -394,7 +547,9 @@ export default class Files extends View {
     cx.notify();
   }
 
+  // The file left keeps its caret's line in the history when its tab closes.
   close(path) {
+    if (path === this.left()) markSpot(jumps, this.context.key, this.here(path));
     this.tabs = closeTab(this.tabs, path);
     this.drop(path);
   }
@@ -405,6 +560,9 @@ export default class Files extends View {
     this.openedAt = request.at;
     const root = this.root?.endsWith("/") ? this.root : `${this.root}/`;
     const path = this.root && request.path.startsWith(root) ? request.path.slice(root.length) : request.path;
+    // A link to the file under the results must show its line, not the results.
+    this.search = null;
+    this.record({ path, line: request.line ?? null, col: 0 });
     this.open(path, cx, true, request.line);
   }
 
@@ -414,8 +572,11 @@ export default class Files extends View {
     if (!request || request.at === this.menuAt) return;
     this.menuAt = request.at;
     if (request.copy !== this.copy || request.place !== this.context?.key) return;
+    const left = this.left();
     const { tabs, closed } = closeTabs(this.tabs, request.path, request.which);
     this.tabs = tabs;
+    // The file left keeps its caret's line when its tab closes (see close).
+    if (closed.includes(left)) markSpot(jumps, this.context.key, this.here(left));
     for (const gone of closed) this.drop(gone);
   }
 
@@ -452,6 +613,61 @@ export default class Files extends View {
     return div().id(id).flex_none().when(P, el => el.h(24).px(6).flex().items_center()).when(!P, el => el.px(6).py(1).rounded(5)).cursor_pointer().text_size(ts(11.5))
       .text_color(on ? t.accent : t.dim).when(P, el => el.border(BORDER)).when(!P, el => el.border_1()).border_color(on ? t.accent : t.border).hover(s => s.bg(t.hover))
       .on_click(action).child(label);
+  }
+
+  // A chip that does something (Back, Forward) rather than toggle: `chip`'s box, muted while
+  // `live`, dimmed and inert when not.
+  action(t, id, label, live, run) {
+    const P = pixel();
+    return div().id(id).flex_none().when(P, el => el.h(24).px(6).flex().items_center()).when(!P, el => el.px(6).py(1).rounded(5)).text_size(ts(11.5))
+      .when(P, el => el.border(BORDER)).when(!P, el => el.border_1()).border_color(t.border)
+      .when(live, el => el.text_color(t.muted).cursor_pointer().hover(s => s.bg(t.hover)).on_click(run))
+      .when(!live, el => el.text_color(t.dim).opacity(0.5))
+      .child(label);
+  }
+
+  // The search's results, in place of the file they were opened over, holding the keyboard so Esc
+  // closes them. The header: what was searched (in the editor's font), how many lines matched,
+  // the Ignored chip (search the files Git ignores too) and ×. The body: the matching lines by
+  // file, a click on one going there; or "Searching…", no matches, or what went wrong. A caret on
+  // no word or a selection over lines shows only its message and ×.
+  results(t, search, font) {
+    const P = pixel(), message = search.message, list = search.list;
+    const note = (text) => div().p(8).text_size(ts(12)).text_color(t.dim).when(P, pixelText).child(text);
+    const header = h_flex().flex_none().h(P ? 28 : 26).px(14).gap(8).items_center().text_size(ts(12)).border_b(1).border_color(t.border)
+      .when(!message, el => el.child(div().min_w(0).truncate().font_family(font.font_family).child(search.text)))
+      .when(!message && !search.failed, el => el.child(div().flex_none().text_color(t.dim).child(list ? countText(list.count, list.cut) : "")))
+      .child(div().flex_1())
+      .when(!message, el => el.child(this.chip(t, "files-results-ignored", "Ignored", search.ignored, (_e, cx) => {
+        const { key, over, from, text, word } = search;
+        this.runSearch({ key, over, from, text, word, ignored: !search.ignored, jump: false }, cx);
+        cx.notify();
+      })))
+      .child(div().id("files-results-close").flex_none().text_color(t.dim).hover(s => s.text_color(t.foreground))
+        .accessibility_label("Close").tooltip("Close")
+        .on_click((_e, cx) => this.closeSearch(cx)).child(iconFor("pane", "close", 12)))
+      .when(P, pixelText);
+    const content = [];
+    if (message) content.push(note(message));
+    else if (search.failed) content.push(note(search.failed));
+    else if (!list) content.push(note("Searching…"));
+    else if (list.count === 0) content.push(h_flex().p(8).text_size(ts(12)).text_color(t.dim)
+      .child(div().when(P, pixelText).child("No matches for ")).child(div().min_w(0).truncate().font_family(font.font_family).child(search.text)));
+    else {
+      for (const { path, rows } of list.groups) {
+        content.push(div().id(`files-result-group-${path}`).flex_none().px(8).pt(6).pb(2).text_size(ts(11.5)).text_color(t.dim).truncate().when(P, pixelText).child(path));
+        for (const row of rows) content.push(h_flex().id(`files-result-${path}:${row.line}`).h(28).flex_none().px(8).gap(8).items_center()
+          .rounded(rad(7)).cursor_pointer().hover(s => s.bg(t.hover)).font_family(font.font_family).text_size(font.font_size)
+          .on_click((_e, cx) => this.jumpTo({ path, line: row.line, col: matchColumn(row.text, search.text, search.word) }, cx))
+          .child(div().w(44).flex_none().text_right().text_color(t.dim).child(String(row.line)))
+          .child(div().flex_1().min_w(0).truncate().whitespace_nowrap().child(row.text.trimStart())));
+      }
+      if (list.cut) content.push(note(`Only the first ${MAX_MATCHES} matches are shown`));
+    }
+    return v_flex().id("files-results").flex_1().min_h(0).track_focus(this.resultsFocus)
+      .on_key_down((e, cx) => { if (e.keystroke === "escape") { cx.stop_propagation(); this.closeSearch(cx); } })
+      .child(header)
+      .child(v_flex().id(`files-results-${search.n}`).flex_1().min_h(0).overflow_y_scrollbar().p(6).children(content));
   }
 
   // A tab in the strip, as wide as its content so the whole name and the × show; the strip
@@ -572,7 +788,7 @@ export default class Files extends View {
             if (moving !== path && onto === path) { this.tabs = moveTab(this.tabs, moving, path); this.stripScroll.scroll_to_item(this.tabs.open.indexOf(moving)); }
             cx.notify();
           })
-          .on_click((e, cx) => { this.tabs = showTab(this.tabs, path); if (e.click_count >= 2) this.tabs = keepTab(this.tabs, path); this.held = null; cx.notify(); })
+          .on_click((e, cx) => { this.record({ path, line: null, col: 0 }); this.tabs = showTab(this.tabs, path); if (e.click_count >= 2) this.tabs = keepTab(this.tabs, path); this.held = null; cx.notify(); })
           .on_mouse_down("middle", (_e, cx) => { cx.stop_propagation(); this.close(path); cx.notify(); })
           // The tab menu, at the pointer. A right press is never a drag; it ends one under way.
           .on_mouse_down("right", (_e, cx) => {
@@ -604,8 +820,11 @@ export default class Files extends View {
     // A tab shown again after its place came back loads here.
     if (active && !this.views.has(active)) this.load(active, cx);
     const view = file ? this.views.get(file) : null;
+    // Results close once another tab, the tree or another place shows.
+    if (this.search && (this.search.key !== this.context?.key || this.search.over !== file)) this.search = null;
+    const showing = this.search?.visible ? this.search : null;
     const t = theme();
-    const font = view?.code ? settings() : null;
+    const font = view?.code || showing ? settings() : null;
     const bare = props()?.bare === true;
     const P = pixel();
     const formatted = view?.markdown != null && !view.sourceView;
@@ -616,7 +835,13 @@ export default class Files extends View {
         .when(!bare, el => el.border_b(1).border_color(t.border))
         .child((bare ? div().font_medium() : div().font_semibold()).child("Files"))
         .child(div().flex_1().min_w(0).truncate().text_right().text_size(ts(bare ? 12.5 : 12)).text_color(t.dim).child(file ?? this.root?.split(/[\\/]/).pop() ?? ""))
-        // Wrap comes first, so Source keeps the right edge whether or not Wrap shows.
+        // Back and Forward show once the place has a step. Wrap comes next, so Source keeps the
+        // right edge whether or not Wrap shows.
+        .when(jumps.has(this.context?.key), el => el
+          .child(this.action(t, "files-back", P ? pixelIcon("arrow-left") : "←", canStep(jumps, this.context.key, -1), (_e, cx) => this.step(-1, cx))
+            .tooltip("Back").accessibility_label("Back"))
+          .child(this.action(t, "files-forward", P ? pixelIcon("arrow-right") : "→", canStep(jumps, this.context.key, 1), (_e, cx) => this.step(1, cx))
+            .tooltip("Forward").accessibility_label("Forward")))
         .when(Boolean(view?.code) && !formatted, el => el.child(this.chip(t, "files-wrap", "Wrap", this.wrap(),
           (_e, cx) => { const wrap = !this.wrap(); localStorage.setItem("wrap", wrap ? "1" : "0"); for (const v of this.views.values()) v.code?.set_soft_wrap(wrap); cx.notify(); })))
         .when(view?.markdown != null, el => el.child(this.chip(t, "files-source", "Source", view.sourceView,
@@ -627,12 +852,21 @@ export default class Files extends View {
         .when(Boolean(this.error) || !this.entries.get("")?.length, el => el.child(div().p(8).text_size(ts(12)).text_color(t.dim).child(this.error || (this.loading || !this.context ? "Loading files…" : this.root ? "No files" : "No folder"))))
         .when(this.limited, el => el.child(div().p(8).text_size(ts(11)).text_color(t.dim).child("File list limited to 500 entries per folder and 5,000 total")))
         .when(P, pixelText)))
-      // Each tab's formatted Markdown keeps its place in its own scroll handle (see load).
-      .when(Boolean(file), el => el.child(formatted
-        ? v_flex().id(`files-markdown-${file}`).flex_1().min_h(0).overflow_y_scrollbar().track_scroll(view.scroll).px(18).py(12).text_size(13.5)
-          .child(TextView.markdown(`files-md-${file}`, view.markdown).selectable(true))
-        : view?.code
-          ? Editor.new(view.code).font_family(font.font_family).text_size(font.font_size).flex_1().min_h(0)
-          : div().p(12).text_color(t.dim).child(view?.fileError || "Loading file…")));
+      // Each tab's formatted Markdown keeps its place in its own scroll handle (see load). The
+      // search's results take the place of the file they were opened over.
+      .when(Boolean(file), el => el.child(showing
+        ? this.results(t, showing, font)
+        : formatted
+          ? v_flex().id(`files-markdown-${file}`).flex_1().min_h(0).overflow_y_scrollbar().track_scroll(view.scroll).px(18).py(12).text_size(13.5)
+            .child(TextView.markdown(`files-md-${file}`, view.markdown).selectable(true))
+          : view?.code
+            // The editor's keys (F12 searches, Alt-Left and Alt-Right step) live in its own key
+            // context. Bound keys always land here; Back and Forward do nothing before the first step.
+            ? v_flex().id("files-code").flex_1().min_h(0).key_context("MeadowFilesCode")
+              .on_action(FIND, (_e, cx) => this.find(cx))
+              .on_action(BACK, (_e, cx) => this.step(-1, cx))
+              .on_action(FORWARD, (_e, cx) => this.step(1, cx))
+              .child(Editor.new(view.code).font_family(font.font_family).text_size(font.font_size).flex_1().min_h(0))
+            : div().p(12).text_color(t.dim).child(view?.fileError || "Loading file…")));
   }
 }

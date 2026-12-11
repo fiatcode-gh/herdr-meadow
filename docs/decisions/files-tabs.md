@@ -28,7 +28,8 @@ in their order, across restarts (see `files-repo-key.md`). Code:
   away, and jumping back to it would lose the tab just placed.
 - **Source keeps the heading's right edge** (`f6db75d`, asked for during the
   live look): Wrap is drawn first, so Source does not jump when Wrap shows or
-  hides.
+  hides. The heading's chips run ←, →, Wrap, Source; the history chips
+  (`files-search.md`) come and go left of Wrap and never move Source.
 - **Dragging follows the Spaces sidebar.** Herdr has no generic
   in-app drag-and-drop for mod elements: `drag_tab` is for dock panels and
   `drag_paths` for native file drags to terminals. So the strip does what the

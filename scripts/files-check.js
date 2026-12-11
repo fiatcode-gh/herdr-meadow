@@ -10,13 +10,26 @@
 // opened on shows when the shown one closes; each place (a repository's top
 // folder, or a folder outside one) keeps its own tabs and open folders, at
 // most 64 places, the least recently visited dropped first, saved and read
-// back with anything unreadable ignored; and a folder under a repository top
-// Git has given is placed in that repository without asking Git first.
+// back with anything unreadable ignored; a folder under a repository top
+// Git has given is placed in that repository without asking Git first; a
+// line that defines a name in JS/TS, Dart, PHP, Python, Go, Rust or Kotlin is
+// told from calls, imports and uses (`definitions.js`); and a search
+// (`search.js`) looks for the whole word at the caret or the exact one-line
+// selection, runs rg with a fixed argument list (no config, hidden files but
+// not `.git`, ignored files only when asked, at most 201 bounded lines per
+// file), reads rg's `path\0line:text` lines, and lists the matches grouped by
+// file, files and lines holding a definition first, at most 200; steps are
+// recorded per place (`jumps.js`) on every change of the shown file, the
+// file left keeping its caret's line, stepped back and forward like a
+// browser, a new step dropping the steps ahead, each place keeping at most 50.
 //
 // Run: node scripts/files-check.js   (exit 0 and PASS when every check holds)
 
 import { MAX_TABS, noTabs, openTab, keepTab, showTab, closeTab, closeTabs, moveTab } from "../mods/meadow-files/tabs.js";
 import { MAX_PLACES, MAX_TOPS, placeIn, savePlace, readPlaces, writePlaces, knownTop, rememberTop } from "../mods/meadow-files/places.js";
+import { WORD, languageOf, isDefinition } from "../mods/meadow-files/definitions.js";
+import { MAX_MATCHES, NO_WORD, ONE_LINE, NEEDS_RG, pickSearch, lineAt, lineOffset, matchColumn, searchArgs, parseMatches, searchFailure, listMatches, countText } from "../mods/meadow-files/search.js";
+import { MAX_STEPS, recordStep, markSpot, stepJump, canStep } from "../mods/meadow-files/jumps.js";
 
 const failures = [];
 const expect = (what, got, want) => {
@@ -320,6 +333,484 @@ expect("a null entry is dropped without throwing, the other places kept", [...re
   for (let i = 0; i < MAX_TOPS; i++) rememberTop(tops, `/f${i}`, null);
   rememberTop(tops, "/f0", null); rememberTop(tops, "/new", null);
   expect("re-remembering a folder makes it the newest", [tops.has("/f0"), tops.has("/f1")], [true, false]);
+}
+
+// Definitions
+{
+  // [line, want] or [line, want, name]; the name is `Thing` unless given.
+  const tables = {
+    "a.ts": [
+      ["function Thing(a) {", true],
+      ["export function Thing(a, b) {", true],
+      ["export default function Thing() {}", true],
+      ["export async function* Thing() {", true],
+      ["declare function Thing(x: number): void;", true],
+      ["class Thing {", true],
+      ["export default class Thing extends Base {", true],
+      ["export abstract class Thing {", true],
+      ["export interface Thing<T> {", true],
+      ["type Thing = string;", true],
+      ["export const enum Thing {", true],
+      ["namespace Thing {", true],
+      ["const Thing = 1;", true],
+      ["export let Thing: number = 2;", true],
+      ["var Thing;", true],
+      ["  Thing(path, cx) {", true],
+      ["  async Thing() {", true],
+      ["  static Thing(x) {", true],
+      ["  get Thing() {", true],
+      ["  #Thing() {", true],
+      ["  private async Thing(a: string): Promise<void> {", true],
+      ["  Thing<T>(x: T): T {", true],
+      ["  Thing: function (a) {", true],
+      ["  Thing: async (a) => {", true],
+      ["  Thing = (e) => {", true],
+      ["  static Thing = async () => 1;", true],
+      ["  Thing: x => x,", true],
+      ["  @Input() Thing(a) {", true],
+      ["Thing(a, b);", false],
+      ["const x = Thing(a);", false],
+      ["const { tabs, closed } = Thing(this.tabs, path);", false],
+      ['import { Thing } from "./a.js";', false],
+      ["export { Thing };", false],
+      ["return Thing(x);", false],
+      ["new Thing();", false],
+      ["Thing(a, function () {", false],
+      ["Thing(a, () => {", false],
+      ["x.Thing(a) {", false],
+      ["Thing = 5;", false],
+      ["// function Thing() {", false],
+      ["function Things() {", false],
+      ["const $Thing = 1;", false],
+      ["if (Thing) {", false],
+      ["if (a) {", false, "if"],
+      ["function $el() {", true, "$el"],
+    ],
+    "a.dart": [
+      ["class Thing {", true],
+      ["abstract class Thing {", true],
+      ["sealed class Thing {", true],
+      ["abstract interface class Thing {", true],
+      ["mixin Thing on Base {", true],
+      ["enum Thing {", true],
+      ["extension Thing on String {", true],
+      ["extension type Thing(int v) {", true],
+      ["typedef Thing = void Function();", true],
+      ["void Thing() {", true],
+      ["Future<void> Thing(String a) async {", true],
+      ["static int Thing(int x) => x;", true],
+      ["Thing() {", true],
+      ["int get Thing => 1;", true],
+      ["set Thing(int v) {", true],
+      ["Stream<int> Thing() async* {", true],
+      ["final Thing = 1;", true],
+      ["const Thing = 2;", true],
+      ['final String Thing = "a";', true],
+      ["static const int Thing = 4;", true],
+      ["late final Foo Thing;", true],
+      ["@override void Thing() {", true],
+      ["Thing();", false],
+      ["final x = Thing(a);", false],
+      ["import 'package:a/Thing.dart';", false],
+      ["Thing(a, () {", false],
+      ["return Thing;", false],
+      ["print(Thing);", false],
+      ["const Thing({super.key});", false],
+      ["Thing(this.a);", false],
+    ],
+    "a.php": [
+      ["class Thing {", true],
+      ["final class Thing", true],
+      ["abstract class Thing extends Base", true],
+      ["readonly class Thing {", true],
+      ["interface Thing", true],
+      ["trait Thing {", true],
+      ["enum Thing: string {", true],
+      ["function Thing($a) {", true],
+      ["public function Thing(): void", true],
+      ["public static function Thing(", true],
+      ["private function &Thing(", true],
+      ["abstract protected function Thing();", true],
+      ["const Thing = 1;", true],
+      ["public const Thing = 'a';", true],
+      ["final public const string Thing = 'x';", true],
+      ["define('Thing', 1);", true],
+      ["#[Route('/')] public function Thing() {", true],
+      ["private $thing;", true, "$thing"],
+      ["public ?string $thing = null;", true, "$thing"],
+      ["protected static array $thing = [];", true, "$thing"],
+      ["public readonly int $thing;", true, "$thing"],
+      ["Thing();", false],
+      ["$x = new Thing();", false],
+      ["use App\\Thing;", false],
+      ["Thing::create();", false],
+      ["$this->Thing();", false],
+      ["return Thing($x);", false],
+      ["$thing = 5;", false, "$thing"],
+    ],
+    "a.py": [
+      ["def Thing(a):", true],
+      ["    def Thing(self):", true],
+      ["async def Thing():", true],
+      ["class Thing:", true],
+      ["class Thing(Base):", true],
+      ["type Thing = int", true],
+      ["Thing = 1", true],
+      ["Thing: int = 1", true],
+      ["Thing()", false],
+      ["x = Thing()", false],
+      ["from a import Thing", false],
+      ["import Thing", false],
+      ["    Thing = 1", false],
+      ["Thing == 1", false],
+      ["@Thing", false],
+      ["print(Thing)", false],
+    ],
+    "a.go": [
+      ["func Thing(a int) {", true],
+      ["func Thing[T any](v T) T {", true],
+      ["func (s *Server) Thing(w http.ResponseWriter) {", true],
+      ["func (Server) Thing() {", true],
+      ["type Thing struct {", true],
+      ["type Thing interface {", true],
+      ["type Thing = int", true],
+      ["var Thing = 1", true],
+      ["var Thing int", true],
+      ["const Thing = 2", true],
+      ["Thing()", false],
+      ["x := Thing(a)", false],
+      ["s.Thing(a)", false],
+      ["return Thing", false],
+      ["go Thing()", false],
+      ["defer Thing()", false],
+    ],
+    "a.rs": [
+      ["fn Thing() {", true],
+      ["pub fn Thing<T>(v: T) -> T {", true],
+      ["pub(crate) async fn Thing() {", true],
+      ["const fn Thing() -> u8 {", true],
+      ["pub unsafe fn Thing()", true],
+      ['pub extern "C" fn Thing(', true],
+      ["struct Thing {", true],
+      ["pub struct Thing<T>(T);", true],
+      ["enum Thing {", true],
+      ["pub trait Thing: Clone {", true],
+      ["type Thing = u32;", true],
+      ["union Thing {", true],
+      ["mod Thing;", true],
+      ["pub mod Thing {", true],
+      ["const Thing: u32 = 1;", true],
+      ['static Thing: &str = "";', true],
+      ["static mut Thing: u32 = 0;", true],
+      ["macro_rules! Thing {", true],
+      ["#[inline] pub fn Thing() {", true],
+      ["Thing();", false],
+      ["let x = Thing(a);", false],
+      ["use crate::Thing;", false],
+      ["impl Thing {", false],
+      ["impl Clone for Thing {", false],
+      ["Thing::new()", false],
+      ["let Thing = 1;", false],
+      ["Thing!(x);", false],
+    ],
+    "a.kt": [
+      ["fun Thing() {", true],
+      ["private fun Thing(a: Int) {", true],
+      ["suspend fun Thing()", true],
+      ["override fun Thing() =", true],
+      ["fun <T> Thing(v: T): T", true],
+      ["fun String.Thing(): Int", true],
+      ["inline fun <reified T> Thing()", true],
+      ["class Thing", true],
+      ["data class Thing(val a: Int)", true],
+      ["sealed class Thing {", true],
+      ["enum class Thing {", true],
+      ["interface Thing {", true],
+      ["fun interface Thing {", true],
+      ["object Thing {", true],
+      ["companion object Thing {", true],
+      ["typealias Thing = Int", true],
+      ["val Thing = 1", true],
+      ["var Thing: Int = 0", true],
+      ["private val Thing by lazy {", true],
+      ["const val Thing = 1", true],
+      ["lateinit var Thing: Foo", true],
+      ["@JvmStatic fun Thing() {", true],
+      ["Thing()", false],
+      ["val x = Thing(a)", false],
+      ["import a.b.Thing", false],
+      ["x.Thing(a)", false],
+      ["return Thing", false],
+      ["Thing(a) {", false],
+    ],
+  };
+  for (const [file, cases] of Object.entries(tables)) {
+    const lang = languageOf(file);
+    for (const [line, want, name = "Thing"] of cases) expect(`${lang}: ${line}${name === "Thing" ? "" : ` (${name})`}`, isDefinition(line, name, file), want);
+  }
+  for (const file of ["README.md", "a.sh", "Makefile"])
+    expect(`no definitions in ${file}`, isDefinition("function Thing() {", "Thing", file), false);
+  for (const [file, want] of [["a.TS", "js"], ["a.d.ts", "js"], ["a.md", null], ["Makefile", null], ["a.kts", "kt"], ["a.mjs", "js"], ["a.pyi", "py"], ["src/a.b/Makefile", null]])
+    expect(`the language of ${file}`, languageOf(file), want);
+  for (const name of ["meadow-files.open", "a b", ""])
+    expect(`a name that is not a word (${JSON.stringify(name)}) is never defined`, isDefinition(`function ${name}() {`, name, "a.ts"), false);
+  expect("a name's characters take letters, marks, digits, _ and $", new RegExp(`^[${WORD}]+$`, "u").test("é_1$x"), true);
+}
+
+// Search
+{
+  const caret = (value, at) => pickSearch(value, { start: at, end: at });
+  const thing = { text: "thing", word: true };
+  for (const at of [2, 4, 7]) expect(`the caret at ${at} in "a thing b" picks the word`, caret("a thing b", at), thing);
+  expect("a caret right after a space picks the word after it", caret("a thing b", 8), { text: "b", word: true });
+  expect("a word keeps its $", caret("x = $el.y", 5), { text: "$el", word: true });
+  expect("a word keeps letters with marks, digits and _", caret("naïve_1 + 2", 0), { text: "naïve_1", word: true });
+  expect("an astral letter is kept whole", caret("𝑥y = 1", 2), { text: "𝑥y", word: true });
+  expect("a caret right after an astral letter picks it", caret("a 𝑥", 4), { text: "𝑥", word: true });
+  expect("a caret between non-word characters has no word", caret("a + b", 2), { error: NO_WORD });
+  expect("an empty file has no word", caret("", 0), { error: NO_WORD });
+  expect("a reversed selection is read as its range", pickSearch("meadow-files.open x", { start: 4, end: 0 }), { text: "mead", word: false });
+  expect("a selection is searched literally", pickSearch("meadow-files.open x", { start: 0, end: 17 }), { text: "meadow-files.open", word: false });
+  expect("a selection is not trimmed", pickSearch("x a y", { start: 1, end: 4 }), { text: " a ", word: false });
+  expect("a selection over two lines is refused", pickSearch("a\nb", { start: 0, end: 3 }), { error: ONE_LINE });
+  expect("a selection holding a CR is refused", pickSearch("a\r\n", { start: 0, end: 2 }), { error: ONE_LINE });
+
+  expect("line and column of an offset", lineAt("ab\ncd\n", 4), { line: 2, col: 1 });
+  expect("the first offset is line 1, column 0", lineAt("ab", 0), { line: 1, col: 0 });
+  expect("the offset of a line and column", lineOffset("ab\ncd\nef", 3, 1), 7);
+  expect("a column past the line's end is clamped", lineOffset("ab\ncd\nef", 2, 99), 5);
+  expect("a line's final CR is not part of it", lineOffset("ab\r\ncd", 1, 9), 2);
+  expect("the column defaults to 0", lineOffset("ab\ncd\nef", 2), 3);
+  expect("a line past the end has no offset", lineOffset("ab\ncd\nef", 4), null);
+  expect("line 0 has no offset", lineOffset("ab\ncd\nef", 0), null);
+  const v = "ab\ncd\n\nef";
+  for (let o = 0; o <= v.length; o++) {
+    const { line, col } = lineAt(v, o);
+    expect(`offset ${o} comes back from its line and column`, lineOffset(v, line, col), o);
+  }
+
+  expect("the caret goes on the first whole word", matchColumn("  a = thing(thing)", "thing", true), 6);
+  expect("a longer word is not the word", matchColumn("things thing", "thing", true), 7);
+  expect("a $ before it makes another word", matchColumn("$thing thing", "thing", true), 7);
+  expect("an astral letter before it makes another word", matchColumn("𝑥thing thing", "thing", true), 8);
+  expect("a selection matches anywhere", matchColumn("a.open(", ".open", false), 1);
+  expect("no occurrence: column 0", matchColumn("nothing here", "thing", true), 0);
+  expect("no literal occurrence: column 0", matchColumn("abc", "x", false), 0);
+
+  const head = ["--no-config", "--no-heading", "--with-filename", "--line-number", "--null", "--color", "never",
+    "--max-columns", "300", "--max-columns-preview", "--max-count", "201",
+    "--hidden", "--no-ignore-dot", "--no-ignore-parent", "--glob", "!.git", "--case-sensitive"];
+  const thingRegexp = ["--regexp", `(?:^|[^${WORD}])thing(?:[^${WORD}]|$)`, "--", "."];
+  expect("rg arguments for a word", searchArgs("thing", true, false), [...head, ...thingRegexp]);
+  expect("rg arguments for a word with ignored files", searchArgs("thing", true, true), [...head, "--no-ignore", ...thingRegexp]);
+  expect("a word's $ is escaped", searchArgs("$el", true, false).at(-3), `(?:^|[^${WORD}])\\$el(?:[^${WORD}]|$)`);
+  expect("rg arguments for a selection", searchArgs("-x y", false, false), [...head, "--fixed-strings", "--regexp", "-x y", "--", "."]);
+  expect("the word pattern finds whole words only", ["foo($x)", "a$x", "é$x", "$xy", "$x"].map((s) => new RegExp(searchArgs("$x", true, false).at(-3), "u").test(s)), [true, false, false, false, true]);
+
+  expect("rg lines are read", parseMatches("./a.js\u00002:x = thing\r\n./b/c.ts\u000010:thing()\n\n"),
+    [{ path: "a.js", line: 2, text: "x = thing" }, { path: "b/c.ts", line: 10, text: "thing()" }]);
+  expect("a Windows path uses /", parseMatches(".\\src\\a.js\u00003:y"), [{ path: "src/a.js", line: 3, text: "y" }]);
+  expect("lines without a NUL or a line number are skipped, a last line without \\n is kept",
+    parseMatches("./a:1:x\n./b\u0000x:y\n./c\u00004:z"), [{ path: "c", line: 4, text: "z" }]);
+  expect("a text holding colons is kept whole", parseMatches("./a\u00001:a:b:c"), [{ path: "a", line: 1, text: "a:b:c" }]);
+
+  expect("rg not installed (exec)", searchFailure(undefined, new Error("cannot start rg: program not found")), NEEDS_RG);
+  expect("another exec failure shows as is", searchFailure(undefined, new Error("output too large")), "Error: output too large");
+  expect("rg not found (code 127)", searchFailure({ code: 127, stdout: "", stderr: "sh: rg: not found" }), NEEDS_RG);
+  expect("code 0 is no failure", searchFailure({ code: 0, stdout: "./a\u00001:x\n", stderr: "" }), null);
+  expect("code 1 is no failure", searchFailure({ code: 1, stdout: "", stderr: "" }), null);
+  expect("code 2 with matches shows the matches", searchFailure({ code: 2, stdout: "./a\u00001:x\n", stderr: "rg: ./b: Permission denied" }), null);
+  expect("code 2 without matches shows rg's first line", searchFailure({ code: 2, stdout: "", stderr: "\nrg: regex parse error\nmore" }), "rg: regex parse error");
+  expect("a silent failure names its code", searchFailure({ code: 3, stdout: "", stderr: "" }), "rg stopped with code 3");
+
+  const row = (path, line, text) => ({ path, line, text });
+  const rows = [row("b.js", 5, "Thing();"), row("z.js", 9, "Thing(a);"), row("z.js", 2, "function Thing() {"), row("a.md", 1, "function Thing"), row("m.ts", 3, "x = Thing")];
+  const shape = ({ groups }) => groups.map((g) => `${g.path}:${g.rows.map((r) => r.line).join(",")}`);
+  const listed = listMatches(rows, "Thing");
+  expect("files with a definition come first, then the rest by path", shape(listed), ["z.js:2,9", "a.md:1", "b.js:5", "m.ts:3"]);
+  expect("rows are marked as definitions", listed.groups[0].rows.map((r) => r.definition), [true, false]);
+  expect("the one definition is the jump", listed.single, { path: "z.js", line: 2, text: "function Thing() {", definition: true });
+  expect("count and cut", [listed.count, listed.cut], [5, false]);
+  const two = listMatches([...rows, row("m.ts", 7, "export const Thing = 1;")], "Thing");
+  expect("two definitions: both files first, by path", shape(two), ["m.ts:7,3", "z.js:2,9", "a.md:1", "b.js:5"]);
+  expect("two definitions: no jump", two.single, null);
+  const none = listMatches([row("b.js", 9, "Thing"), row("a.js", 4, "x(Thing)"), row("b.js", 2, "Thing()")], "Thing");
+  expect("no definitions: files by path, rows by line", shape(none), ["a.js:4", "b.js:2,9"]);
+  expect("no definitions: no jump", none.single, null);
+  expect("paths are ordered by code unit", shape(listMatches([row("b.js", 1, "Thing"), row("B.js", 1, "Thing"), row("a.js", 1, "Thing")], "Thing")), ["B.js:1", "a.js:1", "b.js:1"]);
+
+  const many = (files, per, extra = []) => [...files.flatMap((f) => Array.from({ length: per }, (_, i) => row(f, per - i, "x = Thing"))), ...extra];
+  const over = listMatches(many(["a.js", "b.js", "c.js"], 67), "Thing");
+  expect(`${MAX_MATCHES + 1} rows: ${MAX_MATCHES} kept, cut`, [over.count, over.cut], [MAX_MATCHES, true]);
+  expect("the cut file keeps its first lines", over.groups.map((g) => [g.path, g.rows.length, g.rows[0].line, g.rows.at(-1).line]), [["a.js", 67, 1, 67], ["b.js", 67, 1, 67], ["c.js", 66, 1, 66]]);
+  const full = listMatches(many(["a.js", "b.js"], 100), "Thing");
+  expect(`${MAX_MATCHES} rows: all kept, not cut`, [full.count, full.cut], [MAX_MATCHES, false]);
+  const late = listMatches(many(["a.js", "b.js", "c.js", "d.js", "e.js"], 50).map((r) => r.path === "e.js" && r.line === 30 ? row("e.js", 30, "function Thing() {") : r), "Thing");
+  expect("250 rows: a definition in the last file by path is kept", [late.groups[0].path, late.groups[0].rows[0].line, late.count, late.cut], ["e.js", 30, MAX_MATCHES, true]);
+  expect("and it is the jump", late.single?.line, 30);
+  expect("no matches", listMatches([], "Thing"), { groups: [], count: 0, cut: false, single: null });
+
+  expect("one match", countText(1, false), "1 match");
+  expect("no matches", countText(0, false), "0 matches");
+  expect("cut matches", countText(200, true), "200+ matches");
+  expect("the cap is 200", MAX_MATCHES, 200);
+}
+
+// Jump history
+{
+  const A = { path: "a.js", line: 3, col: 4 };
+  const B = { path: "b.js", line: 7, col: 0 };
+  const C = { path: "c.js", line: 1, col: 2 };
+  const D = { path: "d.js", line: 9, col: 0 };
+  const E = { path: "e.js", line: 5, col: 1 };
+  const state = (h, key) => { const { spots, at } = h.get(key); return { spots, at }; };
+  const chain = (...spots) => {
+    const h = new Map();
+    for (let i = 1; i < spots.length; i++) recordStep(h, "P", spots[i - 1], spots[i]);
+    return h;
+  };
+
+  const none = new Map();
+  expect("no history: cannot step back or forward", [canStep(none, "P", -1), canStep(none, "P", 1)], [false, false]);
+  expect("no history: a step back opens nothing", stepJump(none, "P", -1), null);
+  expect("no history: still none after a step", none.has("P"), false);
+
+  const ab = chain(A, B);
+  expect("one step: the spot left and the spot reached", state(ab, "P"), { spots: [A, B], at: 1 });
+  expect("one step: back yes, forward no", [canStep(ab, "P", -1), canStep(ab, "P", 1)], [true, false]);
+  expect("a step back opens where the step started", stepJump(ab, "P", -1), A);
+  expect("and stands there", ab.get("P").at, 0);
+  expect("no step back past the first spot", stepJump(ab, "P", -1), null);
+  expect("which leaves it where it was", ab.get("P").at, 0);
+  expect("a step forward opens the step's end again", stepJump(ab, "P", 1), B);
+
+  const ahead = chain(A, B, C);
+  stepJump(ahead, "P", -1);
+  stepJump(ahead, "P", -1);
+  recordStep(ahead, "P", A, D);
+  expect("a new step drops the steps ahead", state(ahead, "P"), { spots: [A, D], at: 1 });
+  expect("and there is no step forward", canStep(ahead, "P", 1), false);
+
+  const elsewhere = chain(A, B);
+  recordStep(elsewhere, "P", D, E);
+  expect("a step from elsewhere keeps both its ends", state(elsewhere, "P"), { spots: [A, B, D, E], at: 3 });
+
+  const fromHere = chain(A, B);
+  recordStep(fromHere, "P", { ...B, col: 9 }, C);
+  expect("a step from the current file updates its spot instead of adding one", state(fromHere, "P"), { spots: [A, { ...B, col: 9 }, C], at: 2 });
+
+  const B30 = { ...B, line: 30, col: 2 };
+  const N = { path: "n.js", line: null, col: 0 };
+  const leftOn = chain(A, B);
+  recordStep(leftOn, "P", B30, C);
+  expect("a file left on another line keeps that line", state(leftOn, "P"), { spots: [A, B30, C], at: 2 });
+
+  const round = chain(A, B);
+  recordStep(round, "P", B30, A);
+  expect("a jump to B, a click in B, a tab click back to A", state(round, "P"), { spots: [A, B30, A], at: 2 });
+  expect("then back shows B at the line clicked", stepJump(round, "P", -1), B30);
+
+  const within = chain(A, B);
+  recordStep(within, "P", B, { ...B, line: 40, col: 0 });
+  expect("a move within one file records nothing", state(within, "P"), { spots: [A, B], at: 1 });
+  const withinNew = new Map();
+  recordStep(withinNew, "Q", A, { ...A, line: 40 });
+  expect("nor starts a history", withinNew.has("Q"), false);
+
+  const noLine = chain(A, B);
+  recordStep(noLine, "P", { path: "b.js", line: null, col: 0 }, C);
+  expect("a file left with no line keeps its spot", state(noLine, "P"), { spots: [A, B, C], at: 2 });
+
+  const noLineElse = chain(A, B);
+  recordStep(noLineElse, "P", N, C);
+  expect("a file with no line elsewhere is added as it is", state(noLineElse, "P"), { spots: [A, B, N, C], at: 3 });
+
+  const toNoLine = new Map();
+  recordStep(toNoLine, "P", A, N);
+  expect("a step to a file with no line", state(toNoLine, "P"), { spots: [A, N], at: 1 });
+
+  const fresh = new Map();
+  recordStep(fresh, "P", null, A);
+  expect("nothing shown before and no history: nothing recorded", fresh.has("P"), false);
+
+  const treeBack = chain(A, B, C);
+  stepJump(treeBack, "P", -1);
+  stepJump(treeBack, "P", -1);
+  recordStep(treeBack, "P", null, E);
+  expect("nothing shown, with a history: the step drops the ones ahead", state(treeBack, "P"), { spots: [A, E], at: 1 });
+
+  const treeSame = chain(A, B);
+  recordStep(treeSame, "P", null, { ...B, line: 12, col: 0 });
+  expect("nothing shown, back to the current file at a line: its spot takes the line", state(treeSame, "P"), { spots: [A, { ...B, line: 12, col: 0 }], at: 1 });
+  const treeSameNoLine = chain(A, B);
+  recordStep(treeSameNoLine, "P", null, { path: "b.js", line: null, col: 0 });
+  expect("nothing shown, back to the current file with no line: its spot stays", state(treeSameNoLine, "P"), { spots: [A, B], at: 1 });
+
+  const marked = chain(A, B);
+  const unmarked = marked.get("P");
+  markSpot(marked, "P", { ...B, line: 50, col: 1 });
+  expect("leaving the current file marks its line", state(marked, "P"), { spots: [A, { ...B, line: 50, col: 1 }], at: 1 });
+  expect("and leaves the history read before it unchanged", [unmarked.spots, unmarked.at], [[A, B], 1]);
+
+  const unmoved = chain(A, B);
+  const standing = unmoved.get("P");
+  markSpot(unmoved, "P", { ...C, line: 50 });
+  expect("leaving another file marks nothing", unmoved.get("P") === standing, true);
+  markSpot(unmoved, "P", { path: "b.js", line: null, col: 0 });
+  expect("nor does leaving with no line", unmoved.get("P") === standing, true);
+  const unmarkedNew = new Map();
+  markSpot(unmarkedNew, "P", A);
+  expect("nor does it start a history", unmarkedNew.has("P"), false);
+
+  const markBack = chain(A, B);
+  stepJump(markBack, "P", -1);
+  markSpot(markBack, "P", { ...A, line: 7, col: 0 });
+  expect("after a step back, the spot it stands on is marked", state(markBack, "P"), { spots: [{ ...A, line: 7, col: 0 }, B], at: 0 });
+
+  const leaveBack = chain(A, B);
+  markSpot(leaveBack, "P", B30);
+  expect("leave, back", stepJump(leaveBack, "P", -1), A);
+  expect("forward shows the line left", stepJump(leaveBack, "P", 1), B30);
+
+  const still = new Map();
+  recordStep(still, "Q", A, { ...A, col: 0 });
+  expect("a jump to where it starts records nothing", still.has("Q"), false);
+  const stillAB = chain(A, B);
+  recordStep(stillAB, "P", C, { ...C, col: 7 });
+  expect("nor changes a history", state(stillAB, "P"), { spots: [A, B], at: 1 });
+
+  const S = Array.from({ length: 61 }, (_, i) => ({ path: `s${i}.js`, line: 1, col: 0 }));
+  const long = chain(...S);
+  expect("60 steps keep the last 50 spots", state(long, "P"), { spots: S.slice(11), at: 49 });
+  let back = null;
+  for (let i = 0; i < 49; i++) back = stepJump(long, "P", -1);
+  expect("49 steps back reach the oldest kept spot", back, S[11]);
+  expect("and the 50th opens nothing", stepJump(long, "P", -1), null);
+  expect("the cap is 50 steps", MAX_STEPS, 50);
+
+  const two = new Map();
+  recordStep(two, "P", A, B);
+  recordStep(two, "Q", C, D);
+  recordStep(two, "Q", D, E);
+  expect("each place keeps its own steps: P", state(two, "P"), { spots: [A, B], at: 1 });
+  expect("each place keeps its own steps: Q", state(two, "Q"), { spots: [C, D, E], at: 2 });
+  stepJump(two, "Q", -1);
+  stepJump(two, "Q", -1);
+  expect("stepping in Q leaves P where it was", two.get("P").at, 1);
+  expect("Q steps only within Q", [canStep(two, "Q", -1), canStep(two, "Q", 1), stepJump(two, "Q", -1)], [false, true, null]);
+  recordStep(two, "P", B, A);
+  expect("a step in P leaves Q as it was", state(two, "Q"), { spots: [C, D, E], at: 0 });
+  expect("an unknown place sees nothing", [canStep(two, "R", -1), stepJump(two, "R", 1)], [false, null]);
+
+  const kept = chain(A, B);
+  const before = kept.get("P");
+  const spotsBefore = [...before.spots];
+  stepJump(kept, "P", -1);
+  expect("a step leaves the history read before it unchanged", [before.spots, before.at], [spotsBefore, 1]);
+  const stepped = kept.get("P");
+  recordStep(kept, "P", A, C);
+  expect("a recorded step leaves the history read before it unchanged", [stepped.spots, stepped.at], [spotsBefore, 0]);
+  expect("the arrays are not shared either", stepped.spots === kept.get("P").spots, false);
 }
 
 if (failures.length) {

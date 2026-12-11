@@ -193,6 +193,23 @@ and 10 px corners on every card and pane:
   Markdown shows formatted, with a **Source** chip to see the text; other
   files show as read-only code with a **Wrap** chip (soft wrap, on by default,
   for every tab). Both choices are remembered.
+  **F12** in a file shown as source searches the repository for the word at
+  the caret (whole word, case-sensitive; letters, digits, `_` and `$`), or
+  for the selected text as written when it is on one line. When exactly one
+  matching line looks like where the name is defined (JS/TS, Dart, PHP,
+  Python, Go, Rust and Kotlin), the file opens there in a kept tab, caret on
+  the name, unless F12 was on that definition itself, which lists its uses.
+  Otherwise the matches take the editor's place: a header with the
+  text, the count, an **Ignored** chip (off for every new search; on, it
+  searches the files Git ignores too) and a ×, then the matching lines
+  grouped by file, definitions first, at most 200. A click on a line opens
+  it the same way; Esc, the × or showing another tab or the tree closes the
+  list. A caret on no word, a selection over lines, no matches and a
+  missing ripgrep each say so there. After the first step, **←** and **→**
+  chips left of Wrap, and Alt-Left and Alt-Right in the editor, go back and
+  forward through the files shown (jumps, tab clicks, tree opens, links)
+  like a browser, up to 50 per repository (or folder, outside one), for as
+  long as Herdr runs.
 - **Changes panel**: the uncommitted files of the focused pane's repository
   with their +/− counts; click one to see its diff. A message and **Commit**
   commit them all.
@@ -266,7 +283,7 @@ and 10 px corners on every card and pane:
     at a time shows in a 14 px window (the pasture's hop trick).
   - Popups: Meadow's own popups open with `frame: "none"` and 6 px more each
     way, and `popupFrame` draws the 2 px border and the hard 2 px shadow.
-  - Glyphs Pixel Operator lacks are replaced, in Pixel only: `↑` `↓` `←` with
+  - Glyphs Pixel Operator lacks are replaced, in Pixel only: `↑` `↓` `←` `→` with
     arrow icons, `⚠` with the warning icon, `»` with the chevron-right icon;
     on the rail `●` becomes the check mark and `·` a 2×2 dot; shortcut hints
     become words (`Ctrl Alt Shift Super Fn`, on macOS `Ctrl Opt Shift Cmd
@@ -361,7 +378,38 @@ and 10 px corners on every card and pane:
     and writes the choice to shared `meadow-files.menu` `{copy, place, path,
     which, at}`, which the panel applies once, when the copy and place are
     its own, releasing the closed tabs' editors. That copy never reads or
-    writes the saved places.
+    writes the saved places. The word search's rules are pure code in
+    `definitions.js` (`isDefinition`, by file extension), `search.js`
+    (`pickSearch`, `searchArgs`, `parseMatches`, `searchFailure`,
+    `listMatches`) and `jumps.js` (`recordStep`, `markSpot`, `stepJump`, `canStep`),
+    none with Herdr imports. F12, `alt-left` and `alt-right` are bound once
+    per VM with `cx.bind_keys` (guard `Symbol.for("meadow-files.keys.v1")`,
+    never while `checking()`) to `meadow_files::find`, `::back` and
+    `::forward` in key context `MeadowFilesCode`, set on a `v_flex` around
+    the `Editor` with `on_action`. The search runs `exec("rg", args, {cwd:
+    root, on})` with exactly `--no-config --no-heading --with-filename
+    --line-number --null --color never --max-columns 300
+    --max-columns-preview --max-count 201 --hidden --no-ignore-dot
+    --no-ignore-parent --glob !.git --case-sensitive`, then `--no-ignore`
+    while Ignored is on, then `--regexp (?:^|[^WORD])NAME(?:[^WORD]|$)` for
+    a word (each `$` escaped) or `--fixed-strings --regexp TEXT` for a
+    selection, then `-- .`. A search from F12 keeps the file shown up to
+    250 ms (`cx.timer.after`) before "Searching…". The results view replaces
+    the `Editor` for the tab it was opened over, holds the keyboard with its
+    own `focus_handle` (`track_focus`, Esc in `on_key_down`), and closes on
+    a jump, another tab, the tree or a place change; an answer for a closed
+    or replaced search is dropped. A jump opens a kept tab through `openTab`
+    with the caret at the line and column (`lineOffset`), the editor
+    focused unless it comes from results that no longer hold the keyboard;
+    a single definition on the line F12 was pressed on lists instead.
+    History is a `globalThis[Symbol.for("meadow-files.jumps.v1")]`
+    `Map` by place key, shared by every copy and never saved. Every change
+    of the shown file records a step (`record`, before the tabs change, with
+    the file left at its caret's line); a step, or closing the file left,
+    gives the spot it stands on that line (`markSpot`). A step to an open
+    tab only shows it and places the caret, no reload. ← and → (ids
+    `files-back`, `files-forward`, kit `arrow-left`/`arrow-right` icons in
+    Pixel) show while the place has one.
   - `meadow-changes` (from `changes`): the same list, diff, commit, folder
     watch, polling and shared repo-status cache. In Pixel: the header, list,
     notes and commit bar get `pixelText`, `ts()` sizes, `rad()` corners and
@@ -473,7 +521,7 @@ and 10 px corners on every card and pane:
   first install the font can show only after one look switch.
 - `herdr-app check` renders Pixel. To check Smooth, set `CHECK_STYLE` to
   `"smooth"` in every `pixel.js` of a scratch copy and check that.
-- Pixel Operator lacks `● ↑ ↓ ← ⚠ ⇧ ⌃ ✓`, so Meadow draws icons in their
+- Pixel Operator lacks `● ↑ ↓ ← → ⚠ ⇧ ⌃ ✓`, so Meadow draws icons in their
   place; user text (names, emoji) falls back to the system font.
 - The toast's outer frame (corners and shadow) is drawn by Herdr, which opens
   it; Meadow squares and borders only the content inside. Herdr also opens
@@ -492,6 +540,23 @@ and 10 px corners on every card and pane:
 - `node scripts/pasture-check.js` prints PASS.
 - `node scripts/toast-check.js` prints PASS.
 - `node scripts/files-check.js` prints PASS.
+- In this repository, in both styles: F12 on `openTab` in
+  `mods/meadow-files/main.js` jumps to `tabs.js` at its `export function
+  openTab`.
+- F12 on `openTab` at its definition in `tabs.js` lists its uses instead of
+  jumping to the same line.
+- F12 on a name used in many places with no single definition lists them
+  grouped by file; a click opens the right line; Esc and × close the list.
+- Selecting `meadow-files.open` and pressing F12 lists its uses.
+- ← and → step through two jumps; a jump after ← drops →.
+- After an F12 jump to file B, a click in B, then a tab click back to file
+  A, ← shows B's tab at the line clicked, with B's scroll kept and no
+  reload.
+- F12 on a term that appears only in files Git ignores shows "No matches"
+  with Ignored off; turning Ignored on lists those files; turning it off
+  again empties the list.
+- With the `rg` call pointed at a program that does not exist, F12 shows
+  "Needs ripgrep (rg)".
 - `node scripts/pixel-check.js` prints PASS, `python3
   mods/meadow-pixel/art-src/build.py --check` exits 0, and `herdr-app check
   mods/meadow-pixel` passes.
@@ -499,7 +564,8 @@ and 10 px corners on every card and pane:
   --print-spec` of `meadow-sidebar`, `meadow-tabs`, `meadow-pane`,
   `meadow-files` (apart from its tab strip, which replaced the ← back button,
   and the tree's scroll handle)
-  and `meadow-toast` equals the one from before Pixel;
+  and `meadow-toast` equals the one from before Pixel (the word search adds
+  nothing to `meadow-files`' first frame, so it still holds);
   `meadow-menu`'s equals the shipped `menu`'s (props stubbed for a tab, a
   pane, a space and none), `meadow-new-menu`'s the shipped `new-menu`'s,
   `meadow-changes`'s the shipped `changes`'s, and

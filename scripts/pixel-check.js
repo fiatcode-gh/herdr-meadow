@@ -27,7 +27,7 @@ const failures = [];
 const fail = (what) => failures.push(what);
 
 const INVENTORY = [
-  "arrow-down", "arrow-left", "arrow-up", "branch", "changes", "check", "chevron-down",
+  "arrow-down", "arrow-left", "arrow-right", "arrow-up", "branch", "changes", "check", "chevron-down",
   "chevron-right", "circle-check", "clock", "close", "file", "folder", "git-branch", "layers",
   "minus", "monitor", "pin", "pin-off", "plus", "search", "server", "settings", "sidebar",
   "split-down", "split-right", "square", "square-pen", "terminal", "unzoom", "warning", "win-close",
