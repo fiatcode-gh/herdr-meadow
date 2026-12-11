@@ -169,7 +169,8 @@ and 10 px corners on every card and pane:
   archives, PDFs and remote paths go to the usual opener.
 - **Notifications**: Herdr's toasts, bottom right. While the window isn't
   active, each one also goes to the desktop through `notify-send`, with no
-  button.
+  button. A notification about an agent shows its creature (32 px), in the
+  pose the strip shows for its state, in the toast and on the desktop.
 - **Options** (Settings > Look): Style (Pixel / Smooth), Sidebar button (fold
   to rail / hide), Space marks (letter / colour), Helpers (shown / folded),
   Creatures (hides the strip and its gap), Weather (no weather and no requests
@@ -276,7 +277,12 @@ and 10 px corners on every card and pane:
     and not `checking()`, `exec("notify-send", ["--app-name=Herdr",
     "--urgency=…", "--", title, body])`, its rejection ignored. No `--action`:
     on Wayland Herdr can't take the activation token, so a button could not
-    bring it forward.
+    bring it forward. `creature.js` `creatureArt(action, shared("pasture.species"),
+    agents())`: when the action is `agent.focus {terminal}` and the pasture
+    has a species for that address, `mods/pasture/art/<species>-<pose>.svg`
+    (blocked stand, done sit, working walk-a, idle sleep, else stand); the
+    toast draws it 32 × 32 in place of the icon or dot, and `notify-send`
+    gets `--icon=<appHome()>/<that path>`. Otherwise null and nothing changes.
   - `meadow-menu` (from `menu`): the tab bar opens it on a tab right-click
     (`{tab: "tab", target: {id, space}}`; in Pixel `popupSize(220, 116)`,
     frame none), and the layout's `terminal_menu` makes Herdr open it on a
@@ -302,7 +308,9 @@ and 10 px corners on every card and pane:
     `settings().zoom`, `readTextFile(appHome() + "/pasture.json")`,
     `fetch("https://api.open-meteo.com/v1/forecast?latitude=…&longitude=…&current=weather_code&timezone=auto")`,
     `run("agent.focus", {terminal})`, `localStorage` for species, resting
-    spots and the last weather.
+    spots and the last weather; the species also go to shared
+    `pasture.species` `{ [address]: species }` at start and on each new
+    agent, for `meadow-toast`.
   - `resize`: a popup overlay (`overlay` in `mod.json`) that focuses its own
     handle and runs `pane.resize {direction, px}` on keys.
 - Shipped mods it uses as they are: `changes` (in the panel), `worktree` and
@@ -385,6 +393,7 @@ and 10 px corners on every card and pane:
   `layout.switch {name: "meadow"}` shows it and `herdr-app status` has no
   errors.
 - `node scripts/pasture-check.js` prints PASS.
+- `node scripts/toast-check.js` prints PASS.
 - `node scripts/pixel-check.js` prints PASS, `python3
   mods/meadow-pixel/art-src/build.py --check` exits 0, and `herdr-app check
   mods/meadow-pixel` passes.
@@ -425,3 +434,4 @@ and 10 px corners on every card and pane:
   shows a notification; closing the space removes its entry and file.
 - With the window in the background, a finished agent also shows a desktop
   notification, with no button; with the window in front, only the toast.
+  Both show the agent's creature, sitting.

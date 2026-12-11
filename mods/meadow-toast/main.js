@@ -5,20 +5,28 @@
 // desktop (notify-send), so it shows in one place only: the toast while Herdr is in
 // front, the desktop while it isn't. The desktop one has no button: on Wayland Herdr
 // can't take the activation token a click would hand it, so it couldn't come forward.
+// An agent's notification shows its pasture creature in both (creature.js).
 
 import { View, div, image } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { checking, exec, props, closeOverlay, run, theme, window } from "herdr";
+import { agents, appHome, checking, exec, props, closeOverlay, run, shared, theme, window } from "herdr";
 import { pixel, pixelText, ts, rad, BORDER } from "./pixel.js";
+import { creatureArt } from "./creature.js";
 
 const DOT = { error: "blocked", warning: "working", success: "done", info: "accent" };
 const URGENCY = { error: "critical", warning: "normal", success: "normal", info: "low" };
+const CREATURE = 32; // 16x16 art at 2 px per art pixel, as on the pasture
+
+const creature = (p) => creatureArt(p.action, shared("pasture.species"), agents());
 
 export default class Toast extends View {
   init() {
     if (checking() || window()?.active !== false) return;
     const p = props() ?? {};
-    const args = ["--app-name=Herdr", `--urgency=${URGENCY[p.level] ?? "normal"}`, "--", p.title ?? "Herdr"];
+    const art = creature(p);
+    const args = ["--app-name=Herdr", `--urgency=${URGENCY[p.level] ?? "normal"}`];
+    if (art) args.push(`--icon=${appHome()}/${art}`);
+    args.push("--", p.title ?? "Herdr");
     if (p.body) args.push(p.body);
     // Rejects without notify-send (macOS, Windows, a minimal Linux): only the toast shows then.
     exec("notify-send", args).catch(() => {});
@@ -28,6 +36,7 @@ export default class Toast extends View {
     const t = theme();
     const P = pixel();
     const p = props() ?? {};
+    const art = creature(p);
     const login = /^([a-z0-9][a-z0-9_.-]{0,31}) needs login; run hc machine login \1$/.exec(p.body ?? "");
     const command = login ? `hc machine login ${login[1]}` : null;
     const text = (value) => p.fitHeight
@@ -48,7 +57,9 @@ export default class Toast extends View {
         if (p.action?.name) run(p.action.name, p.action.args ?? {});
         closeOverlay(p.overlay);
       })
-      .child(p.icon ? image(p.icon).w(18).h(18).flex_none() : div().size(8).rounded(rad(4)).flex_none().bg(t[DOT[p.level] ?? "accent"]))
+      .child(art ? image(art).w(CREATURE).h(CREATURE).flex_none()
+        : p.icon ? image(p.icon).w(18).h(18).flex_none()
+        : div().size(8).rounded(rad(4)).flex_none().bg(t[DOT[p.level] ?? "accent"]))
       .child(
         v_flex()
           .flex_1()

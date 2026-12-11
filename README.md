@@ -33,7 +33,7 @@ so Meadow reads the same with red-green colour blindness.
 | `mods/meadow-tabs` | tab bar with the same status marks (from `sheet-tabs`) |
 | `mods/meadow-pane` | pane header with a divider line (from `sheet-pane`) |
 | `mods/meadow-files` | Files panel: Wrap toggle, Markdown shown formatted with a Source button, and ctrl-click on a file path in a terminal opens it here at its line (from `files`) |
-| `mods/meadow-toast` | notifications that also go to the desktop while Herdr is in the background (from `toast`) |
+| `mods/meadow-toast` | notifications that also go to the desktop while Herdr is in the background, with the agent's creature as their picture (from `toast`) |
 | `mods/meadow-menu` | the tab and terminal right-click menus, in the pixel style too (from `menu`) |
 | `mods/meadow-new-menu` | the tab bar's + menu: a terminal, an agent, a space or a worktree, in the pixel style too (from `new-menu`) |
 | `mods/pasture` | the creature strip, its pixel art (`art/`) and the art's source (`art-src/`) |
@@ -42,6 +42,7 @@ so Meadow reads the same with red-green colour blindness.
 | `upstream/`, `scripts/upstream-merge.sh` | the Herdr files the `meadow-*` mods were cloned from, and a script to merge Herdr's later changes into them |
 | `scripts/pasture-check.js` | checks the pasture's walk and hops the way Herdr plays them: each walk stays in its lane and under its speed, no two walkers alike, never two creatures in the air, greetings and cheers played once and in time (`node scripts/pasture-check.js`) |
 | `scripts/pixel-check.js` | checks the pixel kit: every `pixel.js` copy is the same, the fonts are the bundled ones, the icons are all there and drawn on the 7×7 grid in one colour, every icon the mods name exists, and the Style option in `meadow.json` patches only what it may (`node scripts/pixel-check.js`) |
+| `scripts/toast-check.js` | checks which picture a notification gets: an agent's creature in the pose of its state, and that picture exists (`node scripts/toast-check.js`) |
 | `RECIPE.md` | the brief to build Meadow from scratch |
 
 What the mods reach outside Herdr:
@@ -123,6 +124,11 @@ notification to the desktop with `notify-send` from libnotify (KDE Plasma shows
 them), so you see it in one place: the toast while Herdr is in front, the
 desktop while it isn't. The desktop notification has no button. Without
 `notify-send` (macOS, Windows, a minimal Linux) only the in-window toast shows.
+
+A notification about an agent shows that agent's pasture creature, in the
+toast and on the desktop (`notify-send --icon`): standing when it needs you,
+sitting when it's done. An agent with no creature yet, or any other
+notification, keeps the usual icon.
 
 ## Update
 

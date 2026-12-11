@@ -21,7 +21,7 @@
 // stops while the window is hidden or the strip is switched off.
 
 import { View, div, image, PathBuilder, Background } from "gpui-kit";
-import { agents, spaces, run, theme, settings, checking, layoutOptions, readTextFile, appHome, window as appWindow } from "herdr";
+import { agents, spaces, run, theme, settings, checking, layoutOptions, readTextFile, appHome, setShared, window as appWindow } from "herdr";
 import { hash } from "./hash.js";
 import { walkRungs, walkSwing, WALK_EASING } from "./walk.js";
 import { hopSlots, airFrames, AIR_TEXT, AIR_LINES, FRAME_MS, ROUND_TEXT, ROUND_MS, ROUNDS, cheerSlot, beat, queueCheers } from "./hops.js";
@@ -138,6 +138,8 @@ export default class Pasture extends View {
     this.rungs = new Map();  // address -> its walk's rung last render (see walkRungs)
     this.born = Date.now();
     if (checking()) return;
+    // Notifications (meadow-toast) show an agent's creature; they read the species from here.
+    setShared("pasture.species", Object.fromEntries(this.species));
     this.startClock(cx);
     cx.spawn(async (cx) => {
       this.place = await this.readPlace();
@@ -303,6 +305,7 @@ export default class Pasture extends View {
       for (const address of [...this.species.keys()]) if (!here.has(address)) this.species.delete(address);
     }
     localStorage.setItem("species", JSON.stringify([...this.species]));
+    setShared("pasture.species", Object.fromEntries(this.species));
   }
 
   render(cx) {
