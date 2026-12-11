@@ -82,8 +82,8 @@ const luminance = hex => {
 };
 const letterMark = (name, fill, size, text) => h_flex().size(size).flex_none().rounded(rad(5)).bg(fill)
   .items_center().justify_center().text_size(text).font_bold().when(pixel(), markText)
-  // A two-line row's 32 px mark: the letter at 24 px, three screen pixels per font pixel.
-  .when(pixel() && size >= 32, el => el.text_size(24).line_height("24px"))
+  // A two-line row's 28 px mark: the letter at 24 px, three screen pixels per font pixel.
+  .when(pixel() && size >= 28, el => el.text_size(24).line_height("24px"))
   // White on the strong colors; on a custom color, whichever of white or near-black reads better.
   .text_color(/^#[0-9a-f]{6}$/i.test(fill) && !Object.values(STRONG).includes(fill) && luminance(fill) > 0.18 ? "#1b1b1b" : "#ffffff")
   .child(EMOJI.exec(name)?.[0] ?? ([...name][0]?.toUpperCase() ?? "?"));
@@ -689,9 +689,9 @@ export class SpaceList {
           .gap(9)
           .items_center()
           .when(Boolean(tree), el => el.pl(22).child(iconFor("workspace-chrome", "branch", 13).flex_none().text_color(t.dim)))
-          .when(!tree && letters, el => el.child(withPicture(picture, P ? 32 : 18, fill, letterMark(w.name, fill, P ? 32 : 18, 10.5))))
-          .when(!tree && !letters, el => el.child(h_flex().w(P ? 32 : 15).flex_none().items_center().justify_center()
-            .child(withPicture(picture, P ? 32 : 15, fill, emoji ? div().text_size(ts(13)).child(emoji) : div().size(P ? 12 : 9).rounded(rad(3)).bg(fill)))))
+          .when(!tree && letters, el => el.child(withPicture(picture, P ? 28 : 18, fill, letterMark(w.name, fill, P ? 28 : 18, 10.5))))
+          .when(!tree && !letters, el => el.child(h_flex().w(P ? 28 : 15).flex_none().items_center().justify_center()
+            .child(withPicture(picture, P ? 28 : 15, fill, emoji ? div().text_size(ts(13)).child(emoji) : div().size(P ? 12 : 9).rounded(rad(3)).bg(fill)))))
           .when(!(P && !tree), el => el
             .child(div().flex_initial().min_w(SIDE_MIN).truncate().text_color(on ? t.foreground : t.muted).child(emoji && !tree ? w.name.slice(emoji.length).trimStart() : w.name))
             .child(g ? this.gitTail(g, tree, w.name, t) : div().flex_1()))
