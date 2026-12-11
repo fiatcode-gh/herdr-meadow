@@ -400,5 +400,6 @@
     "meadow-files"
   ],
   "window_blur": false,
-  "toast": "meadow-toast"
+  "toast": "meadow-toast",
+  "terminal_menu": "meadow-menu"
 }

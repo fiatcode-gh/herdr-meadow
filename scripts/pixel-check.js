@@ -1,6 +1,7 @@
 // Checks Meadow's pixel kit (`mods/meadow-pixel/`), the assets and shared code the Pixel
 // style draws with:
-//   - copies: every `mods/*/pixel.js` is byte-identical to `mods/meadow-pixel/pixel.js`
+//   - copies: each Meadow mod that draws Pixel (`COPIES`) has a `pixel.js`, and every
+//     `mods/*/pixel.js` is byte-identical to `mods/meadow-pixel/pixel.js`
 //     (a mod can't import from another mod's folder, so each keeps a copy);
 //   - fonts: `fonts/` holds exactly the bundled Pixel Operator files, pinned by sha256;
 //   - manifest: `icons.js` lists the icon inventory and the marks, and `icons/` holds
@@ -29,10 +30,11 @@ const INVENTORY = [
   "arrow-down", "arrow-left", "arrow-up", "branch", "changes", "check", "chevron-down",
   "chevron-right", "circle-check", "clock", "close", "file", "folder", "git-branch", "layers",
   "minus", "monitor", "pin", "pin-off", "plus", "search", "server", "settings", "sidebar",
-  "split-down", "split-right", "square", "square-pen", "unzoom", "warning", "win-close",
+  "split-down", "split-right", "square", "square-pen", "terminal", "unzoom", "warning", "win-close",
   "win-max", "win-min", "win-restore", "x", "zoom",
 ];
 const MARK_NAMES = ["mark-blocked", "mark-idle"];
+const COPIES = ["meadow-files", "meadow-menu", "meadow-pane", "meadow-sidebar", "meadow-tabs", "meadow-toast"];
 const FONTS = {
   "PixelOperator.ttf": "8d805274eaf227855147153182a96a86ff395ddbc7d2d378095af8831b764a3e",
   "PixelOperator-Bold.ttf": "c1963fa21043a357212e0a9e8ae1986bc375c1759e68bd3533c4f71b164614b0",
@@ -55,6 +57,7 @@ function copies() {
   const original = `${KIT}/pixel.js`;
   if (!existsSync(original)) return fail("copies: mods/meadow-pixel/pixel.js is missing");
   const text = readFileSync(original);
+  for (const mod of COPIES) if (!existsSync(`${MODS}/${mod}/pixel.js`)) fail(`copies: mods/${mod}/pixel.js is missing`);
   for (const mod of list(MODS)) {
     const copy = `${MODS}/${mod}/pixel.js`;
     if (mod === "meadow-pixel" || !existsSync(copy)) continue;
