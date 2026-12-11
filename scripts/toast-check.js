@@ -2,13 +2,17 @@
 // an agent's notification shows its pasture creature, in the pose the strip
 // shows for its state, and every such picture exists; any other notification,
 // or an agent with no creature yet, keeps the toast's usual icon.
+// The desktop draws an SVG icon at the size written in the file and then
+// scales that image up smoothly (seen on KDE Plasma), so each picture must
+// declare a size at least as large as a notification icon (SHARP) to stay crisp.
 //
 // Run: node scripts/toast-check.js   (exit 0 and PASS when every check holds)
 
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { creatureArt } from "../mods/meadow-toast/creature.js";
 
+const SHARP = 128;
 const root = fileURLToPath(new URL("..", import.meta.url));
 const focus = (terminal) => ({ name: "agent.focus", args: { terminal } });
 const agent = (address, status) => ({ address, status });
@@ -31,7 +35,12 @@ expect("action that is not about an agent", creatureArt({ name: "space.new", arg
 for (const kind of ["puff", "capling", "noodle", "wisp", "nook", "sprig", "flap"]) {
   for (const status of ["working", "blocked", "done", "idle", "unknown"]) {
     const art = creatureArt(focus("t9"), { t9: kind }, [agent("t9", status)]);
-    if (!existsSync(`${root}${art}`)) failures.push(`${kind} ${status}: ${art} does not exist`);
+    if (!existsSync(`${root}${art}`)) {
+      failures.push(`${kind} ${status}: ${art} does not exist`);
+      continue;
+    }
+    const size = /<svg[^>]* width="(\d+)" height="(\d+)"/.exec(readFileSync(`${root}${art}`, "utf8"));
+    if (!size || Math.min(+size[1], +size[2]) < SHARP) failures.push(`${kind} ${status}: ${art} declares ${size ? `${size[1]}x${size[2]}` : "no size"}, under ${SHARP} px`);
   }
 }
 

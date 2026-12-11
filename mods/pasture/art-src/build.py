@@ -29,6 +29,7 @@ PALETTE = sprites.PALETTE
 NO_OUTLINE = set("k_")  # '_' = ground shadow, drawn without outline
 SHADOW_ALIAS = {"_": "#6b7280"}
 CANVAS = 16
+DECLARED = 16  # declared SVG px per art px (see to_svg)
 
 
 def expand(rows, width):
@@ -116,8 +117,11 @@ def to_svg(grid):
                 run += 1
             rects.append(f'<rect x="{x}" y="{y}" width="{run}" height="1" fill="{colour(c)}"/>')
             x += run
+    # The declared size is what a desktop notification draws the SVG at before
+    # scaling it smoothly to its icon size (KDE Plasma), so declare it large;
+    # the mods always set an image's size themselves.
     return (
-        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}" width="{w}" height="{h}" '
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}" width="{w * DECLARED}" height="{h * DECLARED}" '
         f'shape-rendering="crispEdges">' + "".join(rects) + "</svg>\n"
     )
 
