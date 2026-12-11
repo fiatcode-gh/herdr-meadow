@@ -69,8 +69,10 @@ export const popupSize = (width, height) => (pixel()
   ? { width: width + 2 * BORDER + SHADOW, height: height + 2 * BORDER + SHADOW, frame: "none" }
   : { width, height });
 
-/** A popup's content in Pixel: square, a 2 px border, a hard 2 px shadow down and right. */
-export const popupFrame = (t, content) => div().size_full().relative()
+/** A popup's content in Pixel: square, a 2 px border, a hard 2 px shadow down and right.
+ *  The box stays in normal flow (only the shadow is absolute): a popup whose content is all
+ *  absolute has no size and shows nothing. */
+export const popupFrame = (t, content) => div().size_full().relative().pr(SHADOW).pb(SHADOW)
   .child(div().absolute().left(SHADOW).top(SHADOW).right(0).bottom(0).bg(t.canvas))
-  .child(div().absolute().left(0).top(0).right(SHADOW).bottom(SHADOW).flex().flex_col()
+  .child(div().size_full().flex().flex_col()
     .bg(t.popover).border(BORDER).border_color(t.border).child(content));
