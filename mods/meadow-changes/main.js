@@ -4,7 +4,9 @@ import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, setting
 import { pixel, pixelText, ts, rad, BORDER, CLEAR } from "./pixel.js";
 
 // The panels share data in one VM, but their host tasks belong to separate copies.
-const scans = globalThis[Symbol.for("herdr.repoStatus.v2")] ??= new Map();
+// Shared with meadow-files, which runs the same arguments (STATUS_ARGS in its tree.js), so both
+// change together; its --ignored=matching is for the Files tree, and Changes drops those "!!" entries.
+const scans = globalThis[Symbol.for("meadow.repoStatus.v1")] ??= new Map();
 
 async function repoStatus(root, on, { after, visiting, urgent, allowInactive }, cx, current) {
   const repo = JSON.stringify([on, root]), now = Date.now();
@@ -24,7 +26,7 @@ async function repoStatus(root, on, { after, visiting, urgent, allowInactive }, 
         if (!allowInactive && window()?.active === false) return;
         next.started = Date.now();
         try {
-          next.status = await exec("git", ["--no-optional-locks", "-c", "core.fsmonitor=false", "status", "--porcelain=v1", "-z", "--no-renames", "--untracked-files=all"], { cwd: root, on });
+          next.status = await exec("git", ["--no-optional-locks", "-c", "core.fsmonitor=false", "status", "--porcelain=v1", "-z", "--no-renames", "--untracked-files=all", "--ignored=matching"], { cwd: root, on });
         } catch (error) {
           next.error = error;
         } finally {
@@ -189,7 +191,7 @@ export default class Changes extends View {
         if (scan.error) throw scan.error;
         if (status.code !== 0) throw new Error(status.stderr);
         if (request.urgent && request.after > started) context.catchUp = true;
-        const entries = status.stdout.split("\0").filter(Boolean), shown = entries.slice(0, 1000);
+        const entries = status.stdout.split("\0").filter(entry => entry && !entry.startsWith("!!")), shown = entries.slice(0, 1000);
         const tracked = shown.some(entry => !entry.startsWith("??"));
         const hasHead = tracked && (await git(["rev-parse", "--verify", "HEAD"])).code === 0;
         const stats = {};

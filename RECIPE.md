@@ -189,7 +189,11 @@ and 10 px corners on every card and pane:
   panel; a terminal in another repository brings that one's tree and tabs.
   Each repository (per machine, the same in every space) keeps its open tree
   folders and its tabs, in their order, across restarts, for the 64 most
-  recently visited.
+  recently visited. Files and folders Git ignores show dimmed in the tree,
+  and so do folders that ignore themselves with their own `.gitignore`
+  (`.venv`, `.pytest_cache`), with everything inside them; any other folder
+  stays bright even when all it holds is ignored, and untracked files keep
+  their green A.
   Markdown shows formatted, with a **Source** chip to see the text; other
   files show as read-only code with a **Wrap** chip (soft wrap, on by default,
   for every tab). Both choices are remembered.
@@ -351,7 +355,15 @@ and 10 px corners on every card and pane:
     folder answered before, or under a known top, is placed at once (Git
     then confirms a guess), any other waits for Git with the panel left as
     it is, and only a different place switches it. Each refresh asks Git
-    again, and `git status` in the top folder gives the change marks. The saved places live in
+    again, and `git status` in the top folder gives the change marks and the
+    ignored paths (`STATUS_ARGS` and `readStatus` in `tree.js`):
+    `--ignored=matching` reports an ignored folder as one entry and does not
+    walk it, a folder whose own `.gitignore` Git reports ignored is counted as
+    ignored too, and ignored entries do not count toward the 5,000 marks.
+    `walkTree` in `tree.js` lists the tree's rows and carries the dim down to
+    everything inside an ignored folder. The scan is shared with
+    `meadow-changes` under `meadow.repoStatus.v1` (both run the same
+    arguments), which drops the ignored entries. The saved places live in
     `localStorage` `places` (`readPlaces`, `savePlace`, `writePlaces`,
     `placeIn` in `places.js`: at most 64, the least recently visited dropped,
     a place with nothing open not kept, unreadable data ignored), read in
@@ -660,6 +672,12 @@ and 10 px corners on every card and pane:
   least recently used, × and a middle-click close tabs, switching tabs keeps
   each one's scroll and Markdown view, and leaving a folder and coming back
   brings its tabs back.
+- In both styles, in a repository with an ignored `node_modules/` and a
+  `.venv/` holding its own `.gitignore` of `*`: both folders show dimmed
+  (name and icon) and, opened, so does everything in them; a folder that only
+  holds ignored files but no ignored `.gitignore` of its own does not;
+  tracked rows and their marks look as before; an untracked file shows its
+  green A at full brightness; the Changes panel lists no ignored file.
 - With a PNG chosen for one space and an SVG for another, both show in the
   list and on the rail, with Space marks on letter and on colour. A second
   pick leaves one file for that space in `space-icons/`; Remove icon brings

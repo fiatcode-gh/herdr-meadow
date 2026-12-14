@@ -28,7 +28,12 @@
 // steps join the history by VS Code's rule (`recordFind`: the caret before
 // the step, then the match, each 10 lines or more from the current spot is a
 // new step, nearer replaces it, another file always adds), and the box steps
-// from the editor's selection (`nextMatch`).
+// from the editor's selection (`nextMatch`); and the tree (`tree.js`) reads
+// Git's status into change marks and ignored paths, at most 5,000 marks with
+// ignored entries not counted, and dims a row Git ignores, a folder whose own
+// `.gitignore` Git ignores (`.venv`, `.pytest_cache`), and every row inside
+// either, but not another folder that only holds ignored files (checked
+// against real Git in a scratch repository).
 //
 // Run: node scripts/files-check.js   (exit 0 and PASS when every check holds)
 
@@ -38,6 +43,11 @@ import { WORD, languageOf, isDefinition } from "../mods/meadow-files/definitions
 import { MAX_MATCHES, NO_WORD, ONE_LINE, NEEDS_RG, pickSearch, lineAt, lineOffset, matchColumn, searchArgs, parseMatches, searchFailure, listMatches, countText } from "../mods/meadow-files/search.js";
 import { MAX_STEPS, FIND_LINES, recordStep, markSpot, stepJump, canStep, recordFind } from "../mods/meadow-files/jumps.js";
 import { NO_MATCHES, findMatches, firstAtOrAfter, stepMatch, nextMatch, findLabel } from "../mods/meadow-files/find.js";
+import { STATUS_ARGS, readStatus, walkTree } from "../mods/meadow-files/tree.js";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 const failures = [];
 const expect = (what, got, want) => {
@@ -945,6 +955,106 @@ expect("a null entry is dropped without throwing, the other places kept", [...re
     labels.push(findLabel("aa", at, walk.length));
   }
   expect("walk aa in aaa", [walk, labels], [[0, 1], ["1 of 2", "2 of 2", "1 of 2", "2 of 2"]]);
+}
+
+// The tree: change marks, ignored paths and dimmed rows
+{
+  // A listing from { folder: [name or name + "/" for a folder] }.
+  const listing = (folders) => new Map(Object.entries(folders).map(([folder, names]) =>
+    [folder, names.map((name) => name.endsWith("/") ? { name: name.slice(0, -1), dir: true } : { name, dir: false })]));
+  const visits = (entries, folders, ignored, total) => {
+    const seen = [];
+    walkTree(entries, folders, ignored, total, (path, entry, depth, open, dim) => seen.push([path, depth, dim]));
+    return seen;
+  };
+
+  // Git sees only this scratch repository: no user, global or system config or excludes.
+  const dir = mkdtempSync(join(tmpdir(), "files-check-"));
+  const env = { PATH: process.env.PATH, HOME: dir, XDG_CONFIG_HOME: dir, GIT_CONFIG_NOSYSTEM: "1" };
+  const git = (args) => spawnSync("git", args, { cwd: dir, env, encoding: "utf8" });
+  const file = (path, text = "x\n") => {
+    mkdirSync(join(dir, path, ".."), { recursive: true });
+    writeFileSync(join(dir, path), text);
+  };
+  let status = null;
+  try {
+    git(["init", "-q"]);
+    file(".gitignore", "node_modules/\n*.log\n");
+    file("node_modules/m/i.js");
+    file("src/a.js");
+    git(["add", "src/a.js"]);
+    file("src/new.js");
+    file("src/x.log");
+    file(".venv/.gitignore", "*\n");
+    file(".venv/lib/p.py");
+    file("pkg/sub/.pytest_cache/.gitignore", "*\n");
+    file("pkg/sub/.pytest_cache/v/c");
+    file("pkg/sub/t.py");
+    file("logs/a.log");
+    file("cache/.gitignore", "*\n!.gitignore\n");
+    file("cache/data");
+    const run = git(STATUS_ARGS);
+    if (run.status !== 0) failures.push(`git ${STATUS_ARGS.join(" ")} failed: ${run.stderr || run.error}`);
+    else status = readStatus(run.stdout, 5000);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+
+  if (status) {
+    const { marks, ignored } = status;
+    expect("real Git: the ignored paths, self-ignoring folders included", [...ignored].sort(),
+      [".venv", ".venv/.gitignore", ".venv/lib", "cache/data", "logs/a.log", "node_modules", "pkg/sub/.pytest_cache", "pkg/sub/.pytest_cache/.gitignore", "pkg/sub/.pytest_cache/v", "src/x.log"]);
+    expect("real Git: the change marks", Object.entries(marks).sort(),
+      [[".gitignore", "A"], ["cache/.gitignore", "A"], ["pkg/sub/t.py", "A"], ["src/a.js", "A"], ["src/new.js", "A"]]);
+
+    const entries = listing({
+      "": [".venv/", "cache/", "logs/", "node_modules/", "pkg/", "src/", ".gitignore"],
+      ".venv": ["lib/", ".gitignore"], ".venv/lib": ["p.py"],
+      "cache": [".gitignore", "data"], "logs": ["a.log"],
+      "node_modules": ["m/"], "node_modules/m": ["i.js"],
+      "pkg": ["sub/"], "pkg/sub": [".pytest_cache/", "t.py"],
+      "pkg/sub/.pytest_cache": ["v/", ".gitignore"], "pkg/sub/.pytest_cache/v": ["c"],
+      "src": ["a.js", "new.js", "x.log"],
+    });
+    const rows = visits(entries, new Set(entries.keys()), ignored, 5000);
+    const dim = (...paths) => paths.map((path) => rows.find((row) => row[0] === path)?.[2]);
+    expect("an ignored file dims", dim("src/x.log", "src/a.js"), [true, false]);
+    expect("an ignored folder and the files under it dim, at any depth", dim("node_modules", "node_modules/m", "node_modules/m/i.js"), [true, true, true]);
+    expect("a self-ignoring folder (its own .gitignore ignored) and the files under it dim",
+      dim(".venv", ".venv/lib", ".venv/lib/p.py", ".venv/.gitignore"), [true, true, true, true]);
+    expect("a self-ignoring folder deeper in the tree dims, its parents do not",
+      dim("pkg/sub/.pytest_cache", "pkg/sub/.pytest_cache/v", "pkg/sub/.pytest_cache/v/c", "pkg/sub/.pytest_cache/.gitignore", "pkg", "pkg/sub", "pkg/sub/t.py"),
+      [true, true, true, true, false, false, false]);
+    expect("a folder whose .gitignore is not ignored and holds only ignored files does not dim",
+      dim("cache", "cache/.gitignore", "cache/data"), [false, false, true]);
+    expect("a folder with no .gitignore holding only ignored files does not dim", dim("logs", "logs/a.log"), [false, true]);
+    expect("an untracked file keeps A and does not dim", [marks["src/new.js"], ...dim("src/new.js")], ["A", false]);
+    expect("the rows of the repository, in order", rows, [
+      [".venv", 0, true], [".venv/lib", 1, true], [".venv/lib/p.py", 2, true], [".venv/.gitignore", 1, true],
+      ["cache", 0, false], ["cache/.gitignore", 1, false], ["cache/data", 1, true],
+      ["logs", 0, false], ["logs/a.log", 1, true],
+      ["node_modules", 0, true], ["node_modules/m", 1, true], ["node_modules/m/i.js", 2, true],
+      ["pkg", 0, false], ["pkg/sub", 1, false], ["pkg/sub/.pytest_cache", 2, true],
+      ["pkg/sub/.pytest_cache/v", 3, true], ["pkg/sub/.pytest_cache/v/c", 4, true],
+      ["pkg/sub/.pytest_cache/.gitignore", 3, true], ["pkg/sub/t.py", 2, false],
+      ["src", 0, false], ["src/a.js", 1, false], ["src/new.js", 1, false], ["src/x.log", 1, true], [".gitignore", 0, false],
+    ]);
+  }
+
+  // Git lists ignored entries last, so one also follows the capped marks: reading goes on past the cap.
+  const many = readStatus([...Array.from({ length: 6 }, (_, i) => `!! dep/f${i}.js`), " M src/a.js", "?? src/b.js", " D src/c.js", "!! dist/"].join("\0") + "\0", 2);
+  expect("many ignored entries keep the change marks", [many.marks, many.ignored.size, many.ignored.has("dist")], [{ "src/a.js": "M", "src/b.js": "A" }, 7, true]);
+
+  expect("the mark letters",
+    readStatus(["UU u.js", "AA aa.js", " D d.js", "D  d2.js", "AM am.js", "MD md.js", " M m.js", "?? n.js"].join("\0") + "\0", 5000).marks,
+    { "u.js": "U", "aa.js": "A", "d.js": "D", "d2.js": "D", "am.js": "A", "md.js": "D", "m.js": "M", "n.js": "A" });
+
+  const small = listing({ "": ["a/", "b", "c"], "a": ["x"] });
+  expect("the row cap stops the tree", visits(small, new Set(["a"]), new Set(), 2), [["a", 0, false], ["a/x", 1, false]]);
+  expect("a closed folder is not walked", visits(small, new Set(), new Set(), 5000), [["a", 0, false], ["b", 0, false], ["c", 0, false]]);
+
+  expect("a top-level or folder-named .gitignore adds no folder",
+    [...readStatus("!! .gitignore\0!! d/.gitignore/\0", 5000).ignored].sort(), [".gitignore", "d/.gitignore"]);
 }
 
 if (failures.length) {

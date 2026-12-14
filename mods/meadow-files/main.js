@@ -8,6 +8,7 @@ import { placeIn, savePlace, readPlaces, writePlaces, knownTop, rememberTop } fr
 import { pickSearch, lineAt, lineOffset, matchColumn, searchArgs, parseMatches, searchFailure, listMatches, countText, MAX_MATCHES } from "./search.js";
 import { recordStep, markSpot, stepJump, canStep, recordFind } from "./jumps.js";
 import { findMatches, firstAtOrAfter, nextMatch, findLabel } from "./find.js";
+import { STATUS_ARGS, readStatus, walkTree } from "./tree.js";
 
 // Shared key link.js writes to ask this panel to open a file: { path, line, at }.
 const OPEN = "meadow-files.open";
@@ -54,7 +55,9 @@ const KEYS = [
 const jumps = globalThis[Symbol.for("meadow-files.jumps.v1")] ??= new Map();
 
 // The panels share data in one VM, but their host tasks belong to separate copies.
-const scans = globalThis[Symbol.for("herdr.repoStatus.v2")] ??= new Map();
+// Shared with meadow-changes, which runs the same arguments (STATUS_ARGS here; a mod cannot
+// import another mod's file), so both change together.
+const scans = globalThis[Symbol.for("meadow.repoStatus.v1")] ??= new Map();
 
 async function repoStatus(root, on, { after, visiting, urgent, allowInactive }, cx, current) {
   const repo = JSON.stringify([on, root]), now = Date.now();
@@ -74,7 +77,7 @@ async function repoStatus(root, on, { after, visiting, urgent, allowInactive }, 
         if (!allowInactive && window()?.active === false) return;
         next.started = Date.now();
         try {
-          next.status = await exec("git", ["--no-optional-locks", "-c", "core.fsmonitor=false", "status", "--porcelain=v1", "-z", "--no-renames", "--untracked-files=all"], { cwd: root, on });
+          next.status = await exec("git", STATUS_ARGS, { cwd: root, on });
         } catch (error) {
           next.error = error;
         } finally {
@@ -191,7 +194,7 @@ export default class Files extends View {
     // keyboard; the match cache for that view's editor (null, null, [] while closed or after its
     // editor is dropped); the current match in `starts` and where it starts (-1 none).
     this.finds = new Map();
-    this.entries = new Map(); this.folders = new Set(); this.pending = new Set(); this.marks = {};
+    this.entries = new Map(); this.folders = new Set(); this.pending = new Set(); this.marks = {}; this.ignored = new Set(); // Git's ignored paths (see tree.js)
     this.openedAt = shared(OPEN)?.at; // a request from before this copy started is stale
     this.menuAt = shared(MENU)?.at; // likewise a menu choice
     this.locate(cx);
@@ -285,7 +288,7 @@ export default class Files extends View {
     for (const path of [...this.views.keys()]) this.drop(path);
     const saved = placeIn(this.places, next);
     this.context = { key: next, at, cwd, root, on, dirtyAt: 0 }; this.root = root; this.on = on; this.entries = new Map(); this.folders = new Set(saved.folders);
-    this.pending = new Set(); this.marks = {}; this.error = null; this.limited = false;
+    this.pending = new Set(); this.marks = {}; this.ignored = new Set(); this.error = null; this.limited = false;
     this.loading = false; this.held = null; this.revealed = undefined; // a new strip: show its tab
     this.tabs = saved.tabs;
     // Tabs closed by another copy since forget their find boxes.
@@ -308,7 +311,8 @@ export default class Files extends View {
     if (changed && !checking()) localStorage.setItem("places", writePlaces(this.places));
   }
 
-  // Lists the place's tree again and reads its change marks; `visiting`: the place was just entered.
+  // Lists the place's tree again and reads its change marks and the paths Git ignores; `visiting`:
+  // the place was just entered.
   refresh(cx, visiting = false) {
     const context = this.context, { cwd, on, root } = context;
     const now = Date.now();
@@ -348,7 +352,7 @@ export default class Files extends View {
           // right): the panel finds its place again, unless the pane has left that folder since.
           if (placeKey(on, top ?? cwd) !== context.key) { if (context.cwd === cwd) context.at = null; return; }
         }
-        const marks = {};
+        let read = { marks: {}, ignored: new Set() };
         let covered = dirtyAtListing;
         if (top) {
           const scan = await repoStatus(root, on, request, cx, () => this.context === context);
@@ -359,16 +363,13 @@ export default class Files extends View {
           context.watchAt = watchAt;
           covered = Math.min(dirtyAtListing, started);
           if (request.urgent && request.after > started) context.catchUp = true;
-          if (status?.code === 0) for (const entry of status.stdout.split("\0").filter(Boolean).slice(0, TOTAL)) {
-            const xy = entry.slice(0, 2);
-            marks[under(root, entry.slice(3))] = xy === "??" || xy.includes("A") ? "A" : xy.includes("U") ? "U" : xy.includes("D") ? "D" : "M";
-          }
+          if (status?.code === 0) read = readStatus(status.stdout, TOTAL);
         } else {
           context.watchAt = Date.now();
         }
         if (!this.current(context)) return;
         if (context.dirtyAt <= covered) context.dirtyAt = 0;
-        this.marks = marks; this.error = null;
+        this.marks = read.marks; this.ignored = read.ignored; this.error = null;
       } catch (e) { if (this.current(context)) this.error = String(e); }
       finally {
         if (this.context === context) this.loading = false;
@@ -733,21 +734,20 @@ export default class Files extends View {
     for (const gone of closed) this.shut(gone);
   }
 
-  rows(prefix, depth, out, t) {
-    if (out.length >= TOTAL || depth > 40) return out;
-    const P = pixel();
-    for (const entry of this.entries.get(prefix) ?? []) {
-      if (out.length >= TOTAL) break;
-      const path = prefix ? `${prefix}/${entry.name}` : entry.name, open = this.folders.has(path), mark = this.marks[under(this.root, path)];
+  // The tree's rows, as walkTree (tree.js) lists them. A row Git ignores, or inside a folder Git
+  // ignores, draws its icon and name dimmed.
+  rows(t) {
+    const P = pixel(), out = [];
+    walkTree(this.entries, this.folders, this.ignored, TOTAL, (path, entry, depth, open, dim) => {
+      const mark = this.marks[path];
       out.push(h_flex().id(`file-${path}`).h(28).flex_none().pl(8 + depth * 18).pr(8).gap(7).items_center().rounded(rad(7)).cursor_pointer().hover(s => s.bg(t.hover))
         .when(entry.dir, el => el.on_click((_e, cx) => this.toggle(path, cx)))
         .when(!entry.dir, el => el.on_mouse_down("left", (e, cx) => this.openFromTree(path, cx, e.click_count)))
         .child(entry.dir ? iconFor("meadow-files", `chevron-${open ? "down" : "right"}`, 12).flex_none().text_color(t.dim) : div().w(P ? ICON : 12).flex_none())
-        .child(iconFor("meadow-files", entry.dir ? "folder" : "file", 14).flex_none().text_color(t.muted))
-        .child(div().flex_1().min_w(0).truncate().child(entry.name))
+        .child(iconFor("meadow-files", entry.dir ? "folder" : "file", 14).flex_none().text_color(dim ? t.dim : t.muted))
+        .child(div().flex_1().min_w(0).truncate().when(dim, el => el.text_color(t.dim)).child(entry.name))
         .when(Boolean(mark), el => el.child(div().text_size(ts(11)).text_color(mark === "A" ? t.ansi2 : mark === "D" || mark === "U" ? t.ansi1 : t.blocked).child(mark))));
-      if (entry.dir && open) this.rows(path, depth + 1, out, t);
-    }
+    });
     return out;
   }
 
@@ -1025,7 +1025,7 @@ export default class Files extends View {
         .when(P, el => pixelText(el).whitespace_nowrap()))
       .child(this.strip(t, bare, file))
       .when(Boolean(finding), el => el.child(this.findBar(t, finding, font)))
-      .when(!file, el => el.child(v_flex().id("files-tree").flex_1().min_h(0).overflow_y_scrollbar().track_scroll(this.treeScroll).p(6).children(this.rows("", 0, [], t))
+      .when(!file, el => el.child(v_flex().id("files-tree").flex_1().min_h(0).overflow_y_scrollbar().track_scroll(this.treeScroll).p(6).children(this.rows(t))
         .when(Boolean(this.error) || !this.entries.get("")?.length, el => el.child(div().p(8).text_size(ts(12)).text_color(t.dim).child(this.error || (this.loading || !this.context ? "Loading files…" : this.root ? "No files" : "No folder"))))
         .when(this.limited, el => el.child(div().p(8).text_size(ts(11)).text_color(t.dim).child("File list limited to 500 entries per folder and 5,000 total")))
         .when(P, pixelText)))
