@@ -27,7 +27,8 @@ and 10 px corners on every card and pane:
     60% of the column);
   - right under the last space, a hairline, then **Agents** with a count and
     a sort button, grouped as Needs you, Done, Working, Idle (folded); each
-    row is `space · tab`, an age (`<1m`) and a mark;
+    row is the agent's creature (16 px), `space · tab`, an age (`<1m`) and a
+    mark;
   - a 32 px footer: the machine ("This computer") and settings.
 - **Work card**, the rest of the width, same colours, 8 px side padding:
   - a 46 px tab bar: each tab with its program icon, name and a status mark;
@@ -248,6 +249,12 @@ and 10 px corners on every card and pane:
   active, each one also goes to the desktop through `notify-send`, with no
   button. A notification about an agent shows its creature (32 px), in the
   pose the strip shows for its state, in the toast and on the desktop.
+- **Agents list**: each agent row's icon is its creature (16 px in both
+  styles), always standing; the row's tooltip adds
+  the harness's name. With Creatures off, or before the pasture has given the
+  agent a creature, the row shows its harness icon as before. Helper rows keep
+  their harness icon; clicking the icon still folds or shows helpers. The
+  folded rail shows the same creature, by the same rule.
 - **Options** (Settings > Look): Style (Pixel / Smooth), Sidebar button (fold
   to rail / hide), Space marks (letter / colour), Helpers (shown / folded),
   Creatures (hides the strip and its gap), Weather (no weather and no requests
@@ -328,6 +335,17 @@ and 10 px corners on every card and pane:
     (none means Smooth). Space icons: shared `space.icons`
     `{ [spaceId]: "space-icons/<id>-<time>.<ext>" }` (the id with characters
     other than `[\w-]` as `_`, the time in base-36 ms) next to `space.colors`.
+    Agent rows (`AgentList.row` in `agents.js`): `creature.js` `creatureArt(
+    shared("pasture.species"), address, layoutOptions().creatures !== false)`
+    (no Herdr imports) gives `mods/pasture/art/<species>-stand.svg`, drawn
+    `image(art).size(16)` in place of the program icon (15 Smooth / 16 Pixel)
+    inside the same `agent-icon-*` div, and the tooltip gets `program.name`
+    as a last ` · ` part unless the row's detail already is that name.
+    Null (Creatures off, no species for the address) leaves the row as
+    before. `AgentList.rows` reads `pasture.species` once per render and
+    hands each row its `art`; the rail's agent cells use the same art and
+    `agentIcon`, with the harness name after `space · tab` in their tooltip
+    unless the tab is named after it; `subRow` keeps the program icon.
     The menu's Icon sets shared `space.iconPick` to `{space, at}` and closes;
     the spaces list's 250 ms timer takes it (dropped when older than 5 s), runs
     `pickFiles`, checks the extension, `exec`s `mkdir -p` and `cp` into
@@ -511,7 +529,7 @@ and 10 px corners on every card and pane:
     `run("agent.focus", {terminal})`, `localStorage` for species, resting
     spots and the last weather; the species also go to shared
     `pasture.species` `{ [address]: species }` at start and on each new
-    agent, for `meadow-toast`.
+    agent, for `meadow-toast` and `meadow-sidebar`.
   - `resize`: a popup overlay (`overlay` in `mod.json`) that focuses its own
     handle and runs `pane.resize {direction, px}` on keys.
 - Shipped mods it uses as they are: `worktree` and
@@ -677,6 +695,11 @@ and 10 px corners on every card and pane:
   cheered (one skip each).
 - Clicking a creature shows its agent; Creatures off hides the strip and its
   gap.
+- In both styles, each Agents list row shows the same creature as the strip,
+  standing, sharp at 16 px; its tooltip names the harness;
+  clicking the icon of an agent with helpers still folds or shows them, and
+  helper rows show harness icons. The folded rail shows the same creatures.
+  With Creatures off, every row and rail cell shows its harness icon again.
 - With `pasture.json` set, one request goes to Open-Meteo and its weather
   shows; with Weather off or no file, no request and only the clock sky.
 - Ctrl-clicking `src/app.ts:12` in a terminal opens Files at line 12, in a

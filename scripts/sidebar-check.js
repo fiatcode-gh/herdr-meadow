@@ -7,12 +7,19 @@
 // a new space gets (the least-used, ties to the first, never the home space "~");
 // the swatches the menu shows (a seventh for a custom colour); and that the letter
 // on every preset reads at 4.5:1 or better.
+// Also the Agents list's row icon (`mods/meadow-sidebar/creature.js`): an agent
+// with a pasture creature shows it standing, whatever its state, and every such
+// picture exists; with Creatures off or no creature yet, the row keeps its harness
+// icon (null).
 //
 // Run: node scripts/sidebar-check.js   (exit 0 and PASS when every check holds)
 
 import {
   PALETTE, DEFAULT_COLOR, LEGACY, parseHex, fillOf, migrateColors, assignColors, swatchesFor, contrast, letterColor,
 } from "../mods/meadow-sidebar/colors.js";
+import { creatureArt } from "../mods/meadow-sidebar/creature.js";
+import { existsSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 
 const failures = [];
 const expect = (what, got, want) => {
@@ -93,6 +100,21 @@ expect("letter per preset", PALETTE.map((p) => letterColor(p[0])), ["#1b1b1b", "
 expect("letter on gold", letterColor("#b8860b"), "#1b1b1b");
 expect("letter on slate", letterColor("#5b6b80"), "#ffffff");
 expect("white on black", Math.round(contrast("#ffffff", "#000000")), 21);
+
+// Agent row icon
+const species = { t1: "puff", t2: "wisp" };
+expect("an agent's creature, standing", creatureArt(species, "t1", true), "mods/pasture/art/puff-stand.svg");
+expect("each agent its own creature", creatureArt(species, "t2", true), "mods/pasture/art/wisp-stand.svg");
+expect("Creatures off", creatureArt(species, "t1", false), null);
+expect("agent without a creature", creatureArt(species, "t3", true), null);
+expect("no species published yet", creatureArt(undefined, "t1", true), null);
+expect("species that is no name", creatureArt({ t1: 5 }, "t1", true), null);
+expect("prototype name as address", creatureArt(species, "constructor", true), null);
+const root = fileURLToPath(new URL("..", import.meta.url));
+for (const kind of ["puff", "capling", "noodle", "wisp", "nook", "sprig", "flap"]) {
+  const art = creatureArt({ t9: kind }, "t9", true);
+  if (!existsSync(`${root}${art}`)) failures.push(`${kind}: ${art} does not exist`);
+}
 
 if (failures.length) {
   console.log(`FAIL\n${failures.join("\n")}`);

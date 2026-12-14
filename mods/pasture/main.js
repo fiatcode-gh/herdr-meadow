@@ -138,7 +138,8 @@ export default class Pasture extends View {
     this.rungs = new Map();  // address -> its walk's rung last render (see walkRungs)
     this.born = Date.now();
     if (checking()) return;
-    // Notifications (meadow-toast) show an agent's creature; they read the species from here.
+    // Notifications (meadow-toast) and the Agents list (meadow-sidebar) show an agent's creature;
+    // they read the species from here.
     setShared("pasture.species", Object.fromEntries(this.species));
     this.startClock(cx);
     cx.spawn(async (cx) => {
