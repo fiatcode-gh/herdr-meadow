@@ -8,7 +8,7 @@ and square menus. Left out: the terminal font (also in the Changes diff), the
 pasture itself, and Herdr's own large windows (worktree and machine dialogs,
 Settings), which keep Herdr's font and frame. Code: `mods/meadow-pixel/`
 (kit) and the `meadow-*` mods; proof:
-`node scripts/pixel-check.js`.
+`node scripts/pixel-check.js`. Smooth dropped: `576ad37`.
 
 ## Decisions
 
