@@ -7,7 +7,7 @@ everything inside either. Untracked files keep their green A at full
 brightness. Code: `mods/meadow-files/main.js` (`refresh`, `rows`),
 `mods/meadow-files/tree.js` (`STATUS_ARGS`, `readStatus`, `walkTree`, no
 Herdr imports) and `mods/meadow-changes/main.js` (the shared scan); proof:
-`node scripts/files-check.js`.
+`node scripts/files-check.js`. Work: `245395d`.
 
 ## Decisions
 
