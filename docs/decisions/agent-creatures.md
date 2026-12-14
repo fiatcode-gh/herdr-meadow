@@ -8,7 +8,7 @@ before the pasture has given the agent a creature, the row shows its harness
 icon exactly as before. The folded rail's agent cells follow the same rule.
 Code: `mods/meadow-sidebar/creature.js` (`creatureArt`, no imports) and
 `mods/meadow-sidebar/agents.js` (`AgentList.row`, the rail in
-`AgentList.rows`); proof: `node scripts/sidebar-check.js`.
+`AgentList.rows`); proof: `node scripts/sidebar-check.js`. Work: `9426e0c`.
 
 ## Decisions
 
