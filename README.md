@@ -30,7 +30,7 @@ red-green colour blindness.
 |---|---|
 | `layouts/meadow.json`, `layouts/meadow.svg` | the layout and its picture in Settings |
 | `themes/okabe-ito-night.json` | the theme Meadow uses |
-| `mods/meadow-sidebar` | spaces and agents in one list, `!` for "needs you", and its space, machines and agents-sort menus (from Herdr's `sheet-side`) |
+| `mods/meadow-sidebar` | spaces and agents in one list, `!` for "needs you", a Recent section that brings a closed space back with its colour and icon, and its space, machines and agents-sort menus (from Herdr's `sheet-side`) |
 | `mods/meadow-tabs` | tab bar with the same status marks (from `sheet-tabs`) |
 | `mods/meadow-pane` | pane header with a divider line (from `sheet-pane`) |
 | `mods/meadow-files` | Files panel: the focused pane's repository from its top folder (a `cd` inside it changes nothing), open files as tabs beside the tree (a single click previews in one temporary tab, a double-click keeps it, up to 8, dragged into a new order, a right-click menu to close the tab, the others, those to its left or right, or all), each repository's tabs and open folders kept across restarts, files and folders Git ignores dimmed in the tree, self-ignoring folders like `.venv` included, Wrap toggle, Markdown shown formatted with a Source button, F12 on a word or selection in a file searching the repository with ripgrep (straight to the one definition unless F12 is on that definition itself, which lists its uses, else a list of the matching lines by file in place of the editor, with an Ignored chip to include the files Git ignores), ← and → chips and Alt-Left and Alt-Right to go back and forward through the files shown (jumps, tab clicks, tree opens, links), Ctrl-F to find in the open file, each tab its own (case-insensitive, "N of M", Enter to the editor, then Enter and Shift-Enter through the matches, steps far apart in back and forward), and ctrl-click on a file path in a terminal opens it here at its line (from `files`) |
@@ -45,7 +45,7 @@ red-green colour blindness.
 | `scripts/pasture-check.js` | checks the pasture's walk and hops the way Herdr plays them: each walk stays in its lane and under its speed, no two walkers alike, never two creatures in the air, greetings and cheers played once and in time (`node scripts/pasture-check.js`) |
 | `scripts/pixel-check.js` | checks the pixel kit: every `pixel.js` copy is the same, the fonts are the bundled ones, the icons are all there and drawn on the 7×7 grid in one colour, every icon the mods name exists, and the Style option in `meadow.json` patches only what it may (`node scripts/pixel-check.js`) |
 | `scripts/files-check.js` | checks the Files panel's tab rules: a preview replaced by the next one and kept by a double-click, no file open twice, at most 8 tabs with the least recently used closing first, closing picks the last tab used, a dragged tab taking the place of the one it is dropped on with nothing but the order changing, the tab menu closing the right tabs and showing the right-clicked one when the shown one closes; each place keeps its tabs and open folders, at most 64 places with the least recently visited dropped, saved places read back with anything unreadable ignored, a folder under a known repository top placed in that repository; the word at the caret or the selection on one line picked for a search (one over several lines refused), definitions recognised in JS/TS, Dart, PHP, Python, Go, Rust and Kotlin (and calls and imports not taken for them), matches grouped by file with definitions first and cut at 200, rg's arguments with and without ignored files, its lines read back and its failures named, and each place's back and forward history with its 50-step limit, and the find box's rules: every match case-insensitive, overlapping ones and non-ASCII text included, the first at or after the caret, stepping with wrap both ways and from the editor's selection, the "N of M" label, and find steps 10 lines or more apart joining the history while nearer ones replace the spot; the tree's change marks and ignored paths read from Git's status, ignored entries not counted toward the 5,000 marks, a folder whose own `.gitignore` is ignored counted as ignored, and which rows dim, checked against real Git (`node scripts/files-check.js`) |
-| `scripts/sidebar-check.js` | checks the space colours: the six presets, hex typed as `#rrggbb` or `#rgb` (with or without `#`, any case) read and anything else refused, old theme colours moved to their preset once and nothing written when nothing changed, new spaces given the least-used preset with custom colours not counted, the custom swatch, and a letter on every preset at 4.5:1 or more (`node scripts/sidebar-check.js`) |
+| `scripts/sidebar-check.js` | checks the space colours: the six presets, hex typed as `#rrggbb` or `#rgb` (with or without `#`, any case) read and anything else refused, old theme colours moved to their preset once and nothing written when nothing changed, new spaces given the least-used preset with custom colours not counted, the custom swatch, and a letter on every preset at 4.5:1 or more; and the Recent rules: one entry per machine, folder and name, newest first, at most 8, a reopened or matching new space taking the saved colour and icon, which pictures stay and which go, and nothing recorded while a machine is not ready (`node scripts/sidebar-check.js`) |
 | `scripts/toast-check.js` | checks which picture a notification gets: an agent's creature in the pose of its state, and that picture exists (`node scripts/toast-check.js`) |
 | `RECIPE.md` | the brief to build Meadow from scratch |
 
@@ -63,9 +63,13 @@ What the mods reach outside Herdr:
   you commit) and watches the folder, like Herdr's own Changes panel.
 - `meadow-sidebar` copies the picture you choose as a space's icon into
   `space-icons/` in Herdr's folder (`mkdir`, `cp`), lists that folder (`find`),
-  and deletes (`rm`) any file there that no space uses: a replaced or removed
-  icon, the icon of a closed space, or anything else you put there. The
-  folder belongs to Meadow; don't keep your own pictures in it.
+  and deletes (`rm`) any file there that no open space and no Recent entry
+  uses: a replaced or removed icon, the icon of a closed space once it has
+  left Recent (forgotten, pushed out, or replaced by a later close with the
+  same key), or anything else you put there. The
+  folder belongs to Meadow; don't keep your own pictures in it. Reopening a
+  space from Recent runs `test -d` on its folder on its machine (and, for a
+  space with no folder on another machine, `sh` to read its home).
 
 ## Install
 

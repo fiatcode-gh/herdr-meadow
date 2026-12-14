@@ -3,11 +3,12 @@
 // its first terminal is in now, only where unusual: branch, ahead/behind. Agent state lives in the agents list, not here. Click to
 // switch, right-click for its menu, drag to reorder.
 
-import { div, image } from "gpui-kit";
+import { div, image, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { spaces, machines, panes, run, openOverlay, exec, hc, shared, setShared, watchFolder, window, checking, layoutOptions, appHome, notify, pickFiles } from "herdr";
+import { spaces, machines, panes, run, openOverlay, exec, hc, shared, setShared, watchFolder, window, checking, layoutOptions, appHome, home, notify, pickFiles } from "herdr";
 import { pixel, popupSize, ts, rad, markText, pixelIcon, iconFor, statusMark, BORDER, CLEAR } from "./pixel.js";
 import { fillOf, letterColor, migrateColors, assignColors } from "./colors.js";
+import { everyMachineReady, readRecent, settle, adopt, forget, picturesInUse, ICON_FILE } from "./recent.js";
 
 // Where a space is now: its first terminal's live folder, else where it was made.
 // `ps`: panes(), read once by the caller (each read copies every pane).
@@ -52,6 +53,11 @@ const FALLBACK = 60000;
 // run out of the app's open files (256 when started from the Dock on macOS) or
 // past a machine core's 16 running execs, and those spaces wait for FALLBACK.
 const AT_ONCE = 6;
+// How long a reopen waits for its space before saying it failed (a remote machine can
+// take seconds to make it).
+const REOPEN_WAIT = 10000;
+// A Recent row's armed forget button: Meadow's own trash (Herdr ships none).
+const trashIcon = () => (pixel() ? pixelIcon("trash") : svg("mods/meadow-sidebar/trash.svg").size(13));
 
 // Both runs, finished: a place isn't done while one of its runs still holds a slot.
 async function both(a, b) {
@@ -78,13 +84,23 @@ const withPicture = (file, size, fill, mark) => file
     .child(image(file).size(size - 4).rounded(rad(3)))
   : mark;
 
+// A space's mark in the open list: its picture, else its letter tile, or with letters
+// off its emoji or colour dot. Open and Recent rows draw the same.
+const spaceMark = (name, fill, picture) => {
+  const P = pixel();
+  if (lettersOn()) return withPicture(picture, P ? 32 : 18, fill, letterMark(name, fill, P ? 32 : 18, 10.5));
+  const emoji = EMOJI.exec(name)?.[0];
+  return h_flex().w(P ? 32 : 15).flex_none().items_center().justify_center()
+    .child(withPicture(picture, P ? 32 : 15, fill, emoji ? div().text_size(ts(13)).child(emoji) : div().size(P ? 12 : 9).rounded(rad(3)).bg(fill)));
+};
+
 // What GPUI's image loader reads, by extension.
 const PICTURE = /\.(svg|png|jpe?g|gif|webp|bmp|tiff?|ico)$/i;
 const unchanged = body => notify({ title: "Icon not changed", body, level: "warning" });
 
 // Deletes a picture copied for a space; never anything outside space-icons/.
 function dropIcon(file) {
-  if (typeof file === "string" && /^space-icons\/[^/]+$/.test(file))
+  if (typeof file === "string" && ICON_FILE.test(file))
     exec("rm", ["-f", "--", `${appHome()}/${file}`]).catch(() => {});
 }
 
@@ -109,8 +125,9 @@ async function chooseIcon(id, path) {
   setShared("space.icons", { ...(shared("space.icons") ?? {}), [id]: file });
 }
 
-// The replaced, removed or pruned file goes when the spaces list sees the entry change
-// (`checkIcons`): this can run in a popup, whose pending exec would end with it.
+// The replaced or removed file goes when the spaces list sees the entry change
+// (`checkIcons`) and no Recent entry names it: this can run in a popup, whose pending exec
+// would end with it. A closed space's picture moves into its Recent entry instead.
 export function removeIcon(id) {
   const { [id]: _file, ...icons } = shared("space.icons") ?? {};
   setShared("space.icons", icons);
@@ -163,6 +180,10 @@ export class SpaceList {
       for (const state of Object.values(this.reconnecting)) state.busy = false;
     } catch { this.reconnecting = {}; }
     try { this.folded = new Set(JSON.parse(localStorage.getItem("machines.folded") ?? "[]")); } catch { this.folded = new Set(); }
+    this.recentOpen = localStorage.getItem("recent.open") === "true";
+    this.recentOver = null; // the Recent row under the pointer
+    this.armed = null;      // { id, task }: the one Recent row whose × was clicked once
+    this.reopening = null;  // { id, machine, before }: a reopen waiting for its space
     if (checking()) return;
     this.refreshMachines(cx);
     cx.timer.every(15000, cx => { if (window()?.visible) this.refreshMachines(cx); });
@@ -194,12 +215,13 @@ export class SpaceList {
     });
   }
 
-  // At start and on each change of space.icons, from one listing of the folder: deletes
-  // the files nobody names any more (replaced, removed, or of a space pruned, even while
-  // this list wasn't running), and finds named files that are missing (image() draws
-  // nothing for those, so their spaces show the mark).
+  // At start and on each change of space.icons or space.recent, from one listing of the
+  // folder: deletes the files nobody names any more, neither an open space nor a Recent
+  // entry (replaced, removed, or of an entry forgotten, even while this list wasn't
+  // running), and finds named files that are missing (image() draws nothing for those,
+  // so their spaces show the mark).
   checkIcons(cx) {
-    const seen = JSON.stringify(shared("space.icons") ?? {});
+    const seen = JSON.stringify([shared("space.icons") ?? {}, shared("space.recent") ?? []]);
     if (seen === this.iconsSeen) return;
     this.iconsSeen = seen;
     const call = this.iconsCall = (this.iconsCall ?? 0) + 1;
@@ -212,7 +234,7 @@ export class SpaceList {
         if (call !== this.iconsCall) return;
         const here = new Set(r.code === 0 ? r.stdout.split("\n").filter(Boolean).map(f => `space-icons/${f.split("/").pop()}`) : []);
         // Read now, not when the listing started: a copy may have been named since.
-        const named = new Set(Object.values(shared("space.icons") ?? {}));
+        const named = picturesInUse(shared("space.icons"), readRecent(shared("space.recent")));
         for (const file of here) if (!named.has(file) && !copying.has(file)) dropIcon(file);
         this.missing = new Set([...named].filter(f => !here.has(f)));
       } catch {}
@@ -439,8 +461,7 @@ export class SpaceList {
   }
 
   // Spaces in order, each worktree space moved under its main checkout's.
-  ordered(sp, ms) {
-    const { locations } = spaceLocations(sp, panes());
+  ordered(sp, ms, locations) {
     const now = Date.now();
     const list = sp.map((w, i) => {
       const key = locations[i].key;
@@ -488,8 +509,8 @@ export class SpaceList {
   }
 
   // The rows, under a header per machine once one isn't this computer.
-  grouped(t, collapsed, sp, ms, colors, icons) {
-    const rows = this.ordered(sp, ms);
+  grouped(t, collapsed, sp, ms, colors, icons, locations) {
+    const rows = this.ordered(sp, ms, locations);
     const P = pixel();
     const fromIndex = this.pressed === null ? -1 : sp.findIndex(s => s.id === this.pressed);
     const draw = r => {
@@ -620,7 +641,6 @@ export class SpaceList {
   row({ w, i, g, tree }, t, fill, picture, fromIndex, sp) {
     const on = w.active;
     const emoji = EMOJI.exec(w.name)?.[0];
-    const letters = lettersOn();
     const P = pixel();
     return v_flex()
       .relative()
@@ -669,9 +689,7 @@ export class SpaceList {
           .gap(9)
           .items_center()
           .when(Boolean(tree), el => el.pl(22).child(iconFor("workspace-chrome", "branch", 13).flex_none().text_color(t.dim)))
-          .when(!tree && letters, el => el.child(withPicture(picture, P ? 32 : 18, fill, letterMark(w.name, fill, P ? 32 : 18, 10.5))))
-          .when(!tree && !letters, el => el.child(h_flex().w(P ? 32 : 15).flex_none().items_center().justify_center()
-            .child(withPicture(picture, P ? 32 : 15, fill, emoji ? div().text_size(ts(13)).child(emoji) : div().size(P ? 12 : 9).rounded(rad(3)).bg(fill)))))
+          .when(!tree, el => el.child(spaceMark(w.name, fill, picture)))
           .when(!(P && !tree), el => el
             .child(div().flex_initial().min_w(SIDE_MIN).truncate().text_color(on ? t.foreground : t.muted).child(emoji && !tree ? w.name.slice(emoji.length).trimStart() : w.name))
             .child(g ? this.gitTail(g, tree, w.name, t) : div().flex_1()))
@@ -711,26 +729,149 @@ export class SpaceList {
   rows(t, collapsed, sp) {
     const ms = machines();
     const colors = { ...(shared("space.colors") ?? {}) };
-    const icons = shared("space.icons") ?? {};
-    let changed = false;
-    // Absent spaces can be on a machine whose layout has not loaded yet.
-    if (sp.length && this.machinesLoaded && ms.length && ms.every(m => m.layout === "ready")
-      && this.machines.every(m => m.state === "connected" && ms.some(slot => slot.name === m.name))) {
+    let icons = shared("space.icons") ?? {};
+    let recent = readRecent(shared("space.recent"));
+    const { locations } = spaceLocations(sp, panes());
+    let changed = false, iconsChanged = false, recentChanged = false;
+    // Absent spaces can be on a machine whose layout has not loaded yet: only with every
+    // machine connected and loaded is a missing space closed (recorded into Recent, its
+    // colour and icon moved there) rather than not loaded yet.
+    if (everyMachineReady(sp, ms, this.machines, this.machinesLoaded)) {
       // Stored colours are tidied once (old palette theme colours to their preset, hex to
       // lowercase, unreadable values dropped), only when every machine's layout is loaded
-      // (as pruning).
+      // (as recording and pruning).
       if (migrateColors(colors)) changed = true;
-      const ids = new Set(sp.map(p => p.id));
-      for (const id of Object.keys(colors)) {
-        if (ids.has(id)) continue;
-        delete colors[id];
-        changed = true;
+      const open = sp.map((s, i) => ({ id: s.id, machine: s.machine ?? null, folder: locations[i].cwd ?? "", name: s.name, named: s.named === true }));
+      const next = settle({ open, seen: shared("space.seen"), recent, colors, icons, now: Date.now() });
+      if (next.colorsChanged) changed = true;
+      if (next.recent) { recent = next.recent; recentChanged = true; }
+      if (next.icons) { icons = next.icons; iconsChanged = true; }
+      if (next.seen) setShared("space.seen", next.seen);
+    }
+    // The reopened space: the first one on that machine the list didn't have before the reopen.
+    // Outside the guard: it records and prunes nothing.
+    const pending = this.reopening;
+    if (pending?.before) {
+      const born = sp.find(s => !pending.before.has(s.id) && (s.machine ?? null) === pending.machine);
+      if (born) {
+        this.reopening = null;
+        const entry = recent.find(e => e.id === pending.id);
+        if (entry) {
+          const r = adopt({ entry, id: born.id, recent, colors, icons });
+          recent = r.recent; recentChanged = true;
+          if (r.icons) { icons = r.icons; iconsChanged = true; }
+          if (r.colorsChanged) changed = true;
+        }
       }
-      if (Object.keys(icons).some(id => !ids.has(id)))
-        setShared("space.icons", Object.fromEntries(Object.entries(icons).filter(([id]) => ids.has(id))));
     }
     if (assignColors(colors, sp)) changed = true;
+    // Recent first: the pictures sweep must never see a picture unnamed by both.
+    if (recentChanged) setShared("space.recent", recent);
+    if (iconsChanged) setShared("space.icons", icons);
     if (changed) setShared("space.colors", colors);
-    return this.grouped(t, collapsed, sp, ms, colors, icons);
+    const list = this.grouped(t, collapsed, sp, ms, colors, icons, locations);
+    if (!collapsed && recent.length) list.push(...this.recentSection(t, recent));
+    return list;
+  }
+
+  // The closed spaces, under a foldable heading after the machine groups.
+  recentSection(t, recent) {
+    const P = pixel();
+    const head = h_flex().id("recent-head").h(P ? 32 : 26).flex_none().mt(8).px(8).gap(7).items_center().text_size(ts(11)).text_color(t.dim)
+      .when(P, el => el.border_b(BORDER).border_color(t.border).whitespace_nowrap())
+      .cursor_pointer().hover(s => s.bg(t.hover))
+      .on_click((_e, cx) => { this.recentOpen = !this.recentOpen; this.save("recent.open", this.recentOpen); cx.notify(); })
+      .child(iconFor("workspace-chrome", "clock", 13).flex_none())
+      .child(div().flex_1().truncate().child("Recent"))
+      .child(div().flex_none().child(String(recent.length)))
+      .child(iconFor("workspace-chrome", `chevron-${this.recentOpen ? "down" : "right"}`, 11).flex_none());
+    return [head, ...(this.recentOpen ? recent.map(e => this.recentRow(t, e)) : [])];
+  }
+
+  // A closed space: click to reopen it, `×` twice to forget it.
+  recentRow(t, e) {
+    const P = pixel();
+    const fill = fillOf(e.color);
+    const picture = e.icon && !this.missing.has(e.icon) ? e.icon : null;
+    const emoji = EMOJI.exec(e.name)?.[0];
+    const armed = this.armed?.id === e.id;
+    const shown = armed || this.recentOver === e.id;
+    const forgetButton = () => div().id(`recent-forget-${e.id}`).when(!P, b => b.p(2).rounded(4)).when(P, b => b.size(24).flex().items_center().justify_center())
+      .flex_none().cursor_pointer().text_color(armed ? t.ansi1 : t.dim)
+      .hover(s => s.bg(t.hover).text_color(armed ? t.ansi1 : t.foreground))
+      .tooltip(armed ? "Click again to forget" : "Forget")
+      .on_click((_e, cx) => { cx.stop_propagation(); if (this.armed?.id === e.id) this.forgetRecent(e); else this.arm(e, cx); cx.notify(); })
+      .child(armed ? trashIcon() : iconFor("workspace-chrome", "x", 13));
+    return h_flex().id(`recent-${e.id}`).px(8).h(P ? 36 : 30).flex_none().gap(9).items_center().rounded(rad(7))
+      .when(P, el => el.border(BORDER).border_color(CLEAR).whitespace_nowrap())
+      .hover(s => s.bg(t.hover)).cursor_pointer()
+      .when(this.reopening?.id === e.id, el => el.opacity(0.5))
+      .tooltip(`${e.machine ? `${e.machine}: ` : ""}${e.folder || "~"}`)
+      .on_hover((over, cx) => {
+        if (over) this.recentOver = e.id;
+        else {
+          if (this.recentOver === e.id) this.recentOver = null;
+          if (this.armed?.id === e.id) this.disarm();
+        }
+        cx.notify();
+      })
+      .on_click((_e, cx) => this.reopen(e, cx))
+      .child(spaceMark(e.name, fill, picture))
+      .child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(emoji ? e.name.slice(emoji.length).trimStart() : e.name))
+      .when(shown, el => el.child(forgetButton()));
+  }
+
+  // One armed row at a time; it disarms by itself after 3 s.
+  arm(e, cx) {
+    this.disarm();
+    const armed = { id: e.id, task: null };
+    armed.task = cx.timer.after(3000, cx => { if (this.armed !== armed) return; this.armed = null; cx.notify(); });
+    this.armed = armed;
+  }
+
+  disarm() { this.armed?.task?.cancel(); this.armed = null; }
+
+  // The entry's picture goes with the next `checkIcons`, once nothing names it.
+  forgetRecent(e) {
+    this.disarm();
+    setShared("space.recent", forget(readRecent(shared("space.recent")), e.id));
+  }
+
+  // Makes the space again on its machine, in its folder, named if it was, and shows it.
+  // The entry stays until the new space is seen (`rows`); any failure says why.
+  reopen(e, cx) {
+    if (this.reopening) return;
+    const pending = this.reopening = { id: e.id, machine: e.machine, before: null };
+    cx.notify();
+    cx.spawn(async cx => {
+      let why = null;
+      try {
+        const where = e.machine ?? "This computer";
+        if (machines().find(m => (m.name ?? null) === e.machine)?.layout !== "ready") why = `${where} isn't connected.`;
+        else {
+          let folder = e.folder;
+          if (!folder) {
+            if (!e.machine) folder = home();
+            else {
+              const h = await exec("sh", ["-c", 'printf "%s" "$HOME"'], { on: e.machine });
+              folder = h.code === 0 ? h.stdout : "";
+            }
+          }
+          const there = folder ? await exec("test", ["-d", folder], { on: e.machine }) : { code: 1 };
+          if (there.code !== 0) why = `${folder || "Its folder"} is gone.`;
+          else {
+            pending.before = new Set(spaces().map(s => s.id));
+            run("space.new", { machine: e.machine ?? "", folder, ...(e.named ? { name: e.name } : {}) });
+            await cx.sleep(REOPEN_WAIT);
+            if (this.reopening === pending) why = "Herdr didn't open it.";
+          }
+        }
+      } catch (err) { why = String(err?.message ?? err); }
+      if (why) {
+        if (this.reopening === pending) this.reopening = null;
+        notify({ title: "Space not reopened", body: `${e.name}: ${why}`, level: "warning" });
+      }
+      cx.notify();
+    });
   }
 }

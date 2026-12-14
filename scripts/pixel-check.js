@@ -30,7 +30,7 @@ const INVENTORY = [
   "arrow-down", "arrow-left", "arrow-right", "arrow-up", "branch", "changes", "check", "chevron-down",
   "chevron-right", "circle-check", "clock", "close", "file", "folder", "git-branch", "layers",
   "minus", "monitor", "pin", "pin-off", "plus", "search", "server", "settings", "sidebar",
-  "split-down", "split-right", "square", "square-pen", "terminal", "unzoom", "warning", "win-close",
+  "split-down", "split-right", "square", "square-pen", "terminal", "trash", "unzoom", "warning", "win-close",
   "win-max", "win-min", "win-restore", "x", "zoom",
 ];
 const MARK_NAMES = ["core", "mark-blocked", "mark-idle"];

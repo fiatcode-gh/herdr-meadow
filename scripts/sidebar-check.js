@@ -11,6 +11,13 @@
 // with a pasture creature shows it standing, whatever its state, and every such
 // picture exists; with Creatures off or no creature yet, the row keeps its harness
 // icon (null).
+// Also the Recent spaces rules (`mods/meadow-sidebar/recent.js`): an entry's key
+// (machine + folder + name); recording puts an entry on top, replaces its key and
+// keeps 8; the guard (every machine connected and loaded) under which closes count;
+// reading the shared list defensively; one settle pass (record what closed, prune
+// colours and icons, give a space that just opened a matching entry's look, and
+// snapshot the open spaces, writing nothing when nothing changed); and which
+// pictures stay on disk.
 //
 // Run: node scripts/sidebar-check.js   (exit 0 and PASS when every check holds)
 
@@ -18,6 +25,9 @@ import {
   PALETTE, DEFAULT_COLOR, LEGACY, parseHex, fillOf, migrateColors, assignColors, swatchesFor, contrast, letterColor,
 } from "../mods/meadow-sidebar/colors.js";
 import { creatureArt } from "../mods/meadow-sidebar/creature.js";
+import {
+  RECENT_MAX, MATCH_MS, recentKey, everyMachineReady, readRecent, record, adopt, settle, forget, picturesInUse,
+} from "../mods/meadow-sidebar/recent.js";
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
@@ -115,6 +125,143 @@ for (const kind of ["puff", "capling", "noodle", "wisp", "nook", "sprig", "flap"
   const art = creatureArt({ t9: kind }, "t9", true);
   if (!existsSync(`${root}${art}`)) failures.push(`${kind}: ${art} does not exist`);
 }
+
+// Recent spaces
+const a = { id: "a", machine: null, folder: "/w/api", name: "api", named: true, color: "#e69f00", icon: "space-icons/a-1.png", closedAt: 1 };
+const ent = (n) => ({ id: `e${n}`, machine: null, folder: `/w/e${n}`, name: `e${n}`, named: true, color: null, icon: null, closedAt: n });
+const opened = (id, folder, name, named = true, machine = null) => ({ id, machine, folder, name, named });
+const seenAs = (folder, name, named, at, machine = null) => ({ machine, folder, name, named, at });
+
+expect("limits", [RECENT_MAX, MATCH_MS], [8, 5000]);
+expect("key same machine, folder, name", recentKey(a) === recentKey(opened("q", "/w/api", "api")), true);
+expect("key undefined machine is local", recentKey({ folder: "/w/api", name: "api" }) === recentKey(a), true);
+expect("key same folder, other name", recentKey(a) === recentKey(opened("q", "/w/api", "api2")), false);
+expect("key other machine", recentKey(a) === recentKey(opened("q", "/w/api", "api", true, "vps")), false);
+
+expect("record onto nothing", record([], a), [a]);
+const twin = { ...a, id: "a2", closedAt: 9 };
+const withTwin = record([ent(1), a, ent(2)], twin);
+expect("record replaces its key, on top", withTwin, [twin, ent(1), ent(2)]);
+let nine = [];
+for (let n = 1; n <= 9; n++) nine = record(nine, ent(n));
+expect("record keeps 8, newest first", nine.map((e) => e.id), ["e9", "e8", "e7", "e6", "e5", "e4", "e3", "e2"]);
+const untouched = [ent(1)];
+record(untouched, ent(2));
+expect("record leaves its input", untouched, [ent(1)]);
+
+const sp = [{ id: "s" }];
+const ms = [{ name: "local", layout: "ready" }, { name: "vps", layout: "ready" }];
+const known = [{ name: "vps", state: "connected" }];
+expect("guard every machine ready", everyMachineReady(sp, ms, known, true), true);
+expect("guard a layout loading", everyMachineReady(sp, [ms[0], { name: "vps", layout: "loading" }], known, true), false);
+expect("guard a layout unavailable", everyMachineReady(sp, [ms[0], { name: "vps", layout: "unavailable" }], known, true), false);
+expect("guard a machine unreachable", everyMachineReady(sp, ms, [{ name: "vps", state: "unreachable" }], true), false);
+expect("guard a known machine without a slot", everyMachineReady(sp, [ms[0]], known, true), false);
+expect("guard machines not loaded", everyMachineReady(sp, ms, known, false), false);
+expect("guard no machines", everyMachineReady(sp, [], [], true), false);
+expect("guard no spaces", everyMachineReady([], ms, known, true), false);
+
+for (const value of [undefined, {}, "x"]) expect(`readRecent ${JSON.stringify(value)}`, readRecent(value), []);
+expect("readRecent keeps valid entries", readRecent([a, ent(1)]), [a, ent(1)]);
+expect("readRecent drops a non-boolean named", readRecent([{ ...a, named: "yes" }, ent(1)]), [ent(1)]);
+expect("readRecent drops an icon outside space-icons", readRecent([{ ...a, icon: "../x.png" }]), []);
+expect("readRecent drops a nested icon", readRecent([{ ...a, icon: "space-icons/a/b.png" }]), []);
+expect("readRecent drops a missing closedAt", readRecent([{ ...a, closedAt: undefined }, null, 5]), []);
+expect("readRecent keeps the first of a key", readRecent([a, twin]), [a]);
+expect("readRecent keeps 8", readRecent(Array.from({ length: 10 }, (_, i) => ent(i + 1))).length, 8);
+
+const first = { a: "#e69f00", gone: "#56b4e9" };
+expect("first pass", settle({
+  open: [opened("a", "/w/api", "api")], seen: undefined, recent: [], colors: first, icons: { gone: "space-icons/g.png" }, now: 100,
+}), { seen: { a: seenAs("/w/api", "api", true, 0) }, recent: null, icons: {}, colorsChanged: true });
+expect("first pass prunes colours", first, { a: "#e69f00" });
+
+const xFile = "space-icons/x-1.png";
+const seenXY = () => ({ x: seenAs("/w/x", "x", false, 0), y: seenAs("/w/y", "y", true, 0) });
+const y = opened("y", "/w/y", "y");
+const xEntry = { id: "x", machine: null, folder: "/w/x", name: "x", named: false, color: "#009e73", icon: xFile, closedAt: 50 };
+const closeColors = { x: "#009e73", y: "#e69f00" };
+const closed = settle({ open: [y], seen: seenXY(), recent: [], colors: closeColors, icons: { x: xFile }, now: 50 });
+expect("close records", closed.recent, [xEntry]);
+expect("close prunes its colour", closeColors, { y: "#e69f00" });
+expect("close prunes its icon", closed.icons, {});
+expect("close snapshot", closed.seen, { y: seenAs("/w/y", "y", true, 0) });
+expect("close keeps its picture", picturesInUse(closed.icons, closed.recent).has(xFile), true);
+expect("already recorded", settle({
+  open: [y], seen: seenXY(), recent: [{ ...xEntry, closedAt: 10 }], colors: { x: "#009e73" }, icons: { x: xFile }, now: 50,
+}).recent, null);
+expect("home space closes uncoloured", settle({
+  open: [y], seen: { h: seenAs("/home/u", "~", false, 0), y: seenAs("/w/y", "y", true, 0) }, recent: [], colors: {}, icons: {}, now: 50,
+}).recent, [{ id: "h", machine: null, folder: "/home/u", name: "~", named: false, color: null, icon: null, closedAt: 50 }]);
+
+const z = opened("z", "/w/x", "x", false);
+const arrivalColors = { y: "#e69f00", z: "#e69f00" };
+const arrival = settle({
+  open: [y, z], seen: { y: seenAs("/w/y", "y", true, 0) }, recent: [{ ...xEntry, closedAt: 10 }], colors: arrivalColors, icons: {}, now: 1000,
+});
+expect("arrival takes the colour", arrivalColors.z, "#009e73");
+expect("arrival takes the icon", arrival.icons, { z: xFile });
+expect("arrival clears the entry", arrival.recent, []);
+expect("arrival time", arrival.seen.z.at, 1000);
+expect("arrival colours changed", arrival.colorsChanged, true);
+
+const samePassColors = { x: "#009e73" };
+const samePass = settle({ open: [z], seen: { x: seenAs("/w/x", "x", false, 0) }, recent: [], colors: samePassColors, icons: { x: xFile }, now: 50 });
+expect("same pass takes the colour", samePassColors, { z: "#009e73" });
+expect("same pass takes the icon", samePass.icons, { z: xFile });
+expect("same pass clears the entry", samePass.recent, []);
+expect("same pass keeps the picture", picturesInUse(samePass.icons, samePass.recent).has(xFile), true);
+
+const siblingColors = { x: "#009e73", w: "#e69f00" };
+const sibling = settle({
+  open: [opened("w", "/w/x", "x", false)], seen: { x: seenAs("/w/x", "x", false, 0), w: seenAs("/w/x", "x", false, 10000) },
+  recent: [], colors: siblingColors, icons: {}, now: 20000,
+});
+expect("sibling not matched, entry kept", sibling.recent, [{ ...xEntry, icon: null, closedAt: 20000 }]);
+expect("sibling keeps its colour", siblingColors.w, "#e69f00");
+
+// A space new for under 5 s is still older than a same-key space that closes now.
+const youngColors = { x: "#009e73", w: "#e69f00" };
+const young = settle({
+  open: [opened("w", "/w/x", "x", false)], seen: { x: seenAs("/w/x", "x", false, 0), w: seenAs("/w/x", "x", false, 18000) },
+  recent: [], colors: youngColors, icons: {}, now: 20000,
+});
+expect("young sibling not matched, entry kept", young.recent, [{ ...xEntry, icon: null, closedAt: 20000 }]);
+expect("young sibling keeps its colour", youngColors.w, "#e69f00");
+
+const otherNameColors = { y: "#e69f00", z: "#e69f00" };
+expect("arrival with another name not matched", settle({
+  open: [y, opened("z", "/w/x", "x2", true)], seen: { y: seenAs("/w/y", "y", true, 0) }, recent: [xEntry], colors: otherNameColors, icons: {}, now: 1000,
+}).recent, null);
+expect("arrival with another name keeps its colour", otherNameColors.z, "#e69f00");
+
+const laterColors = { y: "#e69f00", z: "#e69f00" };
+const later = settle({
+  open: [y, z], seen: { y: seenAs("/w/y", "y", true, 0), z: seenAs("/w/x", "x", false, 9000) }, recent: [xEntry], colors: laterColors, icons: {}, now: 10000,
+});
+expect("arrival within the window on a later pass", [later.recent, laterColors.z, later.icons], [[], "#009e73", { z: xFile }]);
+
+const keepColors = { z: "#e69f00" };
+const kept = adopt({ entry: { ...xEntry, color: null }, id: "z", recent: [xEntry, ent(1)], colors: keepColors, icons: {} });
+expect("adopt without a colour", [kept, keepColors], [{ recent: [ent(1)], icons: { z: xFile }, colorsChanged: false }, { z: "#e69f00" }]);
+const sameIcons = { z: xFile };
+expect("adopt the icon it has", adopt({ entry: xEntry, id: "z", recent: [xEntry], colors: { z: "#009e73" }, icons: sameIcons }),
+  { recent: [], icons: null, colorsChanged: false });
+
+expect("unchanged pass", settle({
+  open: [y], seen: { y: seenAs("/w/y", "y", true, 5) }, recent: [], colors: { y: "#e69f00" }, icons: { y: "space-icons/y.png" }, now: 9000,
+}), { seen: null, recent: null, icons: null, colorsChanged: false });
+expect("snapshot follows a rename", settle({
+  open: [opened("y", "/w/y", "yy")], seen: { y: seenAs("/w/y", "y", true, 7) }, recent: [], colors: {}, icons: {}, now: 9000,
+}).seen, { y: seenAs("/w/y", "yy", true, 7) });
+
+expect("forget", forget([a], "a"), []);
+expect("forgotten picture goes", picturesInUse({}, forget([a], "a")).has(a.icon), false);
+expect("picture an open space names stays", picturesInUse({ q: a.icon }, []).has(a.icon), true);
+expect("picture of no icons object", [...picturesInUse(undefined, [a])], [a.icon]);
+let pushed = record([], { ...ent(1), icon: "space-icons/e1.png" });
+for (let n = 2; n <= 9; n++) pushed = record(pushed, ent(n));
+expect("picture pushed past 8 goes", picturesInUse({}, pushed).has("space-icons/e1.png"), false);
 
 if (failures.length) {
   console.log(`FAIL\n${failures.join("\n")}`);

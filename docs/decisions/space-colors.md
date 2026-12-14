@@ -36,10 +36,11 @@ proof: `node scripts/sidebar-check.js`. Work: `5dd33c7`.
   (`LEGACY`, a `Map`, so `toString` and the like are no tokens), so no space
   ever shows a theme colour and the menu checks the right preset.
   `migrateColors` rewrites `space.colors` in `rows()`, under the guard that
-  prunes absent spaces (every machine connected and its layout loaded),
-  with the same single write, only when something changed. It lowercases
-  hex and drops anything it cannot read, so `space.colors` holds only
-  lowercase `#rrggbb`.
+  records closed spaces into Recent before pruning the rest
+  (`everyMachineReady` in `recent.js`; see `recent-spaces.md`), with the
+  same single write, only when something changed. It lowercases hex and
+  drops anything it cannot read, so `space.colors` holds only lowercase
+  `#rrggbb`.
 - **The old fixed colours stay** (gold `#b8860b`, sky `#2b8fc4`, rose
   `#c43d52`, lime `#6a9a1f`, brown `#8a6142`, slate `#5b6b80`): they are
   hex already, so they become custom colours, shown as the 7th swatch.
@@ -106,6 +107,6 @@ proof: `node scripts/sidebar-check.js`. Work: `5dd33c7`.
   `scripts/upstream-merge.sh` never touches it, but these spots differ from
   upstream and conflict if Herdr edits them: in `spaces.js` the palette
   block, the colour lookup, the fill line in `grouped` and the colour
-  counting in `rows()`; in `menus.js` the imports, the Color item in
-  `spaceItems`, `chooseColor`, the key handler in `render` and the swatch
-  row.
+  counting in `rows()`, now beside `settle`; in `menus.js` the imports, the
+  Color item in `spaceItems`, `chooseColor`, the key handler in `render`
+  and the swatch row.
