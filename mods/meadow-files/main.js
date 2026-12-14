@@ -1,12 +1,13 @@
 // A lazy file browser for the focused pane's repository (or folder), with bounded read-only previews.
 import { View, div, svg } from "gpui-kit";
-import { v_flex, h_flex, Editor, EditorState, TextView, ScrollHandle } from "gpui-base";
+import { v_flex, h_flex, Editor, EditorState, TextView, ScrollHandle, Input, InputState } from "gpui-base";
 import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, settings, window, props, shared, setShared, openOverlay, closeOverlay, checking } from "herdr";
 import { pixel, pixelText, pixelIcon, ts, rad, iconFor, popupSize, popupFrame, ICON, BORDER, CLEAR } from "./pixel.js";
 import { noTabs, openTab, keepTab, showTab, closeTab, closeTabs, moveTab } from "./tabs.js";
 import { placeIn, savePlace, readPlaces, writePlaces, knownTop, rememberTop } from "./places.js";
 import { pickSearch, lineAt, lineOffset, matchColumn, searchArgs, parseMatches, searchFailure, listMatches, countText, MAX_MATCHES } from "./search.js";
-import { recordStep, markSpot, stepJump, canStep } from "./jumps.js";
+import { recordStep, markSpot, stepJump, canStep, recordFind } from "./jumps.js";
+import { findMatches, firstAtOrAfter, nextMatch, findLabel } from "./find.js";
 
 // Shared key link.js writes to ask this panel to open a file: { path, line, at }.
 const OPEN = "meadow-files.open";
@@ -19,13 +20,34 @@ const TAB_MENU = [["Close", "this"], ["Close others", "others"], ["Close to the 
 // to that edge is the one under the pointer.
 const EDGE = 24, EDGE_STEP_MS = 200;
 // F12 in a file's source searches the word at the caret (or the selection); Alt-Left and
-// Alt-Right step Back and Forward through the place's history. The panel's keys, bound once for the whole
-// app, each live only inside the element whose key context it names.
+// Alt-Right step Back and Forward through the place's history. Ctrl-F opens the find box over
+// the shown file, from its source or its formatted Markdown, or, while it is open, takes the
+// keyboard back to its field. While the box is open the editor sits in key context
+// MeadowFilesFinding, where Enter, Shift-Enter and Esc step and close; that context exists only
+// while the box shows, so with the box closed those keys are the editor's as before. The
+// editor's own key handling sits in a context below the one around it (`Input`), and a `>`
+// binding names only the direct parent context, so each key is bound at both levels. The
+// panel's keys, bound once for the whole app, each live only inside the element whose key
+// context it names.
 const FIND = "meadow_files::find", BACK = "meadow_files::back", FORWARD = "meadow_files::forward";
+const FIND_BOX = "meadow_files::find_box", FIND_CLOSE = "meadow_files::find_close";
+const FIND_NEXT = "meadow_files::find_next", FIND_PREV = "meadow_files::find_prev";
 const KEYS = [
   { keystroke: "f12", action: FIND, context: "MeadowFilesCode" },
   { keystroke: "alt-left", action: BACK, context: "MeadowFilesCode" },
   { keystroke: "alt-right", action: FORWARD, context: "MeadowFilesCode" },
+  { keystroke: "ctrl-f", action: FIND_BOX, context: "MeadowFilesCode" },
+  { keystroke: "ctrl-f", action: FIND_BOX, context: "MeadowFilesCode > Input" },
+  { keystroke: "ctrl-f", action: FIND_BOX, context: "MeadowFilesCode > Editor" },
+  { keystroke: "ctrl-f", action: FIND_BOX, context: "MeadowFilesMarkdown" },
+  ...["MeadowFilesFinding", "MeadowFilesFinding > Input", "MeadowFilesFinding > Editor"].flatMap(context => [
+    { keystroke: "enter", action: FIND_NEXT, context },
+    { keystroke: "shift-enter", action: FIND_PREV, context },
+    { keystroke: "escape", action: FIND_CLOSE, context },
+    { keystroke: "ctrl-f", action: FIND_BOX, context },
+  ]),
+  { keystroke: "escape", action: FIND_CLOSE, context: "MeadowFilesFind > Input" },
+  { keystroke: "shift-enter", action: FIND_PREV, context: "MeadowFilesFind > Input" },
 ];
 // Each place's history of the files shown (see jumps.js), by place key. Every copy of the panel
 // shares it while Herdr runs: one history per place, never saved.
@@ -133,9 +155,9 @@ export default class Files extends View {
     // none. `searches` numbers them, so each list starts at its top.
     this.search = null; this.searches = 0;
     // The app keeps key bindings for as long as it runs: bind them once, never while checking.
-    if (!checking() && !globalThis[Symbol.for("meadow-files.keys.v1")]) {
+    if (!checking() && !globalThis[Symbol.for("meadow-files.keys.v3")]) {
       cx.bind_keys(KEYS);
-      globalThis[Symbol.for("meadow-files.keys.v1")] = true;
+      globalThis[Symbol.for("meadow-files.keys.v3")] = true;
     }
     // Each place's open folders and tabs, kept across restarts (see places.js).
     this.places = readPlaces(localStorage.getItem("places")); this.tabs = noTabs();
@@ -155,6 +177,20 @@ export default class Files extends View {
     this.treeScroll = ScrollHandle.new();
     // What holds the keyboard while the results show, so Esc closes them.
     this.resultsFocus = cx.focus_handle();
+    // What holds the keyboard on formatted Markdown, so Ctrl-F reaches it.
+    this.markdownFocus = cx.focus_handle();
+    // What takes the keyboard on a press of Back or Forward while it can step: the press takes it
+    // from the editor, and with nothing in the panel to take it Herdr shows the terminal focused
+    // until the step gives it back to the editor. A dimmed chip takes nothing.
+    this.backFocus = cx.focus_handle();
+    this.forwardFocus = cx.focus_handle();
+    // Each tab's find box, by place key, then path (see openFind); this copy's for as long as it
+    // lives, never saved. A tab closed forgets its box. A find is { path, field, query, open,
+    // typing, view, text, starts, index, at }: the tab's own field; the query `starts` were found
+    // for; whether the bar is open (hidden while its tab is not shown); whether the field has the
+    // keyboard; the match cache for that view's editor (null, null, [] while closed or after its
+    // editor is dropped); the current match in `starts` and where it starts (-1 none).
+    this.finds = new Map();
     this.entries = new Map(); this.folders = new Set(); this.pending = new Set(); this.marks = {};
     this.openedAt = shared(OPEN)?.at; // a request from before this copy started is stale
     this.menuAt = shared(MENU)?.at; // likewise a menu choice
@@ -250,7 +286,10 @@ export default class Files extends View {
     const saved = placeIn(this.places, next);
     this.context = { key: next, at, cwd, root, on, dirtyAt: 0 }; this.root = root; this.on = on; this.entries = new Map(); this.folders = new Set(saved.folders);
     this.pending = new Set(); this.marks = {}; this.error = null; this.limited = false;
-    this.loading = false; this.held = null; this.tabs = saved.tabs; this.revealed = undefined; // a new strip: show its tab
+    this.loading = false; this.held = null; this.revealed = undefined; // a new strip: show its tab
+    this.tabs = saved.tabs;
+    // Tabs closed by another copy since forget their find boxes.
+    for (const path of [...(this.finds.get(next)?.keys() ?? [])]) if (!this.tabs.open.includes(path)) this.forgetFind(next, path);
     this.endTabDrag();
     this.treeScroll.scroll_to_item(0);
     if (this.tabs.open.length) this.stripScroll.scroll_to_item(0); // a new place's file tabs start at their beginning
@@ -363,7 +402,8 @@ export default class Files extends View {
   // One tab's content. line: a link asked for this file at a line, so it shows as source there even when it's Markdown.
   // col: the caret's column on that line; focus: the file takes the keyboard (a jump from the search).
   load(path, cx, line, col = 0, focus = false) {
-    const view = { code: null, markdown: null, fileError: null, sourceView: line != null || this.source() };
+    // A tab whose find box is open comes back as source.
+    const view = { code: null, markdown: null, fileError: null, sourceView: line != null || this.source() || Boolean(this.findOf(path)?.open) };
     this.views.set(path, view);
     const context = this.context, root = this.root, on = this.on;
     const live = () => this.views.get(path) === view && this.current(context);
@@ -381,8 +421,11 @@ export default class Files extends View {
         view.code = EditorState.new({ language: LANG[ext] ?? ext, readonly: true, soft_wrap: this.wrap(), value,
           syntax: { keyword: t.ansi5, string: t.ansi2, comment: t.dim, function: t.ansi4, type: t.ansi3, number: t.ansi1, constant: t.ansi6,
             heading: t.accent, code: t.ansi6, link: t.ansi4, quote: t.muted, list: t.ansi3 } });
-        const at = line != null ? lineOffset(view.code.value(), line, col) : null;
+        const find = this.findOf(path), open = find?.open;
+        // A tab whose box is open comes back on its current match, unless a line was asked.
+        const at = line != null ? lineOffset(view.code.value(), line, col) : open && find.at >= 0 ? Math.min(find.at, value.length) : null;
         if (at > 0) view.code.set_selected_range({ start: at, end: at });
+        if (open) this.syncFind(find, view, at ?? 0);
         if (focus) view.code.focus();
       } catch { if (live()) view.fileError = "Cannot preview this file (binary, too large, or unreadable)"; }
       finally { cx.notify(); }
@@ -391,17 +434,33 @@ export default class Files extends View {
 
   // Frees a tab's editor and scroll handle once its tab closes or the panel leaves its place.
   drop(path) {
-    const view = this.views.get(path);
+    const view = this.views.get(path), find = this.findOf(path);
     view?.code?.release(); view?.scroll?.release();
+    // Its find box's matches go with its editor; its query, `open` and `at` stay with the tab.
+    if (find?.view === view) { find.view = null; find.text = null; find.starts = []; }
     this.views.delete(path);
   }
+
+  // The find box of tab `path` in this place, or null.
+  findOf(path) { return this.finds.get(this.context?.key)?.get(path) ?? null; }
+
+  // A tab's find box goes for good (its tab closed): its field is freed.
+  forgetFind(key, path) {
+    const finds = this.finds.get(key), find = finds?.get(path);
+    if (!find) return;
+    find.field.release();
+    finds.delete(path);
+  }
+
+  // A tab closed: its find box goes, then its editor.
+  shut(path) { this.forgetFind(this.context.key, path); this.drop(path); }
 
   // keep: a double-click or a link, so the tab stays; otherwise the preview tab shows it.
   // line, col, focus: where the caret goes and whether the file takes the keyboard (see load).
   open(path, cx, keep, line, col = 0, focus = false) {
     const { tabs, closed } = openTab(this.tabs, path, keep);
     this.tabs = tabs; this.held = null;
-    for (const gone of closed) this.drop(gone);
+    for (const gone of closed) this.shut(gone);
     // A line asked of an open tab loads it again there, as a newly opened one would be.
     if (line != null) this.drop(path);
     if (!this.views.has(path)) this.load(path, cx, line, col, focus);
@@ -469,6 +528,100 @@ export default class Files extends View {
     cx.notify();
   }
 
+  // Ctrl-F: the shown tab's find box opens (made with an empty query and its own field the first
+  // time), its query all selected in the field with the keyboard, and the query is looked for as
+  // typing would. With the box already open it only takes the keyboard back to the field.
+  // Formatted Markdown shows its source first, for this tab only (the remembered choice stays).
+  openFind(cx) {
+    const active = this.tabs.active, file = this.held === active ? null : active, view = file ? this.views.get(file) : null;
+    if (!view?.code) return;
+    if (view.markdown != null) view.sourceView = true;
+    let find = this.findOf(file);
+    if (!find) {
+      const field = InputState.new({ placeholder: "Find" });
+      find = { path: file, field, query: "", open: false, typing: false, view: null, text: null, starts: [], index: -1, at: -1 };
+      field.on("change", (_e, cx) => this.typeFind(find, cx));
+      field.on("submit", (e, cx) => e.shift ? this.stepFind(find, -1, cx) : this.toEditor(find, cx));
+      field.on("focus", (_e, cx) => { find.typing = true; cx.notify(); });
+      field.on("blur", (_e, cx) => { find.typing = false; cx.notify(); });
+      const key = this.context.key;
+      if (!this.finds.has(key)) this.finds.set(key, new Map());
+      this.finds.get(key).set(file, find);
+    }
+    find.field.set_selected_range({ start: 0, end: find.query.length });
+    find.field.focus();
+    if (find.open) { cx.notify(); return; } // Ctrl-F with the box open: back to its field
+    find.open = true; find.view = view; find.text = view.code.value();
+    this.seek(find, cx);
+  }
+
+  // Typing in the field: the new query is looked for.
+  typeFind(find, cx) {
+    const query = find.field.value();
+    if (query === find.query) return;
+    find.query = query;
+    this.seek(find, cx);
+  }
+
+  // Selects the first match at or after the start of the editor's selection, as typing does; none
+  // leaves the selection as it is. The field keeps the keyboard.
+  seek(find, cx) {
+    const range = find.view.code.selected_range();
+    find.starts = findMatches(find.text, find.query);
+    find.index = firstAtOrAfter(find.starts, Math.min(range.start, range.end));
+    this.selectMatch(find, true);
+    cx.notify();
+  }
+
+  // Enter in the field: the editor takes the keyboard and shows the current match selected.
+  toEditor(find, cx) { find.view.code.focus(); cx.notify(); }
+
+  // Enter (1) or Shift-Enter (-1), in the editor or (-1) in the field: the next or previous match
+  // from the editor's selection, wrapping, a find step in the history; the editor has the keyboard
+  // after. With no matches it only takes the keyboard.
+  stepFind(find, way, cx) {
+    const code = find.view.code;
+    if (find.starts.length) {
+      const range = code.selected_range();
+      const from = { path: find.path, ...lineAt(find.text, Math.min(range.start, range.end)) };
+      find.index = nextMatch(find.starts, range, find.query.length, way);
+      this.selectMatch(find, false);
+      recordFind(jumps, this.context.key, from, { path: find.path, ...lineAt(find.text, find.at) });
+    } else code.focus();
+    cx.notify();
+  }
+
+  // Selects the current match. The editor scrolls to its selection when it takes the keyboard
+  // (and paints it only while it has it); `typing` hands the keyboard back to the field.
+  selectMatch(find, typing) {
+    if (find.index < 0) return;
+    const start = find.at = find.starts[find.index], code = find.view.code;
+    code.set_selected_range({ start, end: start + find.query.length });
+    code.focus();
+    if (typing) find.field.focus();
+  }
+
+  // The tab's editor is new (loaded again) or the caret was put at `at` (a history step or a
+  // load at a line): its matches are found again for a new editor, and the current match is the
+  // one starting at `at`, selected, or else the first after it, unselected.
+  syncFind(find, view, at) {
+    if (find.view !== view) { find.view = view; find.text = view.code.value(); find.starts = findMatches(find.text, find.query); }
+    find.index = firstAtOrAfter(find.starts, at);
+    if (find.index < 0 || find.starts[find.index] !== at) return;
+    find.at = at;
+    view.code.set_selected_range({ start: at, end: at + find.query.length });
+  }
+
+  // Esc (field or editor) or ×: the box closes, the match still selected (so F12 searches it), the
+  // editor with the keyboard. Esc may arrive twice (key handler and binding): the second does nothing.
+  closeFind(find, cx) {
+    if (!find.open) return;
+    const code = find.view.code;
+    find.open = false; find.view = find.text = null; find.starts = [];
+    code.focus();
+    cx.notify();
+  }
+
   // Goes to spot `to` ({ path, line, col }): a jump to another file is recorded in the place's
   // history for Back and Forward, the results close and `to` opens as a kept tab with the caret
   // there. It takes the keyboard when the results never showed, or held it; a jump from results
@@ -521,11 +674,11 @@ export default class Files extends View {
       if (!view) this.load(spot.path, cx, spot.line, spot.col, true);
       else if (view.code) {
         if (spot.line != null) {
-          const value = view.code.value(), range = view.code.selected_range();
-          if (lineAt(value, Math.min(range.start, range.end)).line !== spot.line) {
-            const at = lineOffset(value, spot.line, spot.col);
-            if (at !== null) view.code.set_selected_range({ start: at, end: at });
-          }
+          const value = view.code.value(), range = view.code.selected_range(), at = lineOffset(value, spot.line, spot.col);
+          if (lineAt(value, Math.min(range.start, range.end)).line !== spot.line && at !== null) view.code.set_selected_range({ start: at, end: at });
+          // A step to a spot in a tab whose box is open shows the box, the match at the spot selected.
+          const find = this.findOf(spot.path);
+          if (find?.open && at !== null) this.syncFind(find, view, at);
         }
         if (view.markdown == null || view.sourceView) view.code.focus();
       }
@@ -551,7 +704,7 @@ export default class Files extends View {
   close(path) {
     if (path === this.left()) markSpot(jumps, this.context.key, this.here(path));
     this.tabs = closeTab(this.tabs, path);
-    this.drop(path);
+    this.shut(path);
   }
 
   openRequested(cx) {
@@ -577,7 +730,7 @@ export default class Files extends View {
     this.tabs = tabs;
     // The file left keeps its caret's line when its tab closes (see close).
     if (closed.includes(left)) markSpot(jumps, this.context.key, this.here(left));
-    for (const gone of closed) this.drop(gone);
+    for (const gone of closed) this.shut(gone);
   }
 
   rows(prefix, depth, out, t) {
@@ -668,6 +821,25 @@ export default class Files extends View {
       .on_key_down((e, cx) => { if (e.keystroke === "escape") { cx.stop_propagation(); this.closeSearch(cx); } })
       .child(header)
       .child(v_flex().id(`files-results-${search.n}`).flex_1().min_h(0).overflow_y_scrollbar().p(6).children(content));
+  }
+
+  // The find box, one row between the tab strip and the file, outside the editor's key context:
+  // the tab's field (the query in the pixel font in Pixel, the editor's font in Smooth), "k of N"
+  // or "No matches" (none for an empty query) and ×.
+  findBar(t, find, font) {
+    const P = pixel(), label = findLabel(find.query, find.index, find.starts.length);
+    return h_flex().id("files-find").flex_none().h(P ? 36 : 34).px(8).gap(8).items_center().text_size(ts(12)).border_b(1).border_color(t.border)
+      .key_context("MeadowFilesFind")
+      .on_action(FIND_CLOSE, (_e, cx) => this.closeFind(find, cx))
+      .on_action(FIND_PREV, (_e, cx) => this.stepFind(find, -1, cx))
+      .on_key_down((e, cx) => { if (e.keystroke === "escape") { cx.stop_propagation(); this.closeFind(find, cx); } })
+      .child(div().id("files-find-field").flex_1().min_w(0).h(P ? 28 : 26).px(8).flex().items_center().rounded(rad(6))
+        .when(P, el => el.border(BORDER)).when(!P, el => el.border_1()).border_color(find.typing ? t.accent : t.border).cursor_text()
+        .child(Input.new(find.field).h_full().text_color(t.foreground).when(P, pixelText).when(!P, el => el.font_family(font.font_family).text_size(12))))
+      .when(label !== "", el => el.child(div().flex_none().whitespace_nowrap().text_color(t.dim).child(label)))
+      .child(div().id("files-find-close").flex_none().text_color(t.dim).hover(s => s.text_color(t.foreground))
+        .accessibility_label("Close").tooltip("Close").on_click((_e, cx) => this.closeFind(find, cx)).child(iconFor("pane", "close", 12)))
+      .when(P, el => pixelText(el).whitespace_nowrap());
   }
 
   // A tab in the strip, as wide as its content so the whole name and the × show; the strip
@@ -823,11 +995,15 @@ export default class Files extends View {
     // Results close once another tab, the tree or another place shows.
     if (this.search && (this.search.key !== this.context?.key || this.search.over !== file)) this.search = null;
     const showing = this.search?.visible ? this.search : null;
+    const formatted = view?.markdown != null && !view.sourceView;
+    // The shown tab's find box shows while it is open and its source shows: another tab, the tree,
+    // the results, formatted Markdown or another place only hide it.
+    const find = file ? this.findOf(file) : null;
+    const finding = find?.open && view?.code && !formatted && !showing ? find : null;
     const t = theme();
     const font = view?.code || showing ? settings() : null;
     const bare = props()?.bare === true;
     const P = pixel();
-    const formatted = view?.markdown != null && !view.sourceView;
     return v_flex().id("files").size_full().min_h(0).overflow_hidden().text_color(t.foreground).text_size(13)
       .when(!bare, el => el.rounded(rad(10)).bg(t.background).when(P, el => el.border(BORDER)).when(!P, el => el.border_1()).border_color(t.border))
       .child(h_flex().h(bare ? 32 : 42).flex_none().px(14).gap(8).items_center()
@@ -839,34 +1015,47 @@ export default class Files extends View {
         // right edge whether or not Wrap shows.
         .when(jumps.has(this.context?.key), el => el
           .child(this.action(t, "files-back", P ? pixelIcon("arrow-left") : "←", canStep(jumps, this.context.key, -1), (_e, cx) => this.step(-1, cx))
-            .tooltip("Back").accessibility_label("Back"))
+            .tooltip("Back").accessibility_label("Back").when(canStep(jumps, this.context.key, -1), el => el.track_focus(this.backFocus)))
           .child(this.action(t, "files-forward", P ? pixelIcon("arrow-right") : "→", canStep(jumps, this.context.key, 1), (_e, cx) => this.step(1, cx))
-            .tooltip("Forward").accessibility_label("Forward")))
+            .tooltip("Forward").accessibility_label("Forward").when(canStep(jumps, this.context.key, 1), el => el.track_focus(this.forwardFocus))))
         .when(Boolean(view?.code) && !formatted, el => el.child(this.chip(t, "files-wrap", "Wrap", this.wrap(),
           (_e, cx) => { const wrap = !this.wrap(); localStorage.setItem("wrap", wrap ? "1" : "0"); for (const v of this.views.values()) v.code?.set_soft_wrap(wrap); cx.notify(); })))
         .when(view?.markdown != null, el => el.child(this.chip(t, "files-source", "Source", view.sourceView,
           (_e, cx) => { this.toggleSource(view); cx.notify(); })))
         .when(P, el => pixelText(el).whitespace_nowrap()))
       .child(this.strip(t, bare, file))
+      .when(Boolean(finding), el => el.child(this.findBar(t, finding, font)))
       .when(!file, el => el.child(v_flex().id("files-tree").flex_1().min_h(0).overflow_y_scrollbar().track_scroll(this.treeScroll).p(6).children(this.rows("", 0, [], t))
         .when(Boolean(this.error) || !this.entries.get("")?.length, el => el.child(div().p(8).text_size(ts(12)).text_color(t.dim).child(this.error || (this.loading || !this.context ? "Loading files…" : this.root ? "No files" : "No folder"))))
         .when(this.limited, el => el.child(div().p(8).text_size(ts(11)).text_color(t.dim).child("File list limited to 500 entries per folder and 5,000 total")))
         .when(P, pixelText)))
-      // Each tab's formatted Markdown keeps its place in its own scroll handle (see load). The
-      // search's results take the place of the file they were opened over.
+      // Each tab's formatted Markdown keeps its place in its own scroll handle (see load), and
+      // takes Ctrl-F (the find box, over its source). The search's results take the place of
+      // the file they were opened over.
       .when(Boolean(file), el => el.child(showing
         ? this.results(t, showing, font)
         : formatted
           ? v_flex().id(`files-markdown-${file}`).flex_1().min_h(0).overflow_y_scrollbar().track_scroll(view.scroll).px(18).py(12).text_size(13.5)
+            .key_context("MeadowFilesMarkdown").track_focus(this.markdownFocus)
+            .on_action(FIND_BOX, (_e, cx) => this.openFind(cx))
             .child(TextView.markdown(`files-md-${file}`, view.markdown).selectable(true))
           : view?.code
-            // The editor's keys (F12 searches, Alt-Left and Alt-Right step) live in its own key
-            // context. Bound keys always land here; Back and Forward do nothing before the first step.
+            // The editor's keys (F12 searches, Alt-Left and Alt-Right step, Ctrl-F opens the find
+            // box) live in its own key context. Bound keys always land here; Back and Forward do
+            // nothing before the first step. While the box is open, the editor's Enter, Shift-Enter
+            // and Esc are the box's (MeadowFilesFinding, on a wrapper always there so the editor's
+            // element path stays the same).
             ? v_flex().id("files-code").flex_1().min_h(0).key_context("MeadowFilesCode")
               .on_action(FIND, (_e, cx) => this.find(cx))
+              .on_action(FIND_BOX, (_e, cx) => this.openFind(cx))
               .on_action(BACK, (_e, cx) => this.step(-1, cx))
               .on_action(FORWARD, (_e, cx) => this.step(1, cx))
-              .child(Editor.new(view.code).font_family(font.font_family).text_size(font.font_size).flex_1().min_h(0))
+              .child(v_flex().id("files-editor").flex_1().min_h(0)
+                .when(Boolean(finding), el => el.key_context("MeadowFilesFinding")
+                  .on_action(FIND_NEXT, (_e, cx) => this.stepFind(finding, 1, cx))
+                  .on_action(FIND_PREV, (_e, cx) => this.stepFind(finding, -1, cx))
+                  .on_action(FIND_CLOSE, (_e, cx) => this.closeFind(finding, cx)))
+                .child(Editor.new(view.code).font_family(font.font_family).text_size(font.font_size).flex_1().min_h(0)))
             : div().p(12).text_color(t.dim).child(view?.fileError || "Loading file…")));
   }
 }

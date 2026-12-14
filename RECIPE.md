@@ -209,7 +209,18 @@ and 10 px corners on every card and pane:
   chips left of Wrap, and Alt-Left and Alt-Right in the editor, go back and
   forward through the files shown (jumps, tab clicks, tree opens, links)
   like a browser, up to 50 per repository (or folder, outside one), for as
-  long as Herdr runs.
+  long as Herdr runs. **Ctrl-F** in a file opens that tab's find box under
+  the tab strip (formatted Markdown shows its source for that tab): typing
+  selects the first match, case-insensitive, at or after the caret, and the
+  box reads "k of N" or "No matches". Enter hands the keyboard to the
+  editor, where Enter and Shift-Enter step down and up from the selection
+  with wrap, and Esc (or ×) closes the box with the match left selected, so
+  F12 searches it; Ctrl-F with the box open goes back to its field. Each tab
+  keeps its own box: another tab, the tree, the results or another
+  repository only hide it, and it shows again as it was; closing the tab
+  forgets it. Find steps 10 lines or more apart are ← and → steps, and so is
+  where the caret was before a step when that was 10 lines or more away; ←
+  back to such a step shows the box with its match.
 - **Changes panel**: the uncommitted files of the focused pane's repository
   with their +/− counts; click one to see its diff. A message and **Commit**
   commit them all.
@@ -385,10 +396,28 @@ and 10 px corners on every card and pane:
     (`pickSearch`, `searchArgs`, `parseMatches`, `searchFailure`,
     `listMatches`) and `jumps.js` (`recordStep`, `markSpot`, `stepJump`, `canStep`),
     none with Herdr imports. F12, `alt-left` and `alt-right` are bound once
-    per VM with `cx.bind_keys` (guard `Symbol.for("meadow-files.keys.v1")`,
+    per VM with `cx.bind_keys` (guard `Symbol.for("meadow-files.keys.v3")`,
     never while `checking()`) to `meadow_files::find`, `::back` and
     `::forward` in key context `MeadowFilesCode`, set on a `v_flex` around
-    the `Editor` with `on_action`. The search runs `exec("rg", args, {cwd:
+    the `Editor` with `on_action`. `ctrl-f` is bound the same way to
+    `meadow_files::find_box` in `MeadowFilesCode`, `MeadowFilesCode > Input`
+    and `MeadowFilesCode > Editor`, and in `MeadowFilesMarkdown` (the
+    formatted Markdown's wrapper, with its own focus handle); `escape` to
+    `meadow_files::find_close` and `shift-enter` to `::find_prev` in
+    `MeadowFilesFind > Input`; and `enter`, `shift-enter`, `escape` and
+    `ctrl-f` to `::find_next`, `::find_prev`, `::find_close` and
+    `::find_box` in `MeadowFilesFinding`, `MeadowFilesFinding > Input` and
+    `MeadowFilesFinding > Editor`, the key context of the `files-editor`
+    wrapper around the `Editor`, set only while the box shows. The find
+    box's rules are pure code in `find.js` (`findMatches`, `firstAtOrAfter`,
+    `stepMatch`, `nextMatch`, `findLabel`, no imports at all), and find
+    steps join the history by `recordFind` in `jumps.js` (`FIND_LINES` = 10).
+    Its bar (id `files-find`, key context `MeadowFilesFind`) sits between
+    the tab strip and the file; each tab's field is its own `InputState`,
+    made in `openFind`, Esc closes the box through `on_key_down` and the
+    bindings alike, and Shift-Enter in the field is the submit's `e.shift`.
+    The boxes are `this.finds`, by place and path, per panel copy and never
+    saved. The search runs `exec("rg", args, {cwd:
     root, on})` with exactly `--no-config --no-heading --with-filename
     --line-number --null --color never --max-columns 300
     --max-columns-preview --max-count 201 --hidden --no-ignore-dot
@@ -551,6 +580,33 @@ and 10 px corners on every card and pane:
   grouped by file; a click opens the right line; Esc and × close the list.
 - Selecting `meadow-files.open` and pressing F12 lists its uses.
 - ← and → step through two jumps; a jump after ← drops →.
+- In both styles, in `mods/meadow-files/main.js` (Esc and Enter in the
+  editor noted first with the box closed): Ctrl-F on a line near the middle
+  opens the box under the tabs with the keyboard, Wrap and Source unmoved,
+  the query in the pixel font in Pixel and the code font in Smooth; `cx`
+  selects the first `cx` after the caret, in view, with "k of N"
+  (N = `grep -oi cx mods/meadow-files/main.js | wc -l`). Enter puts the
+  keyboard in the editor with the match highlighted; Enter and Shift-Enter
+  there step, in view, and wrap both ways; after arrow keys, Enter selects
+  the first match after the caret. Ctrl-F goes back to the field with `cx`
+  selected, where Shift-Enter steps exactly one back into the editor. Esc in
+  the editor, Esc in the field and × each close it with the match selected;
+  then Esc, Enter, F12 and Alt-Left/Right in the editor are as noted.
+- Find steps: from `RECIPE.md`, then `main.js` by its tab, Enter about ten
+  times through `cx`; ← walks back only through the steps 10 or more lines
+  apart, each with the box shown and the match highlighted, then to
+  `RECIPE.md`; → walks forward again. Between two tabs with open boxes,
+  a tab click and ← show the first with its box and match.
+- Each tab keeps its box: another tab (its own box, empty at first), the
+  tree, F12's results, another repository and hiding the Files panel only
+  hide it, and it comes back with its query, match and "k of N"; a tab
+  closed and reopened starts with no box. In `README.md` formatted, Ctrl-F
+  shows its source with the box open, another Markdown file still opens
+  formatted, and leaving the repository and coming back shows `README.md`
+  as source with its box. A selected match and F12 lists its uses. Ctrl-F
+  in a terminal reaches the program. In Pixel, "N of M", "No matches" and
+  × stay on one line; typing and Enter stay responsive in a file near the
+  400 000-character cut.
 - After an F12 jump to file B, a click in B, then a tab click back to file
   A, ← shows B's tab at the line clicked, with B's scroll kept and no
   reload.

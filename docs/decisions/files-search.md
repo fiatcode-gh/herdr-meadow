@@ -83,8 +83,11 @@ files shown. Code: `mods/meadow-files/main.js` (`find`, `runSearch`, `results`,
   stepping back drops the steps ahead. Every change of the shown file is a
   step: a jump to another file (a direct jump or a click on a result), a tab
   click, a file opened from the tree, a ctrl-clicked link. Showing the tree,
-  moving or jumping within one file, and Back and Forward themselves add
-  none. The file left keeps its caret's line, also when its tab closes. A
+  moving or jumping within one file (find steps are the exception: the
+  caret before the step and then the match each add a spot when 10+ lines
+  from the current one and replace it when nearer; see `files-find.md`),
+  and Back and Forward themselves add none. The file left
+  keeps its caret's line, also when its tab closes. A
   step to an open tab shows it as it is, scroll kept, with the caret on that
   line and no reload; a step to a closed tab opens it again as a kept tab at
   its line; a step to a file that is gone shows "This file is no longer
@@ -121,7 +124,8 @@ files shown. Code: `mods/meadow-files/main.js` (`find`, `runSearch`, `results`,
   saying `program not found` or exit code 127 gives "Needs ripgrep (rg)";
   any other wording shows the error as it is.
 - **Key bindings live in Herdr's app keymap until a restart**, and the panel
-  binds them once per VM behind `Symbol.for("meadow-files.keys.v1")`.
+  binds them once per VM behind `Symbol.for("meadow-files.keys.v3")` (`v1`
+  before the find box, `v2` for its first version, see `files-find.md`).
   Changing a binding needs a new symbol name, or the old one stays.
 - **Bound keys cannot pass through.** In the Files editor Alt-Left and
   Alt-Right always mean Back and Forward (doing nothing before the first

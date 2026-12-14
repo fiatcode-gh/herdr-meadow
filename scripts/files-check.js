@@ -21,7 +21,14 @@
 // file, files and lines holding a definition first, at most 200; steps are
 // recorded per place (`jumps.js`) on every change of the shown file, the
 // file left keeping its caret's line, stepped back and forward like a
-// browser, a new step dropping the steps ahead, each place keeping at most 50.
+// browser, a new step dropping the steps ahead, each place keeping at most 50;
+// and the find box (`find.js`) finds every case-insensitive match of its
+// query, overlapping ones included, selects the first at or after the caret,
+// steps through them with wrap both ways and labels them "N of M"; find
+// steps join the history by VS Code's rule (`recordFind`: the caret before
+// the step, then the match, each 10 lines or more from the current spot is a
+// new step, nearer replaces it, another file always adds), and the box steps
+// from the editor's selection (`nextMatch`).
 //
 // Run: node scripts/files-check.js   (exit 0 and PASS when every check holds)
 
@@ -29,7 +36,8 @@ import { MAX_TABS, noTabs, openTab, keepTab, showTab, closeTab, closeTabs, moveT
 import { MAX_PLACES, MAX_TOPS, placeIn, savePlace, readPlaces, writePlaces, knownTop, rememberTop } from "../mods/meadow-files/places.js";
 import { WORD, languageOf, isDefinition } from "../mods/meadow-files/definitions.js";
 import { MAX_MATCHES, NO_WORD, ONE_LINE, NEEDS_RG, pickSearch, lineAt, lineOffset, matchColumn, searchArgs, parseMatches, searchFailure, listMatches, countText } from "../mods/meadow-files/search.js";
-import { MAX_STEPS, recordStep, markSpot, stepJump, canStep } from "../mods/meadow-files/jumps.js";
+import { MAX_STEPS, FIND_LINES, recordStep, markSpot, stepJump, canStep, recordFind } from "../mods/meadow-files/jumps.js";
+import { NO_MATCHES, findMatches, firstAtOrAfter, stepMatch, nextMatch, findLabel } from "../mods/meadow-files/find.js";
 
 const failures = [];
 const expect = (what, got, want) => {
@@ -811,6 +819,132 @@ expect("a null entry is dropped without throwing, the other places kept", [...re
   recordStep(kept, "P", A, C);
   expect("a recorded step leaves the history read before it unchanged", [stepped.spots, stepped.at], [spotsBefore, 0]);
   expect("the arrays are not shared either", stepped.spots === kept.get("P").spots, false);
+
+  // Find steps
+  const M = (n) => ({ path: "m.js", line: n, col: 4 });
+  const MN = { path: "m.js", line: null, col: 0 };
+  // `h` after a find step from `from` to `to`.
+  const found = (h, from, to) => { recordFind(h, "P", from, to); return h; };
+
+  expect("9 lines from the spot replaces it", state(found(chain(A, M(10)), M(10), M(19)), "P"), { spots: [A, M(19)], at: 1 });
+  expect("10 lines away adds a step", state(found(chain(A, M(10)), M(10), M(20)), "P"), { spots: [A, M(10), M(20)], at: 2 });
+  expect("upward: 9 lines replaces", state(found(chain(A, M(20)), M(20), M(11)), "P"), { spots: [A, M(11)], at: 1 });
+  expect("upward: 10 lines adds", state(found(chain(A, M(20)), M(20), M(10)), "P"), { spots: [A, M(20), M(10)], at: 2 });
+  expect("a caret near the spot replaces it, then the match is measured from the caret", state(found(chain(A, M(10)), M(15), M(22)), "P"), { spots: [A, M(22)], at: 1 });
+  expect("a caret near the spot and a near match replace it", state(found(chain(A, M(10)), M(15), M(18)), "P"), { spots: [A, M(18)], at: 1 });
+  // Typing found line 500 (recording nothing) and Shift-Enter went to 480: Back lands on 500, not the line the file was entered at.
+  const typed = found(chain(A, M(1)), M(500), M(480));
+  expect("a caret far from the spot is a step of its own", state(typed, "P"), { spots: [A, M(1), M(500), M(480)], at: 3 });
+  expect("Back from the match lands on the caret before the step", stepJump(typed, "P", -1), M(500));
+  expect("a far caret is kept when the match wraps back near the spot", state(found(chain(A, M(1)), M(300), M(5)), "P"), { spots: [A, M(1), M(300), M(5)], at: 3 });
+
+  const nearAhead = chain(A, M(10), C);
+  stepJump(nearAhead, "P", -1);
+  expect("a near step keeps the steps ahead", state(found(nearAhead, M(10), M(12)), "P"), { spots: [A, M(12), C], at: 1 });
+  const farAhead = chain(A, M(10), C);
+  stepJump(farAhead, "P", -1);
+  expect("a far step drops the steps ahead", state(found(farAhead, M(10), M(30)), "P"), { spots: [A, M(10), M(30)], at: 2 });
+
+  expect("another file always adds: near", state(found(chain(A, B), M(10), M(12)), "P"), { spots: [A, B, M(12)], at: 2 });
+  expect("another file always adds: far", state(found(chain(A, B), M(10), M(40)), "P"), { spots: [A, B, M(10), M(40)], at: 3 });
+  expect("a spot of the file with no line takes the caret: near", state(found(chain(A, MN), M(10), M(15)), "P"), { spots: [A, M(15)], at: 1 });
+  expect("a spot of the file with no line takes the caret: far", state(found(chain(A, MN), M(10), M(40)), "P"), { spots: [A, M(10), M(40)], at: 2 });
+  expect("no history: a near step records nothing", found(new Map(), M(10), M(15)).has("P"), false);
+  expect("no history: a far step starts one", state(found(new Map(), M(10), M(40)), "P"), { spots: [M(10), M(40)], at: 1 });
+
+  const walked = found(found(found(chain(A, M(10)), M(10), M(30)), M(30), M(33)), M(33), M(60));
+  expect("Back walks the far steps only: the spots", state(walked, "P"), { spots: [A, M(10), M(33), M(60)], at: 3 });
+  expect("Back walks the far steps only: the steps", [1, 2, 3].map(() => stepJump(walked, "P", -1)), [M(33), M(10), A]);
+
+  const S60 = { path: "s60.js", line: 20, col: 0 };
+  expect("the cap holds", state(found(chain(...S), S[60], S60), "P"), { spots: [...S.slice(12), S60], at: 49 });
+
+  const findKept = chain(A, M(10));
+  const findBefore = findKept.get("P");
+  const findSpots = [...findBefore.spots];
+  recordFind(findKept, "P", M(10), M(40));
+  expect("the history read before is unchanged", [findBefore.spots, findBefore.at], [findSpots, 1]);
+  const nearKept = chain(A, M(10));
+  const nearBefore = nearKept.get("P");
+  const nearSpots = [...nearBefore.spots];
+  recordFind(nearKept, "P", M(10), M(15));
+  expect("a near step leaves the history read before unchanged", [nearBefore.spots, nearBefore.at], [nearSpots, 1]);
+  expect("the threshold is 10", FIND_LINES, 10);
+}
+
+// Find in the file
+{
+  expect("find ignores case", findMatches("Cx cX CX cx", "cx"), [0, 3, 6, 9]);
+  expect("find ignores the query's case too", findMatches("Cx cX CX cx", "CX"), [0, 3, 6, 9]);
+  expect("adjacent matches are both found", findMatches("cxcx", "cx"), [0, 2]);
+  expect("overlapping matches are found", findMatches("aaa", "aa"), [0, 1]);
+  expect("overlapping matches are all found", findMatches("aaaa", "aa"), [0, 1, 2]);
+  expect("an empty query finds nothing", findMatches("abc", ""), []);
+  expect("empty text has no match", findMatches("", "a"), []);
+  expect("a query longer than the text has no match", findMatches("ab", "abc"), []);
+  expect("no match", findMatches("abc", "x"), []);
+  for (const ch of [".", "*", "+", "?", "(", ")", "[", "]", "{", "}", "|", "^", "$", "\\", "/", "-"])
+    expect(`"${ch}" is found as written`, findMatches(`a${ch}b`, ch), [1]);
+  expect('"." is not any character', findMatches("axb", "."), []);
+  expect('"a.b" finds only itself', findMatches("a.b axb", "a.b"), [0]);
+  expect("non-ASCII matches are UTF-16 offsets", findMatches("𝑥 é É", "É"), [3, 5]);
+  expect("an astral case pair matches", findMatches("𐐨𐐀", "𐐀"), [0, 2]);
+  expect("overlap steps by a whole code point", findMatches("𝑥𝑥𝑥", "𝑥𝑥"), [0, 2]);
+  expect("the Kelvin sign folds to k", findMatches("\u212A", "k"), [0]);
+  expect("only simple folding: ß does not find SS", findMatches("STRASSE", "ß"), []);
+  {
+    const value = "𝑥 é É", query = "É";
+    expect("each match spans the query's length", findMatches(value, query).map((s) => value.slice(s, s + query.length).toLowerCase()), ["é", "é"]);
+  }
+
+  const starts = [2, 5, 9];
+  expect("before every match: the first", firstAtOrAfter(starts, 0), 0);
+  expect("a match starting at the caret counts", firstAtOrAfter(starts, 2), 0);
+  expect("a caret inside a match goes to the next", firstAtOrAfter(starts, 3), 1);
+  expect("the caret on the last match", firstAtOrAfter(starts, 9), 2);
+  expect("none after the caret: the first in the file", firstAtOrAfter(starts, 10), 0);
+  expect("no matches: -1", firstAtOrAfter([], 4), -1);
+  expect("typing selects the first match from the caret", firstAtOrAfter(findMatches("cx a cx b cx", "cx"), 3), 1);
+
+  expect("next", stepMatch(0, 3, 1), 1);
+  expect("next wraps to the first", stepMatch(2, 3, 1), 0);
+  expect("previous wraps to the last", stepMatch(0, 3, -1), 2);
+  expect("previous", stepMatch(1, 3, -1), 0);
+  expect("one match: next stays", stepMatch(0, 1, 1), 0);
+  expect("one match: previous stays", stepMatch(0, 1, -1), 0);
+  expect("no matches: no step", stepMatch(0, 0, 1), -1);
+
+  expect("on a match: next", nextMatch(starts, { start: 5, end: 7 }, 2, 1), 2);
+  expect("on a match: previous", nextMatch(starts, { start: 5, end: 7 }, 2, -1), 0);
+  expect("on the last match: next wraps", nextMatch(starts, { start: 9, end: 11 }, 2, 1), 0);
+  expect("on the first match: previous wraps", nextMatch(starts, { start: 2, end: 4 }, 2, -1), 2);
+  expect("a selection made backwards counts", nextMatch(starts, { start: 7, end: 5 }, 2, 1), 2);
+  expect("a selection made backwards counts: previous", nextMatch(starts, { start: 7, end: 5 }, 2, -1), 0);
+  expect("caret between matches: next is the first after it", nextMatch(starts, { start: 3, end: 3 }, 2, 1), 1);
+  expect("caret between matches: previous is the last before it", nextMatch(starts, { start: 3, end: 3 }, 2, -1), 0);
+  expect("caret on a match's start: next is that match", nextMatch(starts, { start: 5, end: 5 }, 2, 1), 1);
+  expect("caret on a match's start: previous is the one before", nextMatch(starts, { start: 5, end: 5 }, 2, -1), 0);
+  expect("caret past the last: next wraps to the first", nextMatch(starts, { start: 10, end: 10 }, 2, 1), 0);
+  expect("caret past the last: previous is the last", nextMatch(starts, { start: 10, end: 10 }, 2, -1), 2);
+  expect("caret before the first: previous wraps to the last", nextMatch(starts, { start: 0, end: 0 }, 2, -1), 2);
+  expect("a longer selection from a match's start is not that match", nextMatch(starts, { start: 5, end: 8 }, 2, 1), 1);
+  expect("no matches", nextMatch([], { start: 0, end: 0 }, 2, 1), -1);
+  expect("overlapping: from the first aa in aaa", nextMatch([0, 1], { start: 0, end: 2 }, 2, 1), 1);
+  expect("overlapping: from the second, wrapping", nextMatch([0, 1], { start: 1, end: 3 }, 2, 1), 0);
+
+  expect("empty query: no label", findLabel("", -1, 0), "");
+  expect("no matches label", [findLabel("cx", -1, 0), NO_MATCHES], ["No matches", "No matches"]);
+  expect("first of twelve", findLabel("cx", 0, 12), "1 of 12");
+  expect("last of twelve", findLabel("cx", 11, 12), "12 of 12");
+
+  const walk = findMatches("aaa", "aa");
+  let at = firstAtOrAfter(walk, 0);
+  const labels = [findLabel("aa", at, walk.length)];
+  for (const way of [1, 1, -1]) {
+    at = stepMatch(at, walk.length, way);
+    labels.push(findLabel("aa", at, walk.length));
+  }
+  expect("walk aa in aaa", [walk, labels], [[0, 1], ["1 of 2", "2 of 2", "1 of 2", "2 of 2"]]);
 }
 
 if (failures.length) {
