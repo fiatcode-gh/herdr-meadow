@@ -11,7 +11,7 @@ box while Herdr runs; find steps far apart are Back/Forward steps. Code:
 `stepFind`, `selectMatch`, `syncFind`, `closeFind`, `findOf`, `forgetFind`,
 `shut`, `findBar`), `mods/meadow-files/find.js` (the matching rules, no
 imports) and `mods/meadow-files/jumps.js` (`recordFind`, `FIND_LINES`);
-proof: `node scripts/files-check.js`.
+proof: `node scripts/files-check.js`. Work: `7a9364b`.
 
 ## Decisions
 
