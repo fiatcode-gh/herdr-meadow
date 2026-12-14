@@ -193,7 +193,7 @@ export class SidebarMenu {
 
   // Tab or its binding: the field takes the keyboard, its text all selected.
   focusField() {
-    if (!this.colors || !this.field) return;
+    if (!this.colors) return;
     this.field.set_selected_range({ start: 0, end: this.field.value().length });
     this.field.focus();
   }
@@ -240,6 +240,8 @@ export class SidebarMenu {
     const menu = this.options.menu === "space" ? this.spaceItems() : this.machines();
     const stored = shared("space.colors")?.[this.options.space];
     const current = fillOf(stored), swatches = swatchesFor(stored);
+    // The custom swatch goes when the space's colour becomes a preset; a key choice on it goes too.
+    if (this.colorAt >= swatches.length) this.colorAt = -1;
     const P = pixel();
     const view = v_flex().id("sheet-side-menu").track_focus(this.focus)
       .when(this.colors, el => el.key_context("MeadowSidebarColors").on_action(COLOR_FIELD, (_e, cx) => { this.focusField(); cx.notify(); }))
@@ -296,12 +298,12 @@ export class SidebarMenu {
               .on_click(() => this.chooseColor(hex))
               .child(h_flex().size(16).items_center().justify_center().rounded(rad(4)).bg(hex)
                 .when(hex === current, el => el.child(icon("check", 11).text_color(letterColor(hex))))))))
-          .when(Boolean(this.field), el => el.child(div().id("color-field").key_context("MeadowSidebarColorField")
+          .child(div().id("color-field").key_context("MeadowSidebarColorField")
             .on_action(COLOR_CLOSE, (_e, cx) => { this.closeColors(); cx.notify(); })
             .h(P ? 28 : 26).px(8).flex().items_center().rounded(rad(6))
             .when(P, el => el.border(BORDER)).when(!P, el => el.border_1())
             .border_color(this.typing ? t.accent : t.border).cursor_text()
-            .child(Input.new(this.field).h_full().text_color(t.foreground).when(P, pixelText).when(!P, el => el.text_size(12)))))
+            .child(Input.new(this.field).h_full().text_color(t.foreground).when(P, pixelText).when(!P, el => el.text_size(12))))
           .when(Boolean(this.note), el => el.child(div().px(2).text_size(ts(11)).text_color(t.muted).when(P, el => el.whitespace_nowrap()).child(this.note)))];
       }));
     return P ? popupFrame(t, view) : view;

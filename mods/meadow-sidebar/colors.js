@@ -40,7 +40,8 @@ export function fillOf(color) {
 /** Rewrites `colors` to lowercase #rrggbb only (tokens to presets, unreadable values dropped); true when anything changed. */
 export function migrateColors(colors) {
   let changed = false;
-  for (const [id, color] of Object.entries(colors)) {
+  for (const id in colors) {
+    const color = colors[id];
     const next = typeof color !== "string" ? undefined
       : HEX.test(color) ? color.toLowerCase()
       : LEGACY.get(color);

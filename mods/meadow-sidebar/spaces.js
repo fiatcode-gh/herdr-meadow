@@ -716,8 +716,9 @@ export class SpaceList {
     // Absent spaces can be on a machine whose layout has not loaded yet.
     if (sp.length && this.machinesLoaded && ms.length && ms.every(m => m.layout === "ready")
       && this.machines.every(m => m.state === "connected" && ms.some(slot => slot.name === m.name))) {
-      // Theme colours of the old palette move to their preset once, only when every
-      // machine's layout is loaded (as pruning).
+      // Stored colours are tidied once (old palette theme colours to their preset, hex to
+      // lowercase, unreadable values dropped), only when every machine's layout is loaded
+      // (as pruning).
       if (migrateColors(colors)) changed = true;
       const ids = new Set(sp.map(p => p.id));
       for (const id of Object.keys(colors)) {
