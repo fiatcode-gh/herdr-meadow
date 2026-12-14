@@ -12,7 +12,7 @@ no imports: `PALETTE`, `DEFAULT_COLOR`, `LEGACY`, `parseHex`, `fillOf`,
 `mods/meadow-sidebar/menus.js` (`openColors`, `closeColors`, `focusField`,
 `chooseColor`, `KEYS`, the swatch row and field in `render`) and
 `mods/meadow-sidebar/spaces.js` (`SpaceList.rows`, `letterMark`, `menu`);
-proof: `node scripts/sidebar-check.js`.
+proof: `node scripts/sidebar-check.js`. Work: `5dd33c7`.
 
 ## Decisions
 
