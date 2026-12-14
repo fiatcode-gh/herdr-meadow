@@ -9,7 +9,7 @@ no imports: `RECENT_MAX`, `MATCH_MS`, `ICON_FILE`, `recentKey`, `everyMachineRea
 `readRecent`, `record`, `adopt`, `settle`, `forget`, `picturesInUse`),
 `mods/meadow-sidebar/spaces.js` (`SpaceList.rows`, `checkIcons`,
 `recentSection`, `recentRow`, `reopen`, `arm`, `disarm`, `forgetRecent`,
-`spaceMark`), `mods/meadow-sidebar/trash.svg` and the pixel `trash` icon
+`spaceMark`), the pixel `trash` icon
 (`mods/meadow-pixel/art-src/icons.py`); proof:
 `node scripts/sidebar-check.js`. Work: `38178f4`.
 
@@ -72,7 +72,7 @@ no imports: `RECENT_MAX`, `MATCH_MS`, `ICON_FILE`, `recentKey`, `everyMachineRea
   another row arms. Clicking the row itself reopens, never forgets.
 - **The section:** a heading in the machine headers' size and colour with a
   clock icon, the count and a chevron, then rows drawn with the open rows'
-  marks (`spaceMark`), nowrap in Pixel. The fold is kept in localStorage
+  marks (`spaceMark`), nowrap. The fold is kept in localStorage
   `recent.open`, folded at first. Hidden while the list is empty; not in
   the rail.
 
@@ -93,14 +93,13 @@ no imports: `RECENT_MAX`, `MATCH_MS`, `ICON_FILE`, `recentKey`, `everyMachineRea
 - **`herdr-app check` has empty shared state**, so the section never
   renders there. Its spec is checked with a seeded scratch copy: the
   `let recent = …` and `recentOpen` lines in `spaces.js` replaced.
-- **`install.sh` copies tracked files only**, so `recent.js`, `trash.svg`
-  and `mods/meadow-pixel/icons/trash.svg` must be `git add`ed before
-  installing.
+- **`install.sh` copies tracked files only**, so `recent.js` and
+  `mods/meadow-pixel/icons/trash.svg` must be `git add`ed before installing.
 - **Popups and hover never show in `herdr-app shot`**: the `×`, the armed
   trash and its tooltip can only be checked by eye.
-- **Merging Herdr's `sheet-side` changes:** `recent.js` and `trash.svg` are
-  the mod's own, but these spots in `spaces.js` differ from upstream and
-  conflict if Herdr edits them: the imports, `spaceMark` in `row`, the
+- **Merging Herdr's `sheet-side` changes:** `recent.js` is the mod's own,
+  but these spots in `spaces.js` differ from upstream and conflict if Herdr
+  edits them: the imports, `spaceMark` in `row`, the
   constructor's Recent state, `rows()` (the guard, `settle`, the reopen
   claim, the writes and the appended section), `ordered`'s `locations`
   parameter and `checkIcons`' kept set.

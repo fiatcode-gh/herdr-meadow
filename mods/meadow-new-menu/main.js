@@ -1,19 +1,14 @@
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { theme, spaces, panes, knownAgents, run, openOverlay, closeOverlay, props, window, keys, shared, setShared } from "herdr";
-import { pixel, pixelText, pixelIcon, iconFor, popupFrame, ts, rad, BORDER } from "./pixel.js";
+import { pixelText, pixelIcon, popupFrame, TEXT, BORDER } from "./pixel.js";
 
 // The last agents each machine reported, shown at once while knownAgents() checks again.
 const KNOWN = "new-menu.agents";
 
 function formatShortcut(keys, mac) {
-  const P = pixel();
-  // Pixel Operator has no ⌃⌥⇧⌘, so Pixel spells every modifier out.
-  const labels = P
-    ? { control: "Ctrl", alt: mac ? "Opt" : "Alt", shift: "Shift", platform: mac ? "Cmd" : "Super", function: "Fn" }
-    : mac
-    ? { control: "⌃", alt: "⌥", shift: "⇧", platform: "⌘", function: "Fn" }
-    : { control: "Ctrl", alt: "Alt", shift: "⇧", platform: "Super", function: "Fn" };
+  // Pixel Operator has no ⌃⌥⇧⌘, so every modifier is spelled out.
+  const labels = { control: "Ctrl", alt: mac ? "Opt" : "Alt", shift: "Shift", platform: mac ? "Cmd" : "Super", function: "Fn" };
   const modifier = new Map([
     ["ctrl", "control"], ["alt", "alt"], ["shift", "shift"], ["fn", "function"],
     ["cmd", "platform"], ["super", "platform"], ["win", "platform"],
@@ -53,7 +48,7 @@ function formatShortcut(keys, mac) {
     }
     const first = [...key][0] ?? "";
     const label = keyLabels.get(key) ?? first.toUpperCase() + key.slice(first.length);
-    return [...Object.keys(labels).filter(mod => held.has(mod)).map(mod => labels[mod]), label].join(P ? " " : mac ? "" : " ");
+    return [...Object.keys(labels).filter(mod => held.has(mod)).map(mod => labels[mod]), label].join(" ");
   }).join(", ");
 }
 
@@ -80,11 +75,10 @@ export default class NewMenu extends View {
   }
   row(id, icon, name, action, hint = "", enabled = true) {
     const t = theme();
-    const P = pixel();
-    return h_flex().id(id).h(P ? 32 : 31).px(9).gap(10).rounded(rad(7)).items_center().flex_none().when(P, el => el.whitespace_nowrap())
+    return h_flex().id(id).h(32).px(9).gap(10).rounded(0).items_center().flex_none().whitespace_nowrap()
       .text_color(enabled ? t.foreground : t.dim).when(enabled, el => el.hover(s => s.bg(t.selected)))
       .on_click(() => { if (enabled) { closeOverlay(props().overlay); action(); } })
-      .child(icon).child(div().flex_1().when(P, el => el.min_w(0).truncate()).child(name)).child(div().text_size(ts(11)).when(P, el => el.flex_none()).text_color(t.dim).child(hint));
+      .child(icon).child(div().flex_1().min_w(0).truncate().child(name)).child(div().text_size(TEXT).flex_none().text_color(t.dim).child(hint));
   }
   render() {
     const t = theme();
@@ -92,10 +86,9 @@ export default class NewMenu extends View {
     const startAgent = agent => run("tab.new", { space: space?.id, argv: agent.run });
     const installed = this.agents.filter(a => a.installed);
     const choices = this.failed ? installed : [...installed, ...this.agents.filter(a => !a.installed).slice(0, 2)];
-    const P = pixel();
-    // Pixel: the popup is frameless and sized by the tab bar; the menu fills it inside popupFrame.
-    const view = v_flex().min_h(0).w_full().h(Math.min(491, 167 + Math.max(1, choices.length + (this.failed ? 1 : 0)) * 31)).bg(t.popover).p(5).text_size(ts(12.8))
-      .when(P, el => pixelText(el).h_full())
+    // The popup is frameless and sized by the tab bar; the menu fills it inside popupFrame.
+    const view = v_flex().min_h(0).w_full().h(Math.min(491, 167 + Math.max(1, choices.length + (this.failed ? 1 : 0)) * 31)).bg(t.popover).p(5).text_size(TEXT)
+      .map(pixelText).h_full()
       .id("new-menu").track_focus(this.handle)
       .on_key_down((e) => {
         if (e.modifiers.control || e.modifiers.platform || e.modifiers.alt) return;
@@ -104,16 +97,16 @@ export default class NewMenu extends View {
         closeOverlay(props().overlay);
         startAgent(agent);
       })
-      .child(this.row("terminal", P ? pixelIcon("terminal") : svg("icons/shell.svg").size(14), "Terminal", () => run("tab.new", { space: space?.id }), shortcut("tab.new")))
-      .child(div().px(9).pt(8).pb(4).text_size(ts(11)).text_color(t.dim).child("Start an agent"))
+      .child(this.row("terminal", pixelIcon("terminal"), "Terminal", () => run("tab.new", { space: space?.id }), shortcut("tab.new")))
+      .child(div().px(9).pt(8).pb(4).text_size(TEXT).text_color(t.dim).child("Start an agent"))
       .child(v_flex().flex_1().min_h(0).overflow_y_scrollbar()
         .children(choices.map((a, i) => this.row(a.key, a.tint ? svg(a.icon).size(14).text_color(t.foreground) : image(a.icon).size(14), a.name,
           () => startAgent(a), a.installed ? (i < 9 ? String(i + 1) : "") : "not installed", a.installed)))
         .when(this.failed || this.agents.length === 0, el => el.child(div().px(9).py(6).text_color(t.dim).child(this.failed ? "Could not check installed agents" : "Checking installed agents…"))))
-      .child(div().h(P ? BORDER : 1).mx(4).my(5).bg(t.border))
-      .child(this.row("space", P ? pixelIcon("plus") : div().w(14).child("+"), "New space", () => run("space.new"), shortcut("space.new")))
-      .child(this.row("worktree", iconFor("workspace-chrome", "branch", 14), "New worktree…", () => openOverlay({ mod: "worktree", kind: "dialog", width: 460, height: 280, props: { space: space?.id, folder: panes().find(p => p.focused)?.cwd, action: "new" } }), "", Boolean(space)))
-      .child(this.row("worktree-open", iconFor("workspace-chrome", "branch", 14), "Open worktree\u2026", () => openOverlay({ mod: "worktree", kind: "dialog", width: 560, height: 480, props: { space: space?.id, folder: panes().find(p => p.focused)?.cwd, action: "open" } }), "", Boolean(space)));
-    return P ? popupFrame(t, view) : view;
+      .child(div().h(BORDER).mx(4).my(5).bg(t.border))
+      .child(this.row("space", pixelIcon("plus"), "New space", () => run("space.new"), shortcut("space.new")))
+      .child(this.row("worktree", pixelIcon("branch"), "New worktree…", () => openOverlay({ mod: "worktree", kind: "dialog", width: 460, height: 280, props: { space: space?.id, folder: panes().find(p => p.focused)?.cwd, action: "new" } }), "", Boolean(space)))
+      .child(this.row("worktree-open", pixelIcon("branch"), "Open worktree\u2026", () => openOverlay({ mod: "worktree", kind: "dialog", width: 560, height: 480, props: { space: space?.id, folder: panes().find(p => p.focused)?.cwd, action: "open" } }), "", Boolean(space)));
+    return popupFrame(t, view);
   }
 }

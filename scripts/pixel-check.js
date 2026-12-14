@@ -1,6 +1,6 @@
-// Checks Meadow's pixel kit (`mods/meadow-pixel/`), the assets and shared code the Pixel
-// style draws with:
-//   - copies: each Meadow mod that draws Pixel (`COPIES`) has a `pixel.js`, and every
+// Checks Meadow's pixel kit (`mods/meadow-pixel/`), the assets and shared code Meadow draws
+// with:
+//   - copies: each Meadow mod (`COPIES`) has a `pixel.js`, and every
 //     `mods/*/pixel.js` is byte-identical to `mods/meadow-pixel/pixel.js`
 //     (a mod can't import from another mod's folder, so each keeps a copy);
 //   - fonts: `fonts/` holds exactly the bundled Pixel Operator files, pinned by sha256;
@@ -8,11 +8,9 @@
 //     `core` among them), and `icons/` holds exactly those files;
 //   - SVG rules: every icon is 7x7 art pixels, one colour, crisp edges, drawn as one-row rects
 //     inside its canvas; no icon dims a cell (the working mark fades by opacity instead);
-//   - references: every literal `pixelIcon("…")` and `iconFor("…", "…"` in Meadow's mods
-//     names an icon that exists;
-//   - layout: `layouts/meadow.json` opens its options with the `style` choice (Pixel default,
-//     Smooth), whose `set` patches only `pixel`, only nodes the layout has, never the sidebar's
-//     size or visibility (that would lock its fold, hide and drag), and only on the 2 px grid.
+//   - references: every literal `pixelIcon("…")` in Meadow's mods names an icon that exists;
+//   - layout: `layouts/meadow.json` declares no `style` option (Meadow has one look), and
+//     every `radius` and `border`/`focus` width in it is on the 2 px grid.
 //
 // Run: node scripts/pixel-check.js   (exit 0 and PASS when every check holds)
 
@@ -137,21 +135,12 @@ function references(names) {
   for (const file of files) {
     if (file === `${KIT}/icons.js`) continue;
     const text = readFileSync(file, "utf8");
-    const used = [
-      ...[...text.matchAll(/pixelIcon\("([a-z0-9-]+)"\)/g)].map((m) => m[1]),
-      ...[...text.matchAll(/iconFor\("[^"]+",\s*"([a-z0-9-]+)"/g)].map((m) => m[1]),
-    ];
+    const used = [...text.matchAll(/pixelIcon\("([a-z0-9-]+)"\)/g)].map((m) => m[1]);
     for (const name of used) if (!names.includes(name)) fail(`references: ${file.slice(ROOT.length)} uses icon "${name}", not in icons/`);
   }
 }
 
 // Layout --------------------------------------------------------------------
-
-function nodeIds(node, ids = new Set()) {
-  if (node.id) ids.add(node.id);
-  for (const child of node.children ?? []) nodeIds(child, ids);
-  return ids;
-}
 
 // Every `radius` and every `border.width` / `focus.width` number under `value` is even.
 function onGrid(value, path) {
@@ -166,21 +155,8 @@ function onGrid(value, path) {
 
 function layout() {
   const doc = JSON.parse(readFileSync(`${ROOT}layouts/meadow.json`, "utf8"));
-  const options = doc.options ?? {};
-  const style = options.style;
-  if (Object.keys(options)[0] !== "style") return fail("layout: `style` is not the first option");
-  if (style.kind !== "choice" || style.label !== "Style" || style.default !== "pixel") fail("layout: style is not a choice labelled Style defaulting to pixel");
-  const choices = JSON.stringify([{ value: "pixel", label: "Pixel" }, { value: "smooth", label: "Smooth" }]);
-  if (JSON.stringify(style.choices) !== choices) fail(`layout: style choices are ${JSON.stringify(style.choices)}, want ${choices}`);
-  if (typeof style.description !== "string" || style.description.trim() === "") fail("layout: style has no description");
-  const keys = Object.keys(style.set ?? {});
-  if (JSON.stringify(keys) !== '["pixel"]') return fail(`layout: style.set keys are ${JSON.stringify(keys)}, want ["pixel"]`);
-  const pixel = style.set.pixel;
-  const ids = nodeIds(doc);
-  for (const id of Object.keys(pixel)) if (!ids.has(id)) fail(`layout: style.set.pixel patches "${id}", not a node in the layout`);
-  const locked = ["size", "min", "max", "hidden"].filter((k) => k in (pixel.sidebar ?? {}));
-  if (locked.length) fail(`layout: style.set.pixel.sidebar sets ${locked.join(", ")} (would lock the sidebar's fold, hide and drag)`);
-  onGrid(pixel, "style.set.pixel");
+  if ("style" in (doc.options ?? {})) fail("layout: meadow.json declares a `style` option; Meadow has one look");
+  onGrid(doc, "meadow.json");
 }
 
 // Report --------------------------------------------------------------------

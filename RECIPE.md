@@ -2,48 +2,53 @@
 
 A solid, dark Herdr window in three cards (sidebar, work area, Files/Changes
 panel) on a near-black frame, with a sky-blue border on whatever has the
-keyboard. Under the terminals a 44 px strip shows one small pixel creature per
-agent; its pose tells the agent's state without relying on colour, and behind
-it the sky follows the clock and the local weather. Two styles: Pixel (the
-default) draws everything on the creatures' 2 px grid; Smooth is the rounded
-look.
+keyboard. Under the terminals a 46 px pasture card holds a 42 px strip with one
+small pixel creature per agent; its pose tells the agent's state without
+relying on colour, and behind it the sky follows the clock and the local
+weather. Everything is drawn on the creatures' 2 px grid: square corners,
+2 px borders, a pixel font and pixel icons.
 
 ![Meadow](preview.png)
 
 ## What you see
 
-Pixel is the default style. The list below is Smooth, the look Meadow had
-before Pixel; Pixel's numbers follow it.
+Left to right, with 8 px of frame (`#0b0d11`) around and between everything,
+and square corners on every card and pane:
 
-Left to right, with 8 px of frame (`#0b0d11`) around and between everything
-and 10 px corners on every card and pane:
-
-- **Sidebar card**, 268 px wide (44–480), background `#181b21`, 1 px border
-  `#3a4150`:
+- **Sidebar card**, 300 px wide (44–480), folding to a 60 px rail (76 on
+  macOS), background `#181b21`, 2 px border `#3a4150`:
   - a 46 px top row: search/run box and sidebar button (Herdr's `sheet-side`
     top);
   - **Spaces**: each space with a coloured letter mark (`G`, `W`, `F`), or the
     picture chosen as its icon; the list is only as tall as its rows (at most
-    60% of the column);
+    60% of the column). Space rows are 44 px on two lines: the name, then
+    repo · branch and ahead/behind, so neither cuts the other short.
+    Worktree rows are 36 px on one line. Space marks (letter or picture) are
+    32 px in the list, the height of both lines, with the letter at 24 px;
+    24 px on the rail. Colour-mode dots are 12 px in the list and 16 on the
+    rail, square;
   - right under the last space, a hairline, then **Agents** with a count and
     a sort button, grouped as Needs you, Done, Working, Idle (folded); each
-    row is the agent's creature (16 px), `space · tab`, an age (`<1m`) and a
-    mark;
+    row is 36 px: the agent's creature (16 px), `space · tab`, an age (`<1m`)
+    and a mark. Helper rows are 32 px;
+  - section headers (Spaces, Agents, agent groups, machine groups) are 32 px
+    with a 2 px rule under them; loading and "New space there" rows 32;
   - a 32 px footer: the machine ("This computer") and settings.
-- **Work card**, the rest of the width, same colours, 8 px side padding:
-  - a 46 px tab bar: each tab with its program icon, name and a status mark;
-    on the right Files and Changes toggles and the window buttons (Linux and
-    Windows; macOS keeps its traffic lights at 12, 16);
-  - the panes of the active tab, each its own rounded frame with a 1 px
-    `#3a4150` border, 8 px apart; the focused pane's border is the accent
-    `#56b4e9`, the others are veiled 30%. Each pane has a 35 px header: icon,
-    name, folder (dim), a status mark, with a 1 px divider under it. The
-    terminal background is `#14161b`, fully opaque, padded 6 px top/bottom and
-    18 px left/right;
-  - 8 px gap, then the **pasture**: a 44 px strip with a 1 px border, then
-    8 px to the card's bottom edge.
-- **Panel card** (hidden until Files or Changes is clicked), 625 px (280–900):
-  a stack of Files and Changes.
+- **Work card**, the rest of the width, same colours, 2 px border, 8 px side
+  padding:
+  - a 46 px tab bar: each 36 px tab with its program icon, name and a status
+    mark; on the right Files and Changes toggles and the window buttons
+    (Linux and Windows; macOS keeps its traffic lights at 12, 16);
+  - the panes of the active tab, each its own square frame with a 2 px
+    `#3a4150` border, 8 px apart; the focused pane's border is 2 px of the
+    accent `#56b4e9`, the others are veiled 30%. Each pane has a 36 px
+    header: icon, name, folder (dim), a status mark, with a 2 px divider
+    under it. The terminal background is `#14161b`, fully opaque, padded
+    6 px top/bottom and 18 px left/right;
+  - 8 px gap, then the **pasture**: a 46 px card with a 2 px border, so the
+    strip inside is 42 px, then 8 px to the card's bottom edge.
+- **Panel card** (hidden until Files or Changes is clicked), 625 px (280–900),
+  2 px border: a stack of Files and Changes.
 - Dividers between cards are 8 px and invisible until hovered (`#56b4e940`)
   or dragged (`#56b4e980`).
 - Theme `okabe-ito-night`: background `#14161b`, text `#d4d8e0`, accent and
@@ -51,21 +56,8 @@ and 10 px corners on every card and pane:
   cursor `#e69f00`; the 16 ANSI colours are the Okabe-Ito set with an orange
   red `#e0703a` and a blue-green `#1fb58a`.
 
-**Pixel** changes only shape, size, font and icons; colours stay the same:
+The rest of the look:
 
-- Sidebar 300 px wide, rail 60 px (macOS 76 in both styles).
-- Cards (sidebar, work, pasture, panel) and panes: square corners, 2 px
-  borders; the focused pane's border is 2 px of accent. The pasture card is
-  46 px, so the strip inside stays 42 px.
-- Space rows 44 px on two lines: the name, then repo · branch and
-  ahead/behind, so neither cuts the other short. Worktree rows 36 px on one
-  line. Space marks (letter or picture) 32 px in the list, the height of
-  both lines, with the letter at 24 px; 24 px on the rail. Colour-mode dots
-  12 px in the list and 16 on the rail, square.
-- Agent rows 36 px, helper rows 32; section headers (Spaces, Agents, agent
-  groups, machine groups) 32 px with a 2 px rule under them; loading and "New
-  space there" rows 32.
-- Tabs and pane headers 36 px; menu rows 32.
 - Icons 14 px, drawn from 7×7 art at 2 px per art pixel; marks 14; program
   icons 16.
 - Text 16 px on a 16 px line in Pixel Operator; section headings in its Bold;
@@ -73,14 +65,14 @@ and 10 px corners on every card and pane:
 - Rows are square; hover and selection stay flat fills, and a selected or
   focused row also gets a 2 px accent border (others a clear one, so nothing
   moves).
-- Every menu is square in Pixel: Meadow's popups (space, machines, agents
-  sort, hidden-tabs, tab, terminal and new-tab menus) open frameless and draw
-  a 2 px border and a hard 2 px shadow down and right; inside, 5 px padding,
+- Every menu is square: Meadow's popups (space, machines, agents sort,
+  hidden-tabs, tab, terminal and new-tab menus) open frameless and draw a
+  2 px border and a hard 2 px shadow down and right; inside, 5 px padding,
   32 px rows, 2 px separators.
 - The terminal's right-click menu is opened by Herdr in its own rounded frame
-  (220 × 260); in Pixel it reopens itself frameless at the same place, 224 px
-  wide (the widest row, "Split right" with "Ctrl Shift Enter", needs 222) and
-  as tall as its items.
+  (220 × 260); it reopens itself frameless at the same place, 224 px wide
+  (the widest row, "Split right" with "Ctrl Shift Enter", needs 222) and as
+  tall as its items.
 - Changes panel: the heading, the "N files" chip, the +/− totals, file rows
   and notes in the pixel font, square, 2 px rules and borders; the open
   file's row gets the selected fill and a 2 px accent border; the commit box
@@ -116,17 +108,17 @@ and 10 px corners on every card and pane:
 ## How it behaves
 
 - **Agent states**, the same in every place they show:
-  - working: a spinner in the sidebar row, tab and pane header (in Pixel the
-    idle ring with a filled core that fades in and out); the creature
+  - working: a spinner in the sidebar row, tab and pane header (the idle
+    ring with a filled core that fades in and out); the creature
     walks back and forth over its own stretch of its lane, at its own pace and
     its own way round (two-frame walk), so no two walk alike, and now and then
     does a small happy skip (4 px);
   - needs you (blocked): an orange `!` badge in the sidebar and tab, never just
-    a dot (in Pixel a pixel tile with the `!` knocked out, which also replaces
-    the "Needs you" pills in the sidebar row and pane header); the creature
+    a dot (a pixel tile with the `!` knocked out, which also replaces the
+    "Needs you" pills in the sidebar row and pane header); the creature
     stops, faces front and shows a yellow `!` bubble that
     pulses gently, and hops about every 5 s;
-  - done: a blue-green dot (in Pixel a pixel check); the creature sits with a
+  - done: a blue-green pixel check; the creature sits with a
     ✓ bubble and hops (8 px)
     about every 10 s for as long as it is done;
   - idle: a hollow ring in the sidebar row (tabs and pane headers show
@@ -144,12 +136,9 @@ and 10 px corners on every card and pane:
   a `+N` chip on the right lists the rest in its tooltip.
 - Hover a creature: `agent name · space (state)`. Click: shows that agent.
 - Clicking a space, tab or agent selects it; the sidebar button folds the
-  sidebar to a rail (44 px, 60 in Pixel) or hides it, per the option; folds of
-  the agent groups are kept per layout.
-- **Switching Style** takes effect at once, no restart. A sidebar still at the
-  old style's default width or rail width takes the new style's (268 and 300,
-  44 and 60); a width the person dragged to stays. A fresh install in Pixel
-  widens the layout file's 268 to 300 once.
+  sidebar to a 60 px rail (76 on macOS) or hides it, per the option; folds of
+  the agent groups are kept per layout. Expanding it again brings back the
+  width it had; a width the person dragged to stays.
 - **Space colours**: a space's right-click menu has Color, with 6 swatches
   in one row, names as tooltips: orange `#e69f00`, sky blue `#56b4e9`,
   bluish green `#009e73`, yellow `#f0e442`, blue `#0072b2` and reddish
@@ -173,10 +162,10 @@ and 10 px corners on every card and pane:
 - **Space icons**: a space's right-click menu has Icon, which opens the
   system file picker. The chosen SVG, PNG, JPEG, GIF, WebP, BMP, TIFF or ICO
   file is copied into Herdr's folder and drawn in place of the space's mark,
-  in the list and on the rail, in both Space marks modes: on a tile shaped like
-  the letter mark (18 px, 5 px corners; 15 px in the colour-mode list) in the
-  space's colour, the picture 2 px inside it with 3 px corners, so every logo
-  shows the same outline. A second pick replaces it; Remove icon brings the emoji,
+  in the list and on the rail, in both Space marks modes: on a square tile the
+  size of the letter mark (32 px in the list, 24 on the rail) in the space's
+  colour, the picture 2 px inside it, square, so every logo shows the same
+  outline. A second pick replaces it; Remove icon brings the emoji,
   letter or dot back. Any other file, or a copy that fails, leaves the space
   as it was and shows a notification. Closing the space moves its picture
   into its Recent entry; the picture is removed once the entry is forgotten,
@@ -202,15 +191,15 @@ and 10 px corners on every card and pane:
   Hovering a row shows a `×`: the first click turns it into a red trash with
   the tooltip "Click again to forget", the second forgets the entry. It goes
   back to `×` after 3 seconds, when the pointer leaves the row, or when
-  another row's `×` is clicked. Pixel draws it all square and on one line,
-  like the rest of the sidebar.
+  another row's `×` is clicked. It is all square and on one line, like the
+  rest of the sidebar.
 - **Files panel**: a tree of the focused pane's repository, from its top
   folder (outside a repository, the pane's folder), with open files as
   tabs under its heading. The first tab is the tree: a small square with the
   folder icon, the root folder's name as its tooltip, fixed at the strip's
   left and never closed. A single click on a file previews it in one
   temporary tab (its
-  name italic; underlined in Pixel), which the next single click replaces; a
+  name underlined), which the next single click replaces; a
   double-click on the file or on that tab keeps it. An open file is never
   opened twice, only shown. At most 8 file tabs: one more closes the least
   recently used. File tabs show the whole name and the ×. × or a middle-click
@@ -274,16 +263,15 @@ and 10 px corners on every card and pane:
   active, each one also goes to the desktop through `notify-send`, with no
   button. A notification about an agent shows its creature (32 px), in the
   pose the strip shows for its state, in the toast and on the desktop.
-- **Agents list**: each agent row's icon is its creature (16 px in both
-  styles), always standing; the row's tooltip adds
+- **Agents list**: each agent row's icon is its creature (16 px), always
+  standing; the row's tooltip adds
   the harness's name. With Creatures off, or before the pasture has given the
   agent a creature, the row shows its harness icon as before. Helper rows keep
   their harness icon; clicking the icon still folds or shows helpers. The
   folded rail shows the same creature, by the same rule.
-- **Options** (Settings > Look): Style (Pixel / Smooth), Sidebar button (fold
-  to rail / hide), Space marks (letter / colour), Helpers (shown / folded),
-  Creatures (hides the strip and its gap), Weather (no weather and no requests
-  when off).
+- **Options** (Settings > Look): Sidebar button (fold to rail / hide), Space
+  marks (letter / colour), Helpers (shown / folded), Creatures (hides the
+  strip and its gap), Weather (no weather and no requests when off).
 - Animation is all native (`loop`, `frames`, `transition`). One script timer
   ticks once a minute for the clock and, every 30 minutes, the weather; it
   stops while the window is hidden or the strip is off.
@@ -299,24 +287,19 @@ and 10 px corners on every card and pane:
   `border #3a4150`; `terminal_opacity: 1`, `window_blur: false`,
   `titlebar: none`, `link_handlers: ["meadow-files"]`,
   `toast: "meadow-toast"`, `terminal_menu: "meadow-menu"`,
-  `preview: layouts/meadow.svg`, the six `options`.
-  - `style` comes first: a choice, Pixel (default) or Smooth. Only `pixel` has
-    a `set`: radius 0 and border width 2 on `sidebar`, `work`, `pasture` and
-    `panel`, `pasture` 46 px, and on `main`'s pane radius 0, border 2, focus 2
-    and header height 36. Smooth is the layout file as it is. The sidebar's
-    width is not in `set` (that would lock its fold, hide and drag); the
-    sidebar mod sets it.
-  - `sidebar` column (chrome, border, radius 10): `sidebar-top` block
+  `preview: layouts/meadow.svg`, the five `options`. No option's `set`
+  holds the sidebar's width (that would lock its fold, hide and drag).
+  - `sidebar` column (chrome, border 2, radius 0, 300 px, 44–480): `sidebar-top` block
     `meadow-sidebar {part: "top"}` 46 px with `window_drag`;
     `sidebar-lists` block `meadow-sidebar {part: "lists"}`;
     `sidebar-footer` block `meadow-sidebar {part: "foot"}` 32 px.
-  - `workspace` row: `work` column (chrome, border, radius 10, padding
+  - `workspace` row: `work` column (chrome, border 2, radius 0, padding
     [0, 8]) with `tabs` block `meadow-tabs` 46 px (`window_drag`), `main`
-    block `{tab: "active", pane: {...}}` with header mod `meadow-pane` (35
-    px, `program_background`), pane border 1 `border`, focus 1 `accent`,
-    veil 0.3, radius 10, gap 8, `lone: true`; `pasture-gap` 8 px;
-    `pasture` block (mod `pasture`, 44 px, border, radius 10); `work-bottom`
-    8 px. Then the hidden `panel` column with a stack `panel-body` of
+    block `{tab: "active", pane: {...}}` with header mod `meadow-pane` (36
+    px, `program_background`), pane border 2 `border`, focus 2 `accent`,
+    veil 0.3, radius 0, gap 8, `lone: true`; `pasture-gap` 8 px;
+    `pasture` block (mod `pasture`, 46 px, border 2, radius 0); `work-bottom`
+    8 px. Then the hidden `panel` column (border 2, radius 0) with a stack `panel-body` of
     `meadow-files {bare: true}` and `meadow-changes {bare: true}` (id
     `changes`, which the tab bar's Changes button and `workspace.panels` use).
   - The Creatures option's `off` value hides `pasture` and `pasture-gap`.
@@ -329,42 +312,41 @@ and 10 px corners on every card and pane:
     is Meadow's own with no Herdr counterpart), the canonical
     `pixel.js`, and a `main.js` specimen view, "Meadow pixel kit" (fonts,
     every icon, the four marks, a "Show a toast" button).
-  - `pixel.js`: `pixel()`, `ts()` (16 px in Pixel), `rad()` (0 in Pixel),
+  - `pixel.js`: the constants `FONT`, `MARK_FONT`, `TEXT` (16), `LINE`
+    (`"16px"`), `ICON` (14), `BORDER` (2), `SHADOW` (2), `CLEAR`, and
     `pixelText` (body), `headText` (headings, bold), `markText` (space-mark
-    letters, `MARK_FONT`), `pixelIcon`, `iconFor`, `statusMark`, `spinner`,
+    letters, `MARK_FONT`), `pixelIcon`, `spinner`, `statusMark`,
     `popupSize`, `popupFrame`. A mod can't
     import another mod's file, so each of `meadow-sidebar`, `meadow-tabs`,
     `meadow-pane`, `meadow-files`, `meadow-changes`, `meadow-toast`, `meadow-menu` and `meadow-new-menu` keeps a byte-identical
-    copy; `scripts/pixel-check.js` fails on any difference. Every Smooth value
-    stays the original literal in place (`P ? new : old`). Under `herdr-app
-    check` there are no layout options, so `pixel()` follows `CHECK_STYLE`
-    (`"pixel"`).
-  - The Pixel working mark (`spinner`): `icons/mark-idle.svg` at full colour
+    copy of the one in `meadow-pixel`, nine in all; `scripts/pixel-check.js`
+    fails on any difference.
+  - The working mark (`spinner`): `icons/mark-idle.svg` at full colour
     with `icons/core.svg` (3×3, centred in the ring) over it, the core's
     opacity swinging 0.25 to 1 every 1000 ms (native `loop`). Only opacity
     animates, so the mark never moves at any screen scale, and a still frame
     is a ring with a filled core, never the hollow idle ring.
   - Popups: Meadow's own popups open with `frame: "none"` and 6 px more each
     way, and `popupFrame` draws the 2 px border and the hard 2 px shadow.
-  - Glyphs Pixel Operator lacks are replaced, in Pixel only: `↑` `↓` `←` `→` with
+  - Glyphs Pixel Operator lacks are replaced: `↑` `↓` `←` `→` with
     arrow icons, `⚠` with the warning icon, `»` with the chevron-right icon;
-    on the rail `●` becomes the check mark and `·` a 2×2 dot; shortcut hints
+    on the rail a space's `●`/`·` status glyph becomes the kit's
+    `statusMark` (the `!` tile for needs you, the check for done) or a 2×2
+    dot in its status colour; shortcut hints
     become words (`Ctrl Alt Shift Super Fn`, on macOS `Ctrl Opt Shift Cmd
     Fn`); the search box's Herdr logo becomes the search icon.
   - `meadow-sidebar` (from `sheet-side`): adds `part: "lists"`, spaces and
     agents in one block (spaces sized to fit, agents under a `border_t`
-    hairline); the space glyph is `!` for needs you, `●` for done; agent ages
+    hairline); agent ages
     use the core's `since`. In `sidebar.js` (also copied into `meadow-tabs`)
-    the default width is 268 Smooth / 300 Pixel and the rail 44 / 60;
-    `syncStyle`, run only by the `top` part, applies the Style switch rule and
-    keeps the last style applied in shared `["sidebar.style", <layout>]`
-    (none means Smooth). Space icons: shared `space.icons`
+    `SIDEBAR_WIDTH` is 300, the layout file's width, and `railWidth()` is 60
+    (76 on macOS). Space icons: shared `space.icons`
     `{ [spaceId]: "space-icons/<id>-<time>.<ext>" }` (the id with characters
     other than `[\w-]` as `_`, the time in base-36 ms) next to `space.colors`.
     Agent rows (`AgentList.row` in `agents.js`): `creature.js` `creatureArt(
     shared("pasture.species"), address, layoutOptions().creatures !== false)`
     (no Herdr imports) gives `mods/pasture/art/<species>-stand.svg`, drawn
-    `image(art).size(16)` in place of the program icon (15 Smooth / 16 Pixel)
+    `image(art).size(16)` in place of the 16 px program icon
     inside the same `agent-icon-*` div, and the tooltip gets `program.name`
     as a last ` · ` part unless the row's detail already is that name.
     Null (Creatures off, no species for the address) leaves the row as
@@ -384,8 +366,8 @@ and 10 px corners on every card and pane:
     (`picturesInUse`; but not copies still in flight), so files of entries
     forgotten while it wasn't running go too, and spaces whose file is
     missing show their mark.
-    `image(file)` draws it, `size - 4` with `rounded(3)`, on an `h_flex` tile
-    with `rounded(5)` filled with the space's mark colour.
+    `image(file)` draws it, `size - 4` with `rounded(0)`, on an `h_flex` tile
+    with `rounded(0)` filled with the space's mark colour.
     Recent: shared `space.recent`, a list newest first, at most 8, each key
     once, of `{ id, machine, folder, name, named, color, icon, closedAt }`;
     the key is `[machine, folder, name]` with the live folder (first
@@ -409,17 +391,17 @@ and 10 px corners on every card and pane:
     `name` only when named, waits 10 s and else notifies "Space not
     reopened" (`warning`). One reopen at a time. The `×` arms (`arm`, a 3 s
     timer, one armed row compared by identity) and forgets on the second
-    click (`forgetRecent`); the armed icon is `pixelIcon("trash")` in Pixel
-    and `mods/meadow-sidebar/trash.svg` at 13 px in Smooth, in `ansi1`.
+    click (`forgetRecent`); the armed icon is `pixelIcon("trash")`, in
+    `ansi1`.
     Open and Recent rows draw their mark with `spaceMark`. The fold is
     localStorage `recent.open`.
     The Agents heading's sort button opens `meadow-sidebar {menu: "sort"}`
-    (Smooth 200 × 140, the shipped call; Pixel `popupSize(200, 100)`): the
+    (`popupSize(200, 100)`): the
     shipped `agents` mod's sort menu (`{sortMenu: true}`) with its `SORTS`
     (in `agents.js`), writing the same shared `agents.sort`.
-  - `meadow-tabs` (from `sheet-tabs`): `statusMark`: a 14 px `!` badge
-    (`blocked` at 15% behind) or a 6 px `done` dot; in Pixel the kit's marks.
-  - `meadow-pane` (from `sheet-pane`): `border_b(1)` in `border`.
+  - `meadow-tabs` (from `sheet-tabs`): the kit's `statusMark` for each tab's
+    state.
+  - `meadow-pane` (from `sheet-pane`): `border_b(BORDER)` (2 px) in `border`.
   - `meadow-files` (from `files`): `TextView.markdown` for `.md`, `Wrap` and
     `Source` chips in `localStorage`; `link.js` exports `handleLink`, sets
     shared `meadow-files.open` `{path, line, at}` and runs `layout.select
@@ -460,14 +442,14 @@ and 10 px corners on every card and pane:
     (`on_mouse_down`), a double-click being the press's `click_count` 2; a
     press keeps the tree
     up 500 ms so the second press still lands on its row. In the tab strip,
-    the tree tab is icon-only and square (28 px in Pixel, 26 px in
-    Smooth, the tab height), named by its tooltip and `accessibility_label`,
+    the tree tab is icon-only and square (28 px, the tab height), named by
+    its tooltip and `accessibility_label`,
     and sits outside the scrolling part. File tabs are `flex_none`, as wide
     as the whole name and the ×, in an `overflow_x_scroll` row with a
     `ScrollHandle` whose `scroll_to_item` reveals a newly shown file tab,
     again after that row is resized. The tree's position is a `ScrollHandle`
-    made in `init`, moved to the top on a place switch. In Pixel
-    tabs are square with 2 px borders, the shown one's `accent` and the
+    made in `init`, moved to the top on a place switch. Tabs are square
+    with 2 px borders, the shown one's `accent` and the
     others `CLEAR`. A file tab moves like a space in the sidebar: a left
     press on it (not on its ×, which stops its press) marks it dragged, a
     move over another file tab marks that one, and the release there runs
@@ -482,8 +464,8 @@ and 10 px corners on every card and pane:
     until the first or last tab shows; leaving the edge or ending the drag
     cancels the timer. After a move the moved tab is brought into view. A
     right press on a file tab opens the tab menu: `openOverlay` of
-    `meadow-files` itself as a popup at the pointer (`popupSize(200, 170)` in
-    Pixel with `popupFrame`, 200 × 165 in Smooth) with props `{menu: "tab",
+    `meadow-files` itself as a popup at the pointer (`popupSize(200, 170)`,
+    drawn with `popupFrame`) with props `{menu: "tab",
     path, tabs, copy, place}`; that copy
     draws only the menu, dims items for which `closeTabs` closes nothing,
     and writes the choice to shared `meadow-files.menu` `{copy, place, path,
@@ -537,16 +519,16 @@ and 10 px corners on every card and pane:
     the file left at its caret's line); a step, or closing the file left,
     gives the spot it stands on that line (`markSpot`). A step to an open
     tab only shows it and places the caret, no reload. ← and → (ids
-    `files-back`, `files-forward`, kit `arrow-left`/`arrow-right` icons in
-    Pixel) show while the place has one.
+    `files-back`, `files-forward`, kit `arrow-left`/`arrow-right` icons)
+    show while the place has one.
   - `meadow-changes` (from `changes`): the same list, diff, commit, folder
-    watch, polling and shared repo-status cache. In Pixel: the header, list,
-    notes and commit bar get `pixelText`, `ts()` sizes, `rad()` corners and
-    2 px borders and rules; the "N files" chip is 24 px high like Files'
+    watch, polling and shared repo-status cache. The header, list, notes and
+    commit bar get `pixelText`, `TEXT` sizes, square corners and 2 px
+    borders and rules; the "N files" chip is 24 px high like Files'
     chips; rows get a 2 px border, `accent` on the open file and `CLEAR`
     otherwise. The diff body keeps `settings().font_family`, `font_size` and
     its row height and character width.
-  - `meadow-toast` (from `toast`): in Pixel, its content gets the pixel font
+  - `meadow-toast` (from `toast`): its content gets the pixel font
     and a 2 px border inside its box. In `init`, when `window()?.active === false`
     and not `checking()`, `exec("notify-send", ["--app-name=Herdr",
     "--urgency=…", "--", title, body])`, its rejection ignored. No `--action`:
@@ -558,24 +540,24 @@ and 10 px corners on every card and pane:
     toast draws it 32 × 32 in place of the icon or dot, and `notify-send`
     gets `--icon=<appHome()>/<that path>`. Otherwise null and nothing changes.
   - `meadow-menu` (from `menu`): the tab bar opens it on a tab right-click
-    (`{tab: "tab", target: {id, space}}`; in Pixel `popupSize(220, 116)`,
-    frame none), and the layout's `terminal_menu` makes Herdr open it on a
+    (`{tab: "tab", target: {id, space}}`; `popupSize(220, 116)`, frame
+    none), and the layout's `terminal_menu` makes Herdr open it on a
     terminal right-click (`{tab: "pane", target: {pane, terminal}}`) in
     Herdr's frame at its `mod.json` size (none given, so Herdr's default
     220 × 260). Same items and actions as `menu`, each on the clicked tab or
-    terminal. In Pixel: the pixel font, 32 px square rows, 2 px separators,
+    terminal: the pixel font, 32 px square rows, 2 px separators,
     the kit's icons (`terminal` added; `split-right` and `split-down` for
     `panel-right` and `panel-bottom`), shortcut hints in words, no empty
     hint, and `popupFrame`. The copy Herdr opens closes itself in `init`,
     draws nothing, and opens `meadow-menu` again as a `popup` with
     `popupSize(224, 10 + 32 × rows + 10 × separators)` and the same props
     plus `reopened: true`, at the pointer (a popup's default), which is still
-    where the click was. Smooth doesn't reopen.
-  - `meadow-new-menu` (from `new-menu`): the tab bar's + opens it (Smooth
-    250 × 512, the shipped call; Pixel `popupSize(250, 178 + 32 × agents)`,
-    the agents counted from shared `new-menu.agents` as the menu first lists
-    them, 1 to 10, the list scrolling past that). Same items and actions as
-    `new-menu`. In Pixel: the pixel font, 32 px square rows, a 2 px separator,
+    where the click was.
+  - `meadow-new-menu` (from `new-menu`): the tab bar's + opens it
+    (`popupSize(250, 178 + 32 × agents)`, the agents counted from shared
+    `new-menu.agents` as the menu first lists them, 1 to 10, the list
+    scrolling past that). Same items and actions as `new-menu`, with the
+    pixel font, 32 px square rows, a 2 px separator,
     the kit's `terminal`, `plus` and `branch` icons (agents keep their own),
     shortcut hints in words, and `popupFrame`.
   - `pasture`: `agents()`, `spaces()`, `layoutOptions()`, `window()`,
@@ -588,8 +570,7 @@ and 10 px corners on every card and pane:
   - `resize`: a popup overlay (`overlay` in `mod.json`) that focuses its own
     handle and runs `pane.resize {direction, px}` on keys.
 - Shipped mods it uses as they are: `worktree` and
-  `machine-add` (dialogs opened from meadow-sidebar and the menus), and assets from
-  `workspace-chrome`, `pane`, `tabs`, `files` and `changes`.
+  `machine-add` (dialogs opened from meadow-sidebar and the menus).
 - Art: `mods/pasture/art/*.svg`, one `<rect>` per pixel, generated by
   `art-src/build.py` from the grids in `art-src/sprites.py` (species × poses
   walk-a, walk-b, stand, sit, sleep; bubbles alert and check; `z`, `z-small`,
@@ -648,15 +629,12 @@ and 10 px corners on every card and pane:
   `node scripts/pixel-check.js` catches a copy left behind.
 - Herdr loads mod fonts when it starts or on a look change, so right after a
   first install the font can show only after one look switch.
-- `herdr-app check` renders Pixel. To check Smooth, set `CHECK_STYLE` to
-  `"smooth"` in every `pixel.js` of a scratch copy and check that.
 - Pixel Operator lacks `● ↑ ↓ ← → ⚠ ⇧ ⌃ ✓`, so Meadow draws icons in their
   place; user text (names, emoji) falls back to the system font.
 - The toast's outer frame (corners and shadow) is drawn by Herdr, which opens
   it; Meadow squares and borders only the content inside. Herdr also opens
-  the terminal menu in its frame, at its `mod.json` size, and a `mod.json` is
-  the same in both styles (dropping the frame there would drop Smooth's too),
-  so in Pixel the menu reopens itself frameless instead.
+  the terminal menu in its frame, at its `mod.json` size, so the menu
+  reopens itself frameless at the pointer, sized to its items.
 - `resize` has no key until the person binds one (`"ctrl-shift-r":
   "mod.open:resize"` in the global section).
 
@@ -670,12 +648,12 @@ and 10 px corners on every card and pane:
 - `node scripts/toast-check.js` prints PASS.
 - `node scripts/files-check.js` prints PASS.
 - `node scripts/sidebar-check.js` prints PASS.
-- In both styles: closing a space with `ctrl-d` shows its row under Recent
+- Closing a space with `ctrl-d` shows its row under Recent
   with its mark; a click brings it back with its colour and icon. A click on
   `×` arms it to a red trash with "Click again to forget", and it disarms
   after 3 s or on leaving the row; a second click forgets it and its picture
   leaves `space-icons/`.
-- In this repository, in both styles: F12 on `openTab` in
+- In this repository: F12 on `openTab` in
   `mods/meadow-files/main.js` jumps to `tabs.js` at its `export function
   openTab`.
 - F12 on `openTab` at its definition in `tabs.js` lists its uses instead of
@@ -684,10 +662,10 @@ and 10 px corners on every card and pane:
   grouped by file; a click opens the right line; Esc and × close the list.
 - Selecting `meadow-files.open` and pressing F12 lists its uses.
 - ← and → step through two jumps; a jump after ← drops →.
-- In both styles, in `mods/meadow-files/main.js` (Esc and Enter in the
-  editor noted first with the box closed): Ctrl-F on a line near the middle
-  opens the box under the tabs with the keyboard, Wrap and Source unmoved,
-  the query in the pixel font in Pixel and the code font in Smooth; `cx`
+- In `mods/meadow-files/main.js` (Esc and Enter in the editor noted first
+  with the box closed): Ctrl-F on a line near the middle opens the box under
+  the tabs with the keyboard, Wrap and Source unmoved, the query in the
+  pixel font; `cx`
   selects the first `cx` after the caret, in view, with "k of N"
   (N = `grep -oi cx mods/meadow-files/main.js | wc -l`). Enter puts the
   keyboard in the editor with the match highlighted; Enter and Shift-Enter
@@ -708,7 +686,7 @@ and 10 px corners on every card and pane:
   shows its source with the box open, another Markdown file still opens
   formatted, and leaving the repository and coming back shows `README.md`
   as source with its box. A selected match and F12 lists its uses. Ctrl-F
-  in a terminal reaches the program. In Pixel, "N of M", "No matches" and
+  in a terminal reaches the program. "N of M", "No matches" and
   × stay on one line; typing and Enter stay responsive in a file near the
   400 000-character cut.
 - After an F12 jump to file B, a click in B, then a tab click back to file
@@ -722,40 +700,28 @@ and 10 px corners on every card and pane:
 - `node scripts/pixel-check.js` prints PASS, `python3
   mods/meadow-pixel/art-src/build.py --check` exits 0, and `herdr-app check
   mods/meadow-pixel` passes.
-- With `CHECK_STYLE` set to `"smooth"` in a scratch copy, the `herdr-app check
-  --print-spec` of `meadow-sidebar`, `meadow-tabs`, `meadow-pane`,
-  `meadow-files` (apart from its tab strip, which replaced the ← back button,
-  and the tree's scroll handle)
-  and `meadow-toast` equals the one from before Pixel (the word search adds
-  nothing to `meadow-files`' first frame, so it still holds);
-  `meadow-menu`'s equals the shipped `menu`'s (props stubbed for a tab, a
-  pane, a space and none), `meadow-new-menu`'s the shipped `new-menu`'s,
-  `meadow-changes`'s the shipped `changes`'s, and
-  `meadow-sidebar {menu: "sort"}`'s the shipped `agents {sortMenu: true}`'s.
-- In Pixel, with uncommitted changes, the Changes tab shows the pixel
-  heading, rows, marks, selected row and commit bar; picking a file shows its
-  diff and a commit works. In Smooth it looks like the shipped panel.
-- In Pixel, a tab right-click, a terminal right-click, the tab bar's + and
-  the Agents sort button each show a square pixel menu, and every item acts
-  on what was clicked (the tab, the pane or terminal); in Smooth all four look
-  like the shipped menus. `scripts/upstream-merge.sh` merges every clone.
-- Switching Style from Pixel to Smooth and back changes the look at once,
-  with no restart.
-- In Pixel, the four marks show: a `!` tile, a check, a ring with a fading
+- With uncommitted changes, the Changes tab shows the pixel heading, rows,
+  marks, selected row and commit bar; picking a file shows its diff and a
+  commit works.
+- A tab right-click, a terminal right-click, the tab bar's + and the Agents
+  sort button each show a square pixel menu, and every item acts on what was
+  clicked (the tab, the pane or terminal). `scripts/upstream-merge.sh`
+  merges every clone.
+- The four marks show: a `!` tile, a check, a ring with a fading
   core and a hollow ring; the working mark does not move.
 - After a fresh install on a machine without Pixel Operator installed, the
   pixel font shows.
 - With four agents reporting working, blocked, done and idle, the strip shows
   a walking, a standing (`!` bubble), a sitting (✓ bubble) and a sleeping
-  (`z`) creature, and the sidebar and tabs show a spinner, `!`, a dot (in
-  Pixel: the ring with a fading core, `!` tile and check).
+  (`z`) creature, and the sidebar and tabs show the ring with a fading core,
+  the `!` tile and the check.
 - A done creature hops about every 10 s and a needs-you one about every 5 s,
   never two in the air at once.
 - A new agent is greeted by its neighbours (one hop each), a finishing one
   cheered (one skip each).
 - Clicking a creature shows its agent; Creatures off hides the strip and its
   gap.
-- In both styles, each Agents list row shows the same creature as the strip,
+- Each Agents list row shows the same creature as the strip,
   standing, sharp at 16 px; its tooltip names the harness;
   clicking the icon of an agent with helpers still folds or shows them, and
   helper rows show harness icons. The folded rail shows the same creatures.
@@ -764,12 +730,12 @@ and 10 px corners on every card and pane:
   shows; with Weather off or no file, no request and only the clock sky.
 - Ctrl-clicking `src/app.ts:12` in a terminal opens Files at line 12, in a
   kept tab; a Markdown file opens formatted and Source switches to its text.
-- In both styles: single clicks in the tree preview files in one italic
-  (Pixel: underlined) tab, a double-click keeps one, a ninth tab closes the
+- Single clicks in the tree preview files in one underlined tab, a
+  double-click keeps one, a ninth tab closes the
   least recently used, × and a middle-click close tabs, switching tabs keeps
   each one's scroll and Markdown view, and leaving a folder and coming back
   brings its tabs back.
-- In both styles, in a repository with an ignored `node_modules/` and a
+- In a repository with an ignored `node_modules/` and a
   `.venv/` holding its own `.gitignore` of `*`: both folders show dimmed
   (name and icon) and, opened, so does everything in them; a folder that only
   holds ignored files but no ignored `.gitignore` of its own does not;
@@ -780,7 +746,7 @@ and 10 px corners on every card and pane:
   pick leaves one file for that space in `space-icons/`; Remove icon brings
   the mark back and deletes the file; a `.txt` leaves the space as it was and
   shows a notification; closing the space removes its entry and file.
-- In both styles, with Space marks on letter and on colour: a space's
+- With Space marks on letter and on colour: a space's
   Color shows 6 swatches in order, names as tooltips, the current one
   checked; Left and Right walk them, wrapping, and Enter applies one and
   closes the menu. The field under them shows the current `#rrggbb`; Tab
@@ -793,7 +759,7 @@ and 10 px corners on every card and pane:
   colour unchanged and the menu open; typing removes the note. Esc closes
   the section and Up and Down move in the menu again; Esc again closes the
   menu. A linked worktree space with an icon, Color open and the note
-  shown, clips nothing, and nothing wraps in Pixel on a fractionally scaled
+  shown, clips nothing, and nothing wraps on a fractionally scaled
   screen.
 - With the window in the background, a finished agent also shows a desktop
   notification, with no button; with the window in front, only the toast.

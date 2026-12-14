@@ -4,16 +4,11 @@ import { checking, closeOverlay, exec, keys, machines, openOverlay, panes, props
 import { coreMachines, place, removeIcon } from "./spaces.js";
 import { fillOf, parseHex, swatchesFor, letterColor } from "./colors.js";
 import { SORTS, sortOf } from "./agents.js";
-import { BORDER, iconFor, pixel, pixelText, popupFrame, rad, ts } from "./pixel.js";
+import { BORDER, pixelIcon, pixelText, popupFrame, TEXT } from "./pixel.js";
 
 export function formatShortcut(keys, mac) {
-  const P = pixel();
-  // Pixel Operator has no ⌃⌥⇧⌘, so Pixel spells every modifier out.
-  const labels = P
-    ? { control: "Ctrl", alt: mac ? "Opt" : "Alt", shift: "Shift", platform: mac ? "Cmd" : "Super", function: "Fn" }
-    : mac
-    ? { control: "⌃", alt: "⌥", shift: "⇧", platform: "⌘", function: "Fn" }
-    : { control: "Ctrl", alt: "Alt", shift: "⇧", platform: "Super", function: "Fn" };
+  // Pixel Operator has no ⌃⌥⇧⌘, so every modifier is spelled out.
+  const labels = { control: "Ctrl", alt: mac ? "Opt" : "Alt", shift: "Shift", platform: mac ? "Cmd" : "Super", function: "Fn" };
   const modifier = new Map([
     ["ctrl", "control"], ["alt", "alt"], ["shift", "shift"], ["fn", "function"],
     ["cmd", "platform"], ["super", "platform"], ["win", "platform"],
@@ -53,7 +48,7 @@ export function formatShortcut(keys, mac) {
     }
     const first = [...key][0] ?? "";
     const label = keyLabels.get(key) ?? first.toUpperCase() + key.slice(first.length);
-    return [...Object.keys(labels).filter(mod => held.has(mod)).map(mod => labels[mod]), label].join(P ? " " : mac ? "" : " ");
+    return [...Object.keys(labels).filter(mod => held.has(mod)).map(mod => labels[mod]), label].join(" ");
   }).join(", ");
 }
 
@@ -70,8 +65,8 @@ const KEYS = [
 ];
 const HEX_NOTE = "Use #rrggbb or #rgb";
 
-export function icon(name, size) {
-  return iconFor("workspace-chrome", name, size).flex_none();
+export function icon(name) {
+  return pixelIcon(name).flex_none();
 }
 
 export class SidebarMenu {
@@ -204,35 +199,34 @@ export class SidebarMenu {
     closeOverlay(props().overlay);
   }
 
-  // The agents' sort: the shipped `agents` mod's sort menu (props {sortMenu: true}), square in Pixel.
+  // The agents' sort: the shipped `agents` mod's sort menu (props {sortMenu: true}), square.
   sort(t) {
     const on = sortOf().id;
-    const P = pixel();
     const view = v_flex()
       .w_full()
       .p(5)
       .bg(t.popover)
-      .text_size(ts(12.8))
-      .when(P, pixelText)
-      .child(div().px(8).pt(4).pb(6).text_size(ts(11)).text_color(t.dim).child("Sort agents"))
+      .text_size(TEXT)
+      .map(pixelText)
+      .child(div().px(8).pt(4).pb(6).text_size(TEXT).text_color(t.dim).child("Sort agents"))
       .children(SORTS.map((s) => h_flex()
         .id(`sort-${s.id}`)
-        .h(P ? 32 : 31)
+        .h(32)
         .px(8)
         .gap(9)
-        .rounded(rad(7))
+        .rounded(0)
         .items_center()
-        .when(P, (el) => el.whitespace_nowrap())
+        .whitespace_nowrap()
         .text_color(t.foreground)
         .hover((el) => el.bg(t.hover))
         .on_click(() => {
           setShared("agents.sort", s.id);
           closeOverlay(props().overlay);
         })
-        .child(icon(s.icon, 14).text_color(t.muted))
+        .child(icon(s.icon).text_color(t.muted))
         .child(div().flex_1().child(s.label))
-        .when(s.id === on, (el) => el.child(icon("check", 14).text_color(t.foreground)))));
-    return P ? popupFrame(t, view) : view;
+        .when(s.id === on, (el) => el.child(icon("check").text_color(t.foreground)))));
+    return popupFrame(t, view);
   }
 
   render(t) {
@@ -242,12 +236,11 @@ export class SidebarMenu {
     const current = fillOf(stored), swatches = swatchesFor(stored);
     // The custom swatch goes when the space's colour becomes a preset; a key choice on it goes too.
     if (this.colorAt >= swatches.length) this.colorAt = -1;
-    const P = pixel();
     const view = v_flex().id("sheet-side-menu").track_focus(this.focus)
       .when(this.colors, el => el.key_context("MeadowSidebarColors").on_action(COLOR_FIELD, (_e, cx) => { this.focusField(); cx.notify(); }))
-      .w_full().min_h(0).p(5).bg(t.popover).text_size(ts(12.8))
-      .when(P, pixelText)
-      .when(Boolean(this.scroll) && menu.length > 9, el => el.h(P ? 298 : 300).overflow_y_scrollbar().mode("hover").track_scroll(this.scroll))
+      .w_full().min_h(0).p(5).bg(t.popover).text_size(TEXT)
+      .map(pixelText)
+      .when(Boolean(this.scroll) && menu.length > 9, el => el.h(298).overflow_y_scrollbar().mode("hover").track_scroll(this.scroll))
       .on_key_down((e, cx) => {
         if (this.typing) {
           // The field's keys are its own; Esc still leaves it.
@@ -274,39 +267,39 @@ export class SidebarMenu {
       })
       .children(menu.flatMap((item, i) => {
         const color = item.label === "Color";
-        const row = h_flex().id(`menu-item-${i}`).h(P ? 32 : 31).px(8).gap(9).rounded(rad(7)).items_center().flex_none().when(P, el => el.whitespace_nowrap())
+        const row = h_flex().id(`menu-item-${i}`).h(32).px(8).gap(9).rounded(0).items_center().flex_none().whitespace_nowrap()
           .text_color(t.foreground).when(i === this.at, el => el.bg(t.selected)).hover(s => s.bg(t.hover)).cursor_pointer()
           .on_click((_e, cx) => {
             this.at = i;
             item.action();
             cx.notify();
           })
-          .child(icon(item.icon, 14).text_color(t.muted))
+          .child(icon(item.icon).text_color(t.muted))
           .child(div().flex_1().truncate().child(item.label))
-          .when(Boolean(item.hint), el => el.child(div().flex_none().text_size(ts(11)).text_color(t.dim).child(item.hint)))
-          .when(item.checked, el => el.child(icon("check", 14)))
-          .when(color, el => el.child(icon(`chevron-${this.colors ? "down" : "right"}`, 11).text_color(t.dim)));
-        if (item.separated) return [v_flex().flex_none().child(div().mx(7).my(4).h(P ? BORDER : 1).bg(t.border)).child(row)];
+          .when(Boolean(item.hint), el => el.child(div().flex_none().text_size(TEXT).text_color(t.dim).child(item.hint)))
+          .when(item.checked, el => el.child(icon("check")))
+          .when(color, el => el.child(icon(`chevron-${this.colors ? "down" : "right"}`).text_color(t.dim)));
+        if (item.separated) return [v_flex().flex_none().child(div().mx(7).my(4).h(BORDER).bg(t.border)).child(row)];
         if (!color || !this.colors) return [row];
         // The open section: the swatches (the space's own colour last when it is no preset), the
         // hex field, and the note after an invalid value.
         return [row, v_flex().flex_none().px(6).pt(2).pb(4).gap(4)
           .child(h_flex().gap(3).items_center().children(swatches.map(([hex, name], j) =>
-            h_flex().id(`swatch-${j}`).size(24).items_center().justify_center().rounded(rad(5))
+            h_flex().id(`swatch-${j}`).size(24).items_center().justify_center().rounded(0)
               .tooltip(name).cursor_pointer().hover(s => s.bg(t.hover))
               .when(j === this.colorAt, el => el.bg(t.selected))
               .on_click(() => this.chooseColor(hex))
-              .child(h_flex().size(16).items_center().justify_center().rounded(rad(4)).bg(hex)
-                .when(hex === current, el => el.child(icon("check", 11).text_color(letterColor(hex))))))))
+              .child(h_flex().size(16).items_center().justify_center().rounded(0).bg(hex)
+                .when(hex === current, el => el.child(icon("check").text_color(letterColor(hex))))))))
           .child(div().id("color-field").key_context("MeadowSidebarColorField")
             .on_action(COLOR_CLOSE, (_e, cx) => { this.closeColors(); cx.notify(); })
-            .h(P ? 28 : 26).px(8).flex().items_center().rounded(rad(6))
-            .when(P, el => el.border(BORDER)).when(!P, el => el.border_1())
+            .h(28).px(8).flex().items_center().rounded(0)
+            .border(BORDER)
             .border_color(this.typing ? t.accent : t.border).cursor_text()
-            .child(Input.new(this.field).h_full().text_color(t.foreground).when(P, pixelText).when(!P, el => el.text_size(12))))
-          .when(Boolean(this.note), el => el.child(div().px(2).text_size(ts(11)).text_color(t.muted).when(P, el => el.whitespace_nowrap()).child(this.note)))];
+            .child(Input.new(this.field).h_full().text_color(t.foreground).map(pixelText)))
+          .when(Boolean(this.note), el => el.child(div().px(2).text_size(TEXT).text_color(t.muted).whitespace_nowrap().child(this.note)))];
       }));
-    return P ? popupFrame(t, view) : view;
+    return popupFrame(t, view);
   }
 }
 

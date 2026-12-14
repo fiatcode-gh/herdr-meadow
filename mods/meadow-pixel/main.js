@@ -1,4 +1,4 @@
-// Meadow pixel kit: a specimen of what the Pixel style draws with: the bundled Pixel
+// Meadow pixel kit: a specimen of what Meadow draws with: the bundled Pixel
 // Operator fonts, every pixel icon, the four agent marks (the working mark's core fades)
 // and a button that posts a toast, so the toast's look can be seen on demand.
 // Open it with: herdr-app do mod.open '{"name":"meadow-pixel"}'

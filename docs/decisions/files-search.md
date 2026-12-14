@@ -95,7 +95,7 @@ files shown. Code: `mods/meadow-files/main.js` (`find`, `runSearch`, `results`,
 - **← and → sit left of Wrap** and appear after the place's first step, the
   tree shown too. Each is dimmed when it has nowhere to go. Source keeps the
   right edge.
-- **In Pixel the arrows are kit icons** (`arrow-left`, `arrow-right`):
+- **The arrows are kit icons** (`arrow-left`, `arrow-right`):
   Pixel Operator has no arrows.
 
 ## Rejected

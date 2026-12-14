@@ -75,7 +75,7 @@ proof: `node scripts/sidebar-check.js`. Work: `5dd33c7`.
   `space.colors` only when the value differs and the space still exists.
 - **One row of 24 px cells**, a 16 px swatch in each, 3 px apart: seven fit
   in the menu's 194 px (186 px). Swatch ids are `swatch-0` to `swatch-6`.
-- **The space menu is 216 × 350, 360 in Pixel**, room for the most items
+- **The space menu is 216 × 360**, room for the most items
   (a linked worktree with an icon) and the open section with its note.
 
 ## Rejected

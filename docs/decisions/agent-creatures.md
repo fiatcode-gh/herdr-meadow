@@ -22,9 +22,8 @@ Code: `mods/meadow-sidebar/creature.js` (`creatureArt`, no imports) and
   agent's face. A mod cannot import another mod's file, so
   `creature.js` repeats the art file name, as `meadow-toast/creature.js`
   does.
-- **16 px in both styles.** The art is a 16 × 16 grid, so at 16 px each art
-  pixel is one screen pixel and stays sharp. The harness icon keeps its
-  15 px (Smooth) and 16 px (Pixel).
+- **16 px.** The art is a 16 × 16 grid, so at 16 px each art pixel is one
+  screen pixel and stays sharp. The harness icon is 16 px too.
 - **The harness name moves to the tooltip** (`program.name`, a last ` · `
   part) only when the icon is a creature, so the harness stays findable
   (user, 2026-12-14). It is left out when the row's detail (the rail: its

@@ -86,9 +86,9 @@ in their order, across restarts (see `files-repo-key.md`). Code:
 
 ## Rejected
 
-- **Tabs sharing the strip's width**, as the first tabs did (72 px, 80 in
-  Pixel, up to 160 px, names cut short): replaced so every tab shows its whole
-  name and its ×.
+- **Tabs sharing the strip's width**, as the first tabs did (80 px, up to
+  160 px, names cut short): replaced so every tab shows its whole name and
+  its ×.
 - **Dragging tabs out of the strip, between places, or reordering by
   keyboard:** not needed yet.
 - **More tab menu items** (copy path, reveal in the tree, keep a preview) and

@@ -2,7 +2,7 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, Editor, EditorState, TextView, ScrollHandle, Input, InputState } from "gpui-base";
 import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, settings, window, props, shared, setShared, openOverlay, closeOverlay, checking } from "herdr";
-import { pixel, pixelText, pixelIcon, ts, rad, iconFor, popupSize, popupFrame, ICON, BORDER, CLEAR } from "./pixel.js";
+import { pixelText, pixelIcon, popupSize, popupFrame, TEXT, ICON, BORDER, CLEAR } from "./pixel.js";
 import { noTabs, openTab, keepTab, showTab, closeTab, closeTabs, moveTab } from "./tabs.js";
 import { placeIn, savePlace, readPlaces, writePlaces, knownTop, rememberTop } from "./places.js";
 import { pickSearch, lineAt, lineOffset, matchColumn, searchArgs, parseMatches, searchFailure, listMatches, countText, MAX_MATCHES } from "./search.js";
@@ -737,16 +737,16 @@ export default class Files extends View {
   // The tree's rows, as walkTree (tree.js) lists them. A row Git ignores, or inside a folder Git
   // ignores, draws its icon and name dimmed.
   rows(t) {
-    const P = pixel(), out = [];
+    const out = [];
     walkTree(this.entries, this.folders, this.ignored, TOTAL, (path, entry, depth, open, dim) => {
       const mark = this.marks[path];
-      out.push(h_flex().id(`file-${path}`).h(28).flex_none().pl(8 + depth * 18).pr(8).gap(7).items_center().rounded(rad(7)).cursor_pointer().hover(s => s.bg(t.hover))
+      out.push(h_flex().id(`file-${path}`).h(28).flex_none().pl(8 + depth * 18).pr(8).gap(7).items_center().rounded(0).cursor_pointer().hover(s => s.bg(t.hover))
         .when(entry.dir, el => el.on_click((_e, cx) => this.toggle(path, cx)))
         .when(!entry.dir, el => el.on_mouse_down("left", (e, cx) => this.openFromTree(path, cx, e.click_count)))
-        .child(entry.dir ? iconFor("meadow-files", `chevron-${open ? "down" : "right"}`, 12).flex_none().text_color(t.dim) : div().w(P ? ICON : 12).flex_none())
-        .child(iconFor("meadow-files", entry.dir ? "folder" : "file", 14).flex_none().text_color(dim ? t.dim : t.muted))
+        .child(entry.dir ? pixelIcon(`chevron-${open ? "down" : "right"}`).flex_none().text_color(t.dim) : div().w(ICON).flex_none())
+        .child(pixelIcon(entry.dir ? "folder" : "file").flex_none().text_color(dim ? t.dim : t.muted))
         .child(div().flex_1().min_w(0).truncate().when(dim, el => el.text_color(t.dim)).child(entry.name))
-        .when(Boolean(mark), el => el.child(div().text_size(ts(11)).text_color(mark === "A" ? t.ansi2 : mark === "D" || mark === "U" ? t.ansi1 : t.blocked).child(mark))));
+        .when(Boolean(mark), el => el.child(div().text_size(TEXT).text_color(mark === "A" ? t.ansi2 : mark === "D" || mark === "U" ? t.ansi1 : t.blocked).child(mark))));
     });
     return out;
   }
@@ -762,18 +762,16 @@ export default class Files extends View {
   }
 
   chip(t, id, label, on, action) {
-    const P = pixel();
-    return div().id(id).flex_none().when(P, el => el.h(24).px(6).flex().items_center().whitespace_nowrap()).when(!P, el => el.px(6).py(1).rounded(5)).cursor_pointer().text_size(ts(11.5))
-      .text_color(on ? t.accent : t.dim).when(P, el => el.border(BORDER)).when(!P, el => el.border_1()).border_color(on ? t.accent : t.border).hover(s => s.bg(t.hover))
+    return div().id(id).flex_none().h(24).px(6).flex().items_center().whitespace_nowrap().cursor_pointer().text_size(TEXT)
+      .text_color(on ? t.accent : t.dim).border(BORDER).border_color(on ? t.accent : t.border).hover(s => s.bg(t.hover))
       .on_click(action).child(label);
   }
 
   // A chip that does something (Back, Forward) rather than toggle: `chip`'s box, muted while
   // `live`, dimmed and inert when not.
   action(t, id, label, live, run) {
-    const P = pixel();
-    return div().id(id).flex_none().when(P, el => el.h(24).px(6).flex().items_center().whitespace_nowrap()).when(!P, el => el.px(6).py(1).rounded(5)).text_size(ts(11.5))
-      .when(P, el => el.border(BORDER)).when(!P, el => el.border_1()).border_color(t.border)
+    return div().id(id).flex_none().h(24).px(6).flex().items_center().whitespace_nowrap().text_size(TEXT)
+      .border(BORDER).border_color(t.border)
       .when(live, el => el.text_color(t.muted).cursor_pointer().hover(s => s.bg(t.hover)).on_click(run))
       .when(!live, el => el.text_color(t.dim).opacity(0.5))
       .child(label);
@@ -785,9 +783,9 @@ export default class Files extends View {
   // file, a click on one going there; or "Searching…", no matches, or what went wrong. A caret on
   // no word or a selection over lines shows only its message and ×.
   results(t, search, font) {
-    const P = pixel(), message = search.message, list = search.list;
-    const note = (text) => div().p(8).text_size(ts(12)).text_color(t.dim).when(P, pixelText).child(text);
-    const header = h_flex().flex_none().h(P ? 28 : 26).px(14).gap(8).items_center().text_size(ts(12)).border_b(1).border_color(t.border)
+    const message = search.message, list = search.list;
+    const note = (text) => div().p(8).text_size(TEXT).text_color(t.dim).map(pixelText).child(text);
+    const header = h_flex().flex_none().h(28).px(14).gap(8).items_center().text_size(TEXT).border_b(1).border_color(t.border)
       .when(!message, el => el.child(div().min_w(0).truncate().font_family(font.font_family).child(search.text)))
       .when(!message && !search.failed, el => el.child(div().flex_none().text_color(t.dim).child(list ? countText(list.count, list.cut) : "")))
       .child(div().flex_1())
@@ -798,19 +796,19 @@ export default class Files extends View {
       })))
       .child(div().id("files-results-close").flex_none().text_color(t.dim).hover(s => s.text_color(t.foreground))
         .accessibility_label("Close").tooltip("Close")
-        .on_click((_e, cx) => this.closeSearch(cx)).child(iconFor("pane", "close", 12)))
-      .when(P, el => pixelText(el).whitespace_nowrap());
+        .on_click((_e, cx) => this.closeSearch(cx)).child(pixelIcon("close")))
+      .map(pixelText).whitespace_nowrap();
     const content = [];
     if (message) content.push(note(message));
     else if (search.failed) content.push(note(search.failed));
     else if (!list) content.push(note("Searching…"));
-    else if (list.count === 0) content.push(h_flex().p(8).text_size(ts(12)).text_color(t.dim)
-      .child(div().when(P, el => pixelText(el).whitespace_nowrap()).child("No matches for ")).child(div().min_w(0).truncate().font_family(font.font_family).child(search.text)));
+    else if (list.count === 0) content.push(h_flex().p(8).text_size(TEXT).text_color(t.dim)
+      .child(div().map(pixelText).whitespace_nowrap().child("No matches for ")).child(div().min_w(0).truncate().font_family(font.font_family).child(search.text)));
     else {
       for (const { path, rows } of list.groups) {
-        content.push(div().id(`files-result-group-${path}`).flex_none().px(8).pt(6).pb(2).text_size(ts(11.5)).text_color(t.dim).truncate().when(P, pixelText).child(path));
+        content.push(div().id(`files-result-group-${path}`).flex_none().px(8).pt(6).pb(2).text_size(TEXT).text_color(t.dim).truncate().map(pixelText).child(path));
         for (const row of rows) content.push(h_flex().id(`files-result-${path}:${row.line}`).h(28).flex_none().px(8).gap(8).items_center()
-          .rounded(rad(7)).cursor_pointer().hover(s => s.bg(t.hover)).font_family(font.font_family).text_size(font.font_size)
+          .rounded(0).cursor_pointer().hover(s => s.bg(t.hover)).font_family(font.font_family).text_size(font.font_size)
           .on_click((_e, cx) => this.jumpTo({ path, line: row.line, col: matchColumn(row.text, search.text, search.word) }, cx))
           .child(div().w(44).flex_none().text_right().text_color(t.dim).child(String(row.line)))
           .child(div().flex_1().min_w(0).truncate().whitespace_nowrap().child(row.text.trimStart())));
@@ -824,31 +822,30 @@ export default class Files extends View {
   }
 
   // The find box, one row between the tab strip and the file, outside the editor's key context:
-  // the tab's field (the query in the pixel font in Pixel, the editor's font in Smooth), "k of N"
-  // or "No matches" (none for an empty query) and ×.
-  findBar(t, find, font) {
-    const P = pixel(), label = findLabel(find.query, find.index, find.starts.length);
-    return h_flex().id("files-find").flex_none().h(P ? 36 : 34).px(8).gap(8).items_center().text_size(ts(12)).border_b(1).border_color(t.border)
+  // the tab's field (the query in the pixel font), "k of N" or "No matches" (none for an empty
+  // query) and ×.
+  findBar(t, find) {
+    const label = findLabel(find.query, find.index, find.starts.length);
+    return h_flex().id("files-find").flex_none().h(36).px(8).gap(8).items_center().text_size(TEXT).border_b(1).border_color(t.border)
       .key_context("MeadowFilesFind")
       .on_action(FIND_CLOSE, (_e, cx) => this.closeFind(find, cx))
       .on_action(FIND_PREV, (_e, cx) => this.stepFind(find, -1, cx))
       .on_key_down((e, cx) => { if (e.keystroke === "escape") { cx.stop_propagation(); this.closeFind(find, cx); } })
-      .child(div().id("files-find-field").flex_1().min_w(0).h(P ? 28 : 26).px(8).flex().items_center().rounded(rad(6))
-        .when(P, el => el.border(BORDER)).when(!P, el => el.border_1()).border_color(find.typing ? t.accent : t.border).cursor_text()
-        .child(Input.new(find.field).h_full().text_color(t.foreground).when(P, pixelText).when(!P, el => el.font_family(font.font_family).text_size(12))))
+      .child(div().id("files-find-field").flex_1().min_w(0).h(28).px(8).flex().items_center().rounded(0)
+        .border(BORDER).border_color(find.typing ? t.accent : t.border).cursor_text()
+        .child(Input.new(find.field).h_full().text_color(t.foreground).map(pixelText)))
       .when(label !== "", el => el.child(div().flex_none().whitespace_nowrap().text_color(t.dim).child(label)))
       .child(div().id("files-find-close").flex_none().text_color(t.dim).hover(s => s.text_color(t.foreground))
-        .accessibility_label("Close").tooltip("Close").on_click((_e, cx) => this.closeFind(find, cx)).child(iconFor("pane", "close", 12)))
-      .when(P, el => pixelText(el).whitespace_nowrap());
+        .accessibility_label("Close").tooltip("Close").on_click((_e, cx) => this.closeFind(find, cx)).child(pixelIcon("close")))
+      .map(pixelText).whitespace_nowrap();
   }
 
   // A tab in the strip, as wide as its content so the whole name and the × show; the strip
-  // scrolls instead of shrinking it. Smooth: rounded, the shown one with a 1 px border; Pixel:
-  // square, the shown one with the 2 px accent border and the others a clear one.
+  // scrolls instead of shrinking it. Square, the shown one with the 2 px accent border and the
+  // others a clear one.
   tab(t, id, shown, tip) {
-    const P = pixel();
-    return h_flex().id(id).flex_none().h(P ? 28 : 26).px(P ? 6 : 8).gap(6).items_center().cursor_pointer()
-      .rounded(rad(6)).when(P, el => el.border(BORDER)).when(!P, el => el.border_1()).border_color(shown ? (P ? t.accent : t.border) : CLEAR)
+    return h_flex().id(id).flex_none().h(28).px(6).gap(6).items_center().cursor_pointer()
+      .rounded(0).border(BORDER).border_color(shown ? t.accent : CLEAR)
       .when(shown, el => el.bg(t.selected)).hover(s => s.bg(t.hover)).text_color(shown ? t.foreground : t.muted).tooltip(tip);
   }
 
@@ -900,15 +897,15 @@ export default class Files extends View {
   }
 
   // The tab menu, drawn by a popup copy of this mod (props: menu, the tab's path, and the panel's
-  // tabs, copy and place). Pixel: square with the hard shadow, like Meadow's other menus. The
+  // tabs, copy and place). Square with the hard shadow, like Meadow's other menus. The
   // choice goes back to the panel through shared(MENU); an item with nothing to close is dimmed
   // and does nothing.
   tabMenu(t) {
-    const P = pixel(), { path, tabs, copy, place, overlay } = props();
-    const view = v_flex().id("files-menu").w_full().min_h(0).p(5).bg(t.popover).text_size(ts(12.8)).when(P, pixelText)
+    const { path, tabs, copy, place, overlay } = props();
+    const view = v_flex().id("files-menu").w_full().min_h(0).p(5).bg(t.popover).text_size(TEXT).map(pixelText)
       .children(TAB_MENU.map(([label, which]) => {
         const live = closeTabs(tabs, path, which).closed.length > 0;
-        return h_flex().id(`files-menu-${which}`).h(P ? 32 : 31).flex_none().px(8).rounded(rad(7)).items_center()
+        return h_flex().id(`files-menu-${which}`).h(32).flex_none().px(8).rounded(0).items_center()
           .text_color(live ? t.foreground : t.dim)
           .when(live, el => el.cursor_pointer().hover(s => s.bg(t.hover)).on_click(() => {
             setShared(MENU, { copy, place, path, which, at: Date.now() });
@@ -916,30 +913,30 @@ export default class Files extends View {
           }))
           .child(div().flex_1().truncate().child(label));
       }));
-    return P ? popupFrame(t, view) : view;
+    return popupFrame(t, view);
   }
 
   // The tree's tab, a square folder icon named after the folder, stays at the left outside the
   // scrolling part, so it never moves. Then one per open file: click shows it, double-click keeps
-  // a preview, × or a middle-click closes it. The preview's name is italic (Pixel Operator has no
-  // italic, so in Pixel it is underlined 2 px instead). File tabs past the panel's width scroll
+  // a preview, × or a middle-click closes it. The preview's name is underlined 2 px (Pixel
+  // Operator has no italic). File tabs past the panel's width scroll
   // sideways, and a file tab newly shown is brought into view. A file tab dragged onto another
   // takes its place, as the Spaces sidebar moves a space: dimmed while away from its own place,
   // the tab under it marked with a 2 px accent line on the side it lands, and the strip scrolling
   // while it is held at either end. The tree tab takes no drop, and a release anywhere but on
   // another file tab leaves the order. A right-click on a file tab opens its menu.
   strip(t, bare, shown) {
-    const P = pixel(), { open, preview } = this.tabs, { dragged, over } = this, from = open.indexOf(dragged);
+    const { open, preview } = this.tabs, { dragged, over } = this, from = open.indexOf(dragged);
     const folder = this.root ? this.root.split(/[\\/]/).pop() || this.root : "No folder";
     if (shown !== this.revealed) { this.revealed = shown; if (shown !== null) this.stripScroll.scroll_to_item(open.indexOf(shown)); }
-    return h_flex().id("files-tabs").flex_none().px(8).py(4).gap(4).items_center().text_size(ts(12))
+    return h_flex().id("files-tabs").flex_none().px(8).py(4).gap(4).items_center().text_size(TEXT)
       .when(!bare, el => el.border_b(1).border_color(t.border))
       .on_mouse_up("left", (_e, cx) => this.cancelTabDrag(cx))
       .on_window_mouse_move((e, cx) => { if (e.pressed_button !== "left") this.cancelTabDrag(cx); })
-      .child(this.tab(t, "files-tab-tree", shown === null, folder).size(P ? 28 : 26).px(0).justify_center().accessibility_label(folder)
+      .child(this.tab(t, "files-tab-tree", shown === null, folder).size(28).px(0).justify_center().accessibility_label(folder)
         .on_click((_e, cx) => { this.tabs = showTab(this.tabs, null); this.held = null; cx.notify(); })
         .on_mouse_move((_e, cx) => { if (this.over !== null) { this.over = null; cx.notify(); } })
-        .child(iconFor("meadow-files", "folder", 14).flex_none().text_color(shown === null ? t.foreground : t.muted)))
+        .child(pixelIcon("folder").flex_none().text_color(shown === null ? t.foreground : t.muted)))
       .child(h_flex().id("files-tabs-open").flex_1().min_w(0).gap(4).items_center().overflow_x_scroll().track_scroll(this.stripScroll)
         .on_window_mouse_move((e, cx) => this.edgeScroll(e, cx))
         // A narrower panel can push the shown tab out of view: bring it back.
@@ -965,17 +962,17 @@ export default class Files extends View {
           // The tab menu, at the pointer. A right press is never a drag; it ends one under way.
           .on_mouse_down("right", (_e, cx) => {
             cx.stop_propagation(); this.cancelTabDrag(cx);
-            openOverlay({ mod: "meadow-files", kind: "popup", ...popupSize(200, P ? 170 : 165),
+            openOverlay({ mod: "meadow-files", kind: "popup", ...popupSize(200, 170),
               props: { menu: "tab", path, tabs: this.tabs, copy: this.copy, place: this.context.key } });
           })
-          .child(div().flex_none().whitespace_nowrap().when(path === preview, el => P ? el.underline().text_decoration_2() : el.italic())
+          .child(div().flex_none().whitespace_nowrap().when(path === preview, el => el.underline().text_decoration_2())
             .child(path.split(/[\\/]/).pop()))
           .child(div().id(`files-tab-close-${path}`).flex_none().text_color(t.dim).hover(s => s.text_color(t.foreground))
             .accessibility_label("Close").tooltip("Close")
             // Its press is the ×'s, not the start of a drag.
             .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-            .on_click((_e, cx) => { cx.stop_propagation(); this.close(path); cx.notify(); }).child(iconFor("pane", "close", 12))))))
-      .when(P, pixelText);
+            .on_click((_e, cx) => { cx.stop_propagation(); this.close(path); cx.notify(); }).child(pixelIcon("close"))))))
+      .map(pixelText);
   }
 
   render(cx) {
@@ -1003,32 +1000,31 @@ export default class Files extends View {
     const t = theme();
     const font = view?.code || showing ? settings() : null;
     const bare = props()?.bare === true;
-    const P = pixel();
     return v_flex().id("files").size_full().min_h(0).overflow_hidden().text_color(t.foreground).text_size(13)
-      .when(!bare, el => el.rounded(rad(10)).bg(t.background).when(P, el => el.border(BORDER)).when(!P, el => el.border_1()).border_color(t.border))
+      .when(!bare, el => el.rounded(0).bg(t.background).border(BORDER).border_color(t.border))
       .child(h_flex().h(bare ? 32 : 42).flex_none().px(14).gap(8).items_center()
-        .when(bare, el => el.text_size(ts(12.5)))
+        .when(bare, el => el.text_size(TEXT))
         .when(!bare, el => el.border_b(1).border_color(t.border))
         .child((bare ? div().font_medium() : div().font_semibold()).child("Files"))
-        .child(div().flex_1().min_w(0).truncate().text_right().text_size(ts(bare ? 12.5 : 12)).text_color(t.dim).child(file ?? this.root?.split(/[\\/]/).pop() ?? ""))
+        .child(div().flex_1().min_w(0).truncate().text_right().text_size(TEXT).text_color(t.dim).child(file ?? this.root?.split(/[\\/]/).pop() ?? ""))
         // Back and Forward show once the place has a step. Wrap comes next, so Source keeps the
         // right edge whether or not Wrap shows.
         .when(jumps.has(this.context?.key), el => el
-          .child(this.action(t, "files-back", P ? pixelIcon("arrow-left") : "←", canStep(jumps, this.context.key, -1), (_e, cx) => this.step(-1, cx))
+          .child(this.action(t, "files-back", pixelIcon("arrow-left"), canStep(jumps, this.context.key, -1), (_e, cx) => this.step(-1, cx))
             .tooltip("Back").accessibility_label("Back").when(canStep(jumps, this.context.key, -1), el => el.track_focus(this.backFocus)))
-          .child(this.action(t, "files-forward", P ? pixelIcon("arrow-right") : "→", canStep(jumps, this.context.key, 1), (_e, cx) => this.step(1, cx))
+          .child(this.action(t, "files-forward", pixelIcon("arrow-right"), canStep(jumps, this.context.key, 1), (_e, cx) => this.step(1, cx))
             .tooltip("Forward").accessibility_label("Forward").when(canStep(jumps, this.context.key, 1), el => el.track_focus(this.forwardFocus))))
         .when(Boolean(view?.code) && !formatted, el => el.child(this.chip(t, "files-wrap", "Wrap", this.wrap(),
           (_e, cx) => { const wrap = !this.wrap(); localStorage.setItem("wrap", wrap ? "1" : "0"); for (const v of this.views.values()) v.code?.set_soft_wrap(wrap); cx.notify(); })))
         .when(view?.markdown != null, el => el.child(this.chip(t, "files-source", "Source", view.sourceView,
           (_e, cx) => { this.toggleSource(view); cx.notify(); })))
-        .when(P, el => pixelText(el).whitespace_nowrap()))
+        .map(pixelText).whitespace_nowrap())
       .child(this.strip(t, bare, file))
-      .when(Boolean(finding), el => el.child(this.findBar(t, finding, font)))
+      .when(Boolean(finding), el => el.child(this.findBar(t, finding)))
       .when(!file, el => el.child(v_flex().id("files-tree").flex_1().min_h(0).overflow_y_scrollbar().track_scroll(this.treeScroll).p(6).children(this.rows(t))
-        .when(Boolean(this.error) || !this.entries.get("")?.length, el => el.child(div().p(8).text_size(ts(12)).text_color(t.dim).child(this.error || (this.loading || !this.context ? "Loading files…" : this.root ? "No files" : "No folder"))))
-        .when(this.limited, el => el.child(div().p(8).text_size(ts(11)).text_color(t.dim).child("File list limited to 500 entries per folder and 5,000 total")))
-        .when(P, pixelText)))
+        .when(Boolean(this.error) || !this.entries.get("")?.length, el => el.child(div().p(8).text_size(TEXT).text_color(t.dim).child(this.error || (this.loading || !this.context ? "Loading files…" : this.root ? "No files" : "No folder"))))
+        .when(this.limited, el => el.child(div().p(8).text_size(TEXT).text_color(t.dim).child("File list limited to 500 entries per folder and 5,000 total")))
+        .map(pixelText)))
       // Each tab's formatted Markdown keeps its place in its own scroll handle (see load), and
       // takes Ctrl-F (the find box, over its source). The search's results take the place of
       // the file they were opened over.

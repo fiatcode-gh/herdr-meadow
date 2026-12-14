@@ -39,8 +39,7 @@ Herdr imports) and `mods/meadow-changes/main.js` (the shared scan); proof:
 - **The dim is carried down the tree walk**, so a row at any depth costs one
   Set lookup.
 - **Name and icon take `dim`** (the icon was `muted`; the chevron already was
-  `dim`). No opacity, so hover stays as it is. Same in both styles, nothing
-  Pixel-specific.
+  `dim`). No opacity, so hover stays as it is.
 
 ## Rejected
 

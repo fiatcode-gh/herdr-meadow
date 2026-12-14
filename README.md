@@ -8,21 +8,19 @@ with a `!` when it needs you, sits with a ✓ when it is done and sleeps when it
 is idle. Behind them the sky follows your clock and, if you tell it where you
 are, the weather.
 
-Meadow draws in a pixel style by default: a pixel font, square edges and pixel
-icons, all on the creatures' 2 px grid. Settings > Look > Style switches to
-Smooth, the rounded look with Herdr's own font. In Pixel every menu is square
-(space, machines, agents sort, tab, terminal and new-tab menus) and the
-Files/Changes panel is pixel too; the toast and Herdr's own windows (the
-worktree and machine dialogs, Settings) keep Herdr's rounded frame.
+Meadow draws in a pixel style: a pixel font, square edges and pixel icons, all
+on the creatures' 2 px grid. Every Meadow menu is square (space, machines,
+agents sort, tab, terminal and new-tab menus) and the Files/Changes panel is
+pixel too; the toast and Herdr's own windows (the worktree and machine
+dialogs, Settings) keep Herdr's rounded frame.
 
 ![Meadow](preview.png)
 
-Status never relies on colour alone, and each state has its own shape. In
-Pixel, "needs you" is a pixel `!` tile, "done" a pixel check, "working" a
-ring with a filled core that fades in and out, and "idle" a hollow ring.
-Smooth keeps the `!` and the dot. The creatures show `!` and ✓ in both. The
-colours come from the Okabe-Ito palette, so Meadow reads the same with
-red-green colour blindness.
+Status never relies on colour alone, and each state has its own shape:
+"needs you" is a pixel `!` tile, "done" a pixel check, "working" a ring with
+a filled core that fades in and out, and "idle" a hollow ring. The creatures
+show `!` and ✓. The colours come from the Okabe-Ito palette, so Meadow reads
+the same with red-green colour blindness.
 
 ## What's in it
 
@@ -40,10 +38,10 @@ red-green colour blindness.
 | `mods/meadow-new-menu` | the tab bar's + menu: a terminal, an agent, a space or a worktree, in the pixel style too (from `new-menu`) |
 | `mods/pasture` | the creature strip, its pixel art (`art/`) and the art's source (`art-src/`) |
 | `mods/resize` | an extra: a kitty-style resize mode for panes |
-| `mods/meadow-pixel` | what the Pixel style draws with: the Pixel Operator fonts (`fonts/`), the pixel icons (`icons/`, `icons.js`) and their source (`art-src/`), and `pixel.js`, the code every `meadow-*` mod keeps a copy of. Its "Meadow pixel kit" view shows the fonts, icons and marks: `herdr-app do mod.open '{"name":"meadow-pixel"}'` |
+| `mods/meadow-pixel` | what Meadow draws with: the Pixel Operator fonts (`fonts/`), the pixel icons (`icons/`, `icons.js`) and their source (`art-src/`), and `pixel.js`, the code every `meadow-*` mod keeps a copy of. Its "Meadow pixel kit" view shows the fonts, icons and marks: `herdr-app do mod.open '{"name":"meadow-pixel"}'` |
 | `upstream/`, `scripts/upstream-merge.sh` | the Herdr files the `meadow-*` mods were cloned from, and a script to merge Herdr's later changes into them |
 | `scripts/pasture-check.js` | checks the pasture's walk and hops the way Herdr plays them: each walk stays in its lane and under its speed, no two walkers alike, never two creatures in the air, greetings and cheers played once and in time (`node scripts/pasture-check.js`) |
-| `scripts/pixel-check.js` | checks the pixel kit: every `pixel.js` copy is the same, the fonts are the bundled ones, the icons are all there and drawn on the 7×7 grid in one colour, every icon the mods name exists, and the Style option in `meadow.json` patches only what it may (`node scripts/pixel-check.js`) |
+| `scripts/pixel-check.js` | checks the pixel kit: every `pixel.js` copy is the same, the fonts are the bundled ones, the icons are all there and drawn on the 7×7 grid in one colour, every icon the mods name exists, and `meadow.json` declares no Style option and keeps its look on the 2 px grid (`node scripts/pixel-check.js`) |
 | `scripts/files-check.js` | checks the Files panel's tab rules: a preview replaced by the next one and kept by a double-click, no file open twice, at most 8 tabs with the least recently used closing first, closing picks the last tab used, a dragged tab taking the place of the one it is dropped on with nothing but the order changing, the tab menu closing the right tabs and showing the right-clicked one when the shown one closes; each place keeps its tabs and open folders, at most 64 places with the least recently visited dropped, saved places read back with anything unreadable ignored, a folder under a known repository top placed in that repository; the word at the caret or the selection on one line picked for a search (one over several lines refused), definitions recognised in JS/TS, Dart, PHP, Python, Go, Rust and Kotlin (and calls and imports not taken for them), matches grouped by file with definitions first and cut at 200, rg's arguments with and without ignored files, its lines read back and its failures named, and each place's back and forward history with its 50-step limit, and the find box's rules: every match case-insensitive, overlapping ones and non-ASCII text included, the first at or after the caret, stepping with wrap both ways and from the editor's selection, the "N of M" label, and find steps 10 lines or more apart joining the history while nearer ones replace the spot; the tree's change marks and ignored paths read from Git's status, ignored entries not counted toward the 5,000 marks, a folder whose own `.gitignore` is ignored counted as ignored, and which rows dim, checked against real Git (`node scripts/files-check.js`) |
 | `scripts/sidebar-check.js` | checks the space colours: the six presets, hex typed as `#rrggbb` or `#rgb` (with or without `#`, any case) read and anything else refused, old theme colours moved to their preset once and nothing written when nothing changed, new spaces given the least-used preset with custom colours not counted, the custom swatch, and a letter on every preset at 4.5:1 or more; and the Recent rules: one entry per machine, folder and name, newest first, at most 8, a reopened or matching new space taking the saved colour and icon, which pictures stay and which go, and nothing recorded while a machine is not ready (`node scripts/sidebar-check.js`) |
 | `scripts/toast-check.js` | checks which picture a notification gets: an agent's creature in the pose of its state, and that picture exists (`node scripts/toast-check.js`) |

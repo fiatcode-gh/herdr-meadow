@@ -3,10 +3,10 @@
 // ↑/↓ move, Enter runs, Esc closes. An item is [label, command, args];
 // a command "worktree" opens the worktree dialog instead.
 
-import { View, div, svg } from "gpui-kit";
+import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { run, props, closeOverlay, openOverlay, theme, keys, window, terminals, spaces, panes, exec } from "herdr";
-import { pixel, pixelText, pixelIcon, popupFrame, popupSize, ts, rad, BORDER } from "./pixel.js";
+import { pixelText, pixelIcon, popupFrame, popupSize, TEXT, BORDER } from "./pixel.js";
 
 // Where a space is now: its first terminal's live folder, else where it was made.
 function place(s) {
@@ -81,31 +81,26 @@ function items(p, git) {
   }
 }
 
-// Pixel: Meadow's pixel icon for each name below; its split icons stand for panel-right/-bottom.
+// Meadow's pixel icon for each name below; its split icons stand for panel-right/-bottom.
 const PIXEL_ICON = { "panel-bottom": "split-down", "panel-right": "split-right" };
 
 // A line above Close, Keybinds and the first theme.
 const separated = (list, i) => i > 0 && (list[i][1].endsWith(".close") || list[i][1] === "app.help" || (list[i][1] === "app.theme" && list[i - 1][1] !== "app.theme"));
 
-// Pixel: the terminal menu's size inside its frame. 224 px wide: the widest row, "Split right"
+// The terminal menu's size inside its frame. 224 px wide: the widest row, "Split right"
 // with "Ctrl Shift Enter", takes 212 px with its edges and gaps, 222 with the padding. Tall
 // enough for its items: 32 px rows, 10 px separators, 5 px padding.
 const PANE_WIDTH = 224;
-const pixelHeight = (list) => 10 + list.length * 32 + list.filter((_, i) => separated(list, i)).length * 10;
+const menuHeight = (list) => 10 + list.length * 32 + list.filter((_, i) => separated(list, i)).length * 10;
 
 function menuIcon(command, args) {
   const name = command.endsWith(".close") ? "x" : command.endsWith(".rename") ? "square-pen" : command.endsWith(".new") ? "plus" : command === "worktree" ? "git-branch" : command === "app.help" ? "terminal" : command === "app.theme" ? "settings" : command === "pane.split" ? (args?.direction === "down" ? "panel-bottom" : "panel-right") : command === "pane.zoom" ? "square" : "terminal";
-  return pixel() ? pixelIcon(PIXEL_ICON[name] ?? name) : svg(`mods/workspace-chrome/${name}.svg`).size(14);
+  return pixelIcon(PIXEL_ICON[name] ?? name);
 }
 
 function formatShortcut(keys, mac) {
-  const P = pixel();
-  // Pixel Operator has no ⌃⌥⇧⌘, so Pixel spells every modifier out.
-  const labels = P
-    ? { control: "Ctrl", alt: mac ? "Opt" : "Alt", shift: "Shift", platform: mac ? "Cmd" : "Super", function: "Fn" }
-    : mac
-    ? { control: "⌃", alt: "⌥", shift: "⇧", platform: "⌘", function: "Fn" }
-    : { control: "Ctrl", alt: "Alt", shift: "⇧", platform: "Super", function: "Fn" };
+  // Pixel Operator has no ⌃⌥⇧⌘, so every modifier is spelled out.
+  const labels = { control: "Ctrl", alt: mac ? "Opt" : "Alt", shift: "Shift", platform: mac ? "Cmd" : "Super", function: "Fn" };
   const modifier = new Map([
     ["ctrl", "control"], ["alt", "alt"], ["shift", "shift"], ["fn", "function"],
     ["cmd", "platform"], ["super", "platform"], ["win", "platform"],
@@ -145,7 +140,7 @@ function formatShortcut(keys, mac) {
     }
     const first = [...key][0] ?? "";
     const label = keyLabels.get(key) ?? first.toUpperCase() + key.slice(first.length);
-    return [...Object.keys(labels).filter(mod => held.has(mod)).map(mod => labels[mod]), label].join(P ? " " : mac ? "" : " ");
+    return [...Object.keys(labels).filter(mod => held.has(mod)).map(mod => labels[mod]), label].join(" ");
   }).join(", ");
 }
 
@@ -160,15 +155,15 @@ function shortcut(name, args) {
 export default class Menu extends View {
   init(_props, cx) {
     const p = props();
-    // Pixel: Herdr opens the terminal menu (tab "pane") itself, at the pointer in its own rounded
+    // Herdr opens the terminal menu (tab "pane") itself, at the pointer in its own rounded
     // frame (220 × 260, Herdr's default). This copy draws nothing and hands over to a frameless
     // popup that fits the items, at the pointer (a popup's default place), which is still where
     // the right-click was.
-    if (pixel() && p?.tab === "pane" && !p.reopened) {
+    if (p?.tab === "pane" && !p.reopened) {
       this.handedOver = true;
       const { overlay, ...rest } = p;
       closeOverlay(overlay);
-      openOverlay({ mod: "meadow-menu", kind: "popup", ...popupSize(PANE_WIDTH, pixelHeight(items(p))), props: { ...rest, reopened: true } });
+      openOverlay({ mod: "meadow-menu", kind: "popup", ...popupSize(PANE_WIDTH, menuHeight(items(p))), props: { ...rest, reopened: true } });
       return;
     }
     this.at = 0;
@@ -195,9 +190,8 @@ export default class Menu extends View {
   render(cx) {
     if (this.handedOver) return div();
     const t = theme();
-    const P = pixel();
     const list = items(props(), this.git);
-    // In Pixel every copy is frameless (the tab bar's popupSize, the terminal menu's reopen above)
+    // Every copy is frameless (the tab bar's popupSize, the terminal menu's reopen above)
     // and draws its own frame.
     const view = v_flex()
       .id("menu")
@@ -206,8 +200,8 @@ export default class Menu extends View {
       .min_h(0)
       .p(5)
       .bg(t.popover)
-      .text_size(ts(12.8))
-      .when(P, pixelText)
+      .text_size(TEXT)
+      .map(pixelText)
       .on_key_down((e, cx) => {
         if (e.key === "down") this.at = (this.at + 1) % list.length;
         else if (e.key === "up") this.at = (this.at + list.length - 1) % list.length;
@@ -219,26 +213,26 @@ export default class Menu extends View {
       .children(
         list.map((it, i) =>
           v_flex()
-            .when(separated(list, i), el => el.child(div().mx(7).my(4).h(P ? BORDER : 1).bg(t.border)))
+            .when(separated(list, i), el => el.child(div().mx(7).my(4).h(BORDER).bg(t.border)))
             .child(h_flex()
             .id(`mi-${i}`)
-            .h(P ? 32 : 31)
+            .h(32)
             .px(8)
             .gap(9)
-            .rounded(rad(7))
+            .rounded(0)
             .items_center()
             .justify_between()
-            .when(P, (el) => el.whitespace_nowrap())
+            .whitespace_nowrap()
             .text_color(t.foreground)
             .when(i === this.at, (el) => el.bg(t.selected))
             .hover((s) => s.bg(t.hover))
             .on_click((_e, cx) => this.choose(i, cx))
             .child(menuIcon(it[1], it[2]).flex_none().text_color(t.muted))
-            .child(div().flex_1().when(P, (el) => el.min_w(0).truncate()).child(it[0]))
-            // Pixel leaves out an empty hint, so its gap doesn't squeeze the longest label.
-            .when(!P || Boolean(shortcut(it[1], it[2])), (el) => el.child(div().text_size(ts(11)).when(P, (el) => el.flex_none()).text_color(t.dim).child(shortcut(it[1], it[2]))))),
+            .child(div().flex_1().min_w(0).truncate().child(it[0]))
+            // An empty hint is left out, so its gap doesn't squeeze the longest label.
+            .when(Boolean(shortcut(it[1], it[2])), (el) => el.child(div().text_size(TEXT).flex_none().text_color(t.dim).child(shortcut(it[1], it[2]))))),
         ),
       );
-    return P ? popupFrame(t, view) : view;
+    return popupFrame(t, view);
   }
 }

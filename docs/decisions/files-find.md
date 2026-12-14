@@ -82,8 +82,7 @@ proof: `node scripts/files-check.js`. Work: `7a9364b`.
   Typing, Enter in the field, Ctrl-F, Esc and restores record nothing.
 - **Back and Forward to a tab whose box is open** show the box with the
   match at the spot selected, or the next match current and unselected.
-- **The query is in the pixel font in Pixel** (`pixelText` on the `Input`)
-  and in the editor's font in Smooth.
+- **The query is in the pixel font** (`pixelText` on the `Input`).
 - **The match is scrolled into view** by the editor taking the keyboard
   (`focus()`) after its selection is set; while typing, the field takes it
   back right after.

@@ -5,75 +5,6 @@
     "version": "0.1.21"
   },
   "options": {
-    "style": {
-      "kind": "choice",
-      "label": "Style",
-      "description": "Pixel draws Meadow on the creatures' 2 px grid: square edges, a pixel font and pixel icons. Smooth is the rounded look with Herdr's own font.",
-      "default": "pixel",
-      "choices": [
-        {
-          "value": "pixel",
-          "label": "Pixel"
-        },
-        {
-          "value": "smooth",
-          "label": "Smooth"
-        }
-      ],
-      "set": {
-        "pixel": {
-          "sidebar": {
-            "radius": 0,
-            "border": {
-              "width": 2,
-              "color": "border"
-            }
-          },
-          "work": {
-            "radius": 0,
-            "border": {
-              "width": 2,
-              "color": "border"
-            }
-          },
-          "pasture": {
-            "radius": 0,
-            "border": {
-              "width": 2,
-              "color": "border"
-            },
-            "size": {
-              "px": 46
-            }
-          },
-          "panel": {
-            "radius": 0,
-            "border": {
-              "width": 2,
-              "color": "border"
-            }
-          },
-          "main": {
-            "content": {
-              "pane": {
-                "radius": 0,
-                "border": {
-                  "width": 2,
-                  "color": "border"
-                },
-                "focus": {
-                  "width": 2,
-                  "color": "accent"
-                },
-                "header": {
-                  "height": 36
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "sidebar_button": {
       "kind": "choice",
       "label": "Sidebar button",
@@ -206,17 +137,17 @@
         }
       ],
       "size": {
-        "px": 268
+        "px": 300
       },
       "min": 44,
       "max": 480,
       "resizable": false,
       "background": "chrome",
       "border": {
-        "width": 1,
+        "width": 2,
         "color": "border"
       },
-      "radius": 10
+      "radius": 0
     },
     {
       "id": "workspace",
@@ -247,20 +178,20 @@
                     "content": {
                       "mod": "meadow-pane"
                     },
-                    "height": 35,
+                    "height": 36,
                     "program_background": true
                   },
                   "background": "#00000000",
                   "border": {
-                    "width": 1,
+                    "width": 2,
                     "color": "border"
                   },
                   "focus": {
-                    "width": 1,
+                    "width": 2,
                     "color": "accent"
                   },
                   "veil": 0.3,
-                  "radius": 10,
+                  "radius": 0,
                   "gap": 8,
                   "lone": true
                 }
@@ -278,16 +209,16 @@
               "id": "pasture",
               "type": "block",
               "size": {
-                "px": 44
+                "px": 46
               },
               "content": {
                 "mod": "pasture"
               },
               "border": {
-                "width": 1,
+                "width": 2,
                 "color": "border"
               },
-              "radius": 10
+              "radius": 0
             },
             {
               "id": "work-bottom",
@@ -305,10 +236,10 @@
           "resizable": false,
           "background": "chrome",
           "border": {
-            "width": 1,
+            "width": 2,
             "color": "border"
           },
-          "radius": 10
+          "radius": 0
         },
         {
           "id": "panel",
@@ -358,10 +289,10 @@
           "hidden": true,
           "background": "chrome",
           "border": {
-            "width": 1,
+            "width": 2,
             "color": "border"
           },
-          "radius": 10,
+          "radius": 0,
           "padding": [
             1,
             0

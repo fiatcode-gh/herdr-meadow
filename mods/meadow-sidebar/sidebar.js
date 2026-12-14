@@ -1,16 +1,11 @@
-import { checking, layout, layoutOptions, run, setShared, shared, window } from "herdr";
-import { pixel } from "./pixel.js";
+import { layout, layoutOptions, run, setShared, shared, window } from "herdr";
 
 export const SIDEBAR = { id: "sidebar" };
-export const DEFAULT_SIDEBAR_WIDTH = 268; // Smooth, and the layout file's
-export const PIXEL_SIDEBAR_WIDTH = 300;
-const styleNow = () => (pixel() ? "pixel" : "smooth");
-export const defaultWidth = (style = styleNow()) => style === "pixel" ? PIXEL_SIDEBAR_WIDTH : DEFAULT_SIDEBAR_WIDTH;
+export const SIDEBAR_WIDTH = 300; // the layout file's too
 export const expanded = width => typeof width === "number" && width >= 160;
-export const railWidth = (style = styleNow()) => window()?.platform === "macos" ? 76 : style === "pixel" ? 60 : 44;
+export const railWidth = () => window()?.platform === "macos" ? 76 : 60;
 export const sidebarMode = () => layoutOptions().sidebar_button === "hide" ? "hide" : "rail";
 export const sidebarWidthKey = (name = shared("layout")) => JSON.stringify(["sidebar.width", name]);
-export const sidebarStyleKey = (name = shared("layout")) => JSON.stringify(["sidebar.style", name]);
 export const resizeSidebar = px => run("layout.resize", { ...SIDEBAR, px });
 // A hidden sidebar leaves the sheet at the window's edge, so a margin takes its place.
 // Both changes go out together: one resize for the terminals, not two.
@@ -31,25 +26,6 @@ export function rememberWidth(root, sidebar) {
   if (inherited !== undefined) setShared(key, inherited);
 }
 
-// After a Style switch, a sidebar still at the old style's own width (its default or its rail)
-// takes the new style's; a width the person chose stays. The style last applied is kept per
-// layout; none yet means Smooth, the layout file's width.
-export function syncStyle(sidebar) {
-  if (checking()) return;
-  const style = styleNow();
-  const key = sidebarStyleKey();
-  const last = shared(key) === "pixel" ? "pixel" : "smooth";
-  if (last === style) return;
-  setShared(key, style);
-  const remembered = sidebarWidthKey();
-  if (shared(remembered) === defaultWidth(last)) setShared(remembered, defaultWidth(style));
-  // A hidden sidebar is resized too (layout.resize works on it), so it reopens at the new width.
-  if (!sidebar) return;
-  const width = sidebar.size?.px ?? DEFAULT_SIDEBAR_WIDTH;
-  if (width === defaultWidth(last)) resizeSidebar(defaultWidth(style));
-  else if (width === railWidth(last)) resizeSidebar(railWidth(style));
-}
-
 export function findNode(node, id) {
   if (node?.id === id) return node;
   for (const child of node?.children ?? []) {
@@ -63,11 +39,11 @@ export function toggleSidebar() {
   const root = layout();
   const sidebar = findNode(root, SIDEBAR.id);
   if (!sidebar) return;
-  const width = sidebar.size?.px ?? defaultWidth();
+  const width = sidebar.size?.px ?? SIDEBAR_WIDTH;
   if (sidebar.hidden || !expanded(width)) {
     rememberWidth(root, sidebar);
     const remembered = shared(sidebarWidthKey());
-    resizeSidebar(expanded(width) ? width : expanded(remembered) ? remembered : defaultWidth());
+    resizeSidebar(expanded(width) ? width : expanded(remembered) ? remembered : SIDEBAR_WIDTH);
     if (sidebar.hidden) showSidebar();
     return;
   }

@@ -3,10 +3,10 @@
 // its first terminal is in now, only where unusual: branch, ahead/behind. Agent state lives in the agents list, not here. Click to
 // switch, right-click for its menu, drag to reorder.
 
-import { div, image, svg } from "gpui-kit";
+import { div, image } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { spaces, machines, panes, run, openOverlay, exec, hc, shared, setShared, watchFolder, window, checking, layoutOptions, appHome, home, notify, pickFiles } from "herdr";
-import { pixel, popupSize, ts, rad, markText, pixelIcon, iconFor, statusMark, BORDER, CLEAR } from "./pixel.js";
+import { popupSize, TEXT, markText, pixelIcon, statusMark, BORDER, CLEAR } from "./pixel.js";
 import { fillOf, letterColor, migrateColors, assignColors } from "./colors.js";
 import { everyMachineReady, readRecent, settle, adopt, forget, picturesInUse, ICON_FILE } from "./recent.js";
 
@@ -33,7 +33,6 @@ function spaceLocations(sp, ps) {
   });
   return { spaceByTab, locations };
 }
-const RAIL_CELL = 32;
 // A space's name and its git tail never shrink below this, so a short one ("api")
 // stays readable instead of turning into an ellipsis next to a long branch.
 const SIDE_MIN = 48;
@@ -56,8 +55,6 @@ const AT_ONCE = 6;
 // How long a reopen waits for its space before saying it failed (a remote machine can
 // take seconds to make it).
 const REOPEN_WAIT = 10000;
-// A Recent row's armed forget button: Meadow's own trash (Herdr ships none).
-const trashIcon = () => (pixel() ? pixelIcon("trash") : svg("mods/meadow-sidebar/trash.svg").size(13));
 
 // Both runs, finished: a place isn't done while one of its runs still holds a slot.
 async function both(a, b) {
@@ -69,10 +66,10 @@ async function both(a, b) {
 
 const lettersOn = () => layoutOptions().space_marks === "letter";
 // A colored square with the space's first letter, or its leading emoji.
-const letterMark = (name, fill, size, text) => h_flex().size(size).flex_none().rounded(rad(5)).bg(fill)
-  .items_center().justify_center().text_size(text).font_bold().when(pixel(), markText)
+const letterMark = (name, fill, size) => h_flex().size(size).flex_none().rounded(0).bg(fill)
+  .items_center().justify_center().font_bold().map(markText)
   // A two-line row's 32 px mark: the letter at 24 px, three screen pixels per font pixel.
-  .when(pixel() && size >= 32, el => el.text_size(24).line_height("24px"))
+  .when(size >= 32, el => el.text_size(24).line_height("24px"))
   // White or near-black, whichever reads better on the space's colour.
   .text_color(letterColor(fill))
   .child(EMOJI.exec(name)?.[0] ?? ([...name][0]?.toUpperCase() ?? "?"));
@@ -80,18 +77,17 @@ const letterMark = (name, fill, size, text) => h_flex().size(size).flex_none().r
 // A space's own picture in place of its mark: on a tile of the letter mark's shape and the
 // space's colour, so round, square and transparent logos all show the same outline.
 const withPicture = (file, size, fill, mark) => file
-  ? h_flex().size(size).flex_none().rounded(rad(5)).bg(fill).items_center().justify_center()
-    .child(image(file).size(size - 4).rounded(rad(3)))
+  ? h_flex().size(size).flex_none().rounded(0).bg(fill).items_center().justify_center()
+    .child(image(file).size(size - 4).rounded(0))
   : mark;
 
 // A space's mark in the open list: its picture, else its letter tile, or with letters
 // off its emoji or colour dot. Open and Recent rows draw the same.
 const spaceMark = (name, fill, picture) => {
-  const P = pixel();
-  if (lettersOn()) return withPicture(picture, P ? 32 : 18, fill, letterMark(name, fill, P ? 32 : 18, 10.5));
+  if (lettersOn()) return withPicture(picture, 32, fill, letterMark(name, fill, 32));
   const emoji = EMOJI.exec(name)?.[0];
-  return h_flex().w(P ? 32 : 15).flex_none().items_center().justify_center()
-    .child(withPicture(picture, P ? 32 : 15, fill, emoji ? div().text_size(ts(13)).child(emoji) : div().size(P ? 12 : 9).rounded(rad(3)).bg(fill)));
+  return h_flex().w(32).flex_none().items_center().justify_center()
+    .child(withPicture(picture, 32, fill, emoji ? div().text_size(TEXT).child(emoji) : div().size(12).rounded(0).bg(fill)));
 };
 
 // What GPUI's image loader reads, by extension.
@@ -137,12 +133,6 @@ export function removeIcon(id) {
 // Newer pictographs such as 🖥 may be drawn as emoji without VS16. A trailing
 // selector, modifier or joiner can signal that we matched only part of a glyph.
 const EMOJI = /^(?:[#*0-9]\uFE0F?\u20E3|\p{Regional_Indicator}{2}|(?:\p{Emoji_Presentation}|(?=[\u{1F000}-\u{1FFFF}])\p{Extended_Pictographic}|\p{Extended_Pictographic}(?=\uFE0F)|\p{Emoji_Modifier_Base}(?=\p{Emoji_Modifier}))\uFE0F?[\p{Emoji_Modifier}\u{E0020}-\u{E007F}]*(?:\u200D\p{Extended_Pictographic}\uFE0F?\p{Emoji_Modifier}?)*)(?![\p{Grapheme_Extend}\p{Emoji_Modifier}\u200D])/u;
-
-// A space speaks up only when something in it needs you. "Needs you" and "done" differ by
-// shape as well as colour (`!` against `●`), for red-green colour blindness.
-function glyph(status) {
-  return status === "blocked" ? "!" : status === "done" ? "●" : "·";
-}
 
 function tone(t, status) {
   return t[status] ?? t.unknown;
@@ -452,7 +442,7 @@ export class SpaceList {
   }
 
   menu(w) {
-    openOverlay({ mod: "meadow-sidebar", kind: "popup", ...popupSize(216, pixel() ? 360 : 350), props: { menu: "space", space: w.id } });
+    openOverlay({ mod: "meadow-sidebar", kind: "popup", ...popupSize(216, 360), props: { menu: "space", space: w.id } });
   }
 
   orderingDue(now, ms) {
@@ -511,7 +501,6 @@ export class SpaceList {
   // The rows, under a header per machine once one isn't this computer.
   grouped(t, collapsed, sp, ms, colors, icons, locations) {
     const rows = this.ordered(sp, ms, locations);
-    const P = pixel();
     const fromIndex = this.pressed === null ? -1 : sp.findIndex(s => s.id === this.pressed);
     const draw = r => {
       const fill = fillOf(colors[r.w.id]), file = icons[r.w.id];
@@ -528,7 +517,7 @@ export class SpaceList {
       return layout === "loading" || (!layout && this.machines.some(k => k.name === m && k.state === "connected"))
         || sp.some(s => (s.machine ?? null) === m && !this.shown.has(s.id));
     };
-    const loadingRow = m => h_flex().id(`machine-loading-${m ?? "local"}`).h(P ? 32 : 28).flex_none().px(collapsed ? 0 : 8).items_center().when(collapsed, el => el.justify_center()).text_size(ts(12)).text_color(t.dim).child(collapsed ? "…" : "Loading…");
+    const loadingRow = m => h_flex().id(`machine-loading-${m ?? "local"}`).h(32).flex_none().px(collapsed ? 0 : 8).items_center().when(collapsed, el => el.justify_center()).text_size(TEXT).text_color(t.dim).child(collapsed ? "…" : "Loading…");
     if (!remote.length) {
       if (loading(null) && !rows.length) return [loadingRow(null)];
       this.activeAt = rows.findIndex(r => r.w.active);
@@ -543,12 +532,12 @@ export class SpaceList {
       const rebuilt = this.rebuilt(machine) || !!repair;
       const login = machine?.state === "needs_login" ? `hc machine login ${m}` : null;
       const folded = this.folded.has(m);
-      const icon = iconFor("workspace-chrome", m ? "server" : "monitor", 13).flex_none();
-      const badge = div().absolute().right(-3).bottom(-2).size(P ? 8 : 6).when(!P, el => el.rounded(3).border_1()).when(P, el => el.border(BORDER))
+      const icon = pixelIcon(m ? "server" : "monitor").flex_none();
+      const badge = div().absolute().right(-3).bottom(-2).size(8).border(BORDER)
         .border_color(t.chrome).bg(connected ? t.ansi2 : t.dim);
-      const head = h_flex().id(`machine-${m ?? "local"}`).h(P ? 32 : 26).flex_none().px(collapsed ? 0 : 8).gap(7).items_center().text_size(ts(11)).text_color(t.dim)
-        .when(collapsed, el => el.mt(4).w(P ? 56 : RAIL_CELL).justify_center().rounded(rad(6)).tooltip(login ? `${m} needs a login: run ${login}. Click for Copy.` : m ? `${m} · ${connected ? "connected" : (machine?.state ?? "asleep").replace(/_/g, " ")}` : "This computer"))
-        .when(P && !collapsed, el => el.border_b(BORDER).border_color(t.border).whitespace_nowrap())
+      const head = h_flex().id(`machine-${m ?? "local"}`).h(32).flex_none().px(collapsed ? 0 : 8).gap(7).items_center().text_size(TEXT).text_color(t.dim)
+        .when(collapsed, el => el.mt(4).w(56).justify_center().rounded(0).tooltip(login ? `${m} needs a login: run ${login}. Click for Copy.` : m ? `${m} · ${connected ? "connected" : (machine?.state ?? "asleep").replace(/_/g, " ")}` : "This computer"))
+        .when(!collapsed, el => el.border_b(BORDER).border_color(t.border).whitespace_nowrap())
         .cursor_pointer().hover(s => s.bg(t.hover))
         .on_click((_e, cx) => {
           if (collapsed && login) { run("app.settings", { section: "machines" }); return; }
@@ -558,7 +547,7 @@ export class SpaceList {
         })
         .when(machine?.keeps_running_after_logout === false, el => el.child(div().id(`machine-logout-${m}`)
           .flex_none().text_color(t.blocked).tooltip("Agents stop when you disconnect. Click for the fix.")
-          .on_click((_e, cx) => { cx.stop_propagation(); openOverlay({ mod: "machine-add", kind: "dialog", width: 560 }); }).child(P ? pixelIcon("warning").flex_none() : "⚠")))
+          .on_click((_e, cx) => { cx.stop_propagation(); openOverlay({ mod: "machine-add", kind: "dialog", width: 560 }); }).child(pixelIcon("warning").flex_none())))
         .when(!collapsed, el => el.child(icon))
         .when(collapsed, el => el.child(div().relative().flex_none().child(icon).when(Boolean(m), el => el.child(badge))))
         .when(!collapsed, el => el.child(div().flex_1().truncate().child(m ?? "This computer"))
@@ -571,27 +560,27 @@ export class SpaceList {
               .on_click((_e, cx) => { cx.stop_propagation(); this.reconnect(machine, cx); })
               .child(repair?.busy ? "Connecting…" : "Connect"))))
           .when(connected, el => el.child(div().id(`machine-add-${m ?? "local"}`).flex_none()
-            .when(!P, b => b.px(4).rounded(4)).when(P, b => b.size(24).flex().items_center().justify_center())
+            .size(24).flex().items_center().justify_center()
             .hover(s => s.bg(t.hover).text_color(t.foreground))
-            .on_click((_e, cx) => { cx.stop_propagation(); run("space.new", { machine: m ?? "" }); }).child(P ? pixelIcon("plus") : "+")))
-          .child(div().size(6).rounded(rad(3)).flex_none().bg(connected ? t.ansi2 : t.dim))
-          .child(iconFor("workspace-chrome", `chevron-${folded ? "right" : "down"}`, 11).flex_none()));
-      const empty = h_flex().id(`machine-new-${m ?? "local"}`).h(P ? 32 : 28).flex_none().px(collapsed ? 0 : 8).gap(7).items_center().rounded(rad(7)).when(P, el => el.whitespace_nowrap())
-        .text_size(ts(12)).text_color(t.dim).hover(s => s.bg(t.hover).text_color(t.foreground))
+            .on_click((_e, cx) => { cx.stop_propagation(); run("space.new", { machine: m ?? "" }); }).child(pixelIcon("plus"))))
+          .child(div().size(6).rounded(0).flex_none().bg(connected ? t.ansi2 : t.dim))
+          .child(pixelIcon(`chevron-${folded ? "right" : "down"}`).flex_none()));
+      const empty = h_flex().id(`machine-new-${m ?? "local"}`).h(32).flex_none().px(collapsed ? 0 : 8).gap(7).items_center().rounded(0).whitespace_nowrap()
+        .text_size(TEXT).text_color(t.dim).hover(s => s.bg(t.hover).text_color(t.foreground))
         .on_click(() => run("space.new", { machine: m ?? "" }))
-        .when(collapsed, el => el.w(P ? 56 : RAIL_CELL).rounded(rad(6)).justify_center().tooltip(`New space on ${m ?? "this computer"}`)
-          .child(h_flex().size(P ? 24 : 18).when(!P, b => b.rounded(5).border_1()).when(P, b => b.border(BORDER)).border_color(t.dim).items_center().justify_center()
-            .child(iconFor("workspace-chrome", "plus", 10))))
-        .when(!collapsed, el => el.child(iconFor("workspace-chrome", "plus", 12)).child("New space there"));
+        .when(collapsed, el => el.w(56).rounded(0).justify_center().tooltip(`New space on ${m ?? "this computer"}`)
+          .child(h_flex().size(24).border(BORDER).border_color(t.dim).items_center().justify_center()
+            .child(pixelIcon("plus"))))
+        .when(!collapsed, el => el.child(pixelIcon("plus")).child("New space there"));
       if (!collapsed && rebuilt) { before += 1; return [head]; }
       const cell = collapsed ? railCell : (el) => el;
       const guidance = !collapsed && login ? [v_flex().px(8).pb(6).gap(3).flex_none()
-        .child(div().text_size(ts(11)).text_color(t.blocked).child("needs a login: run"))
+        .child(div().text_size(TEXT).text_color(t.blocked).child("needs a login: run"))
         .child(h_flex().gap(5).items_center()
-          .child(div().flex_1().min_w(0).truncate().tooltip(login).text_size(ts(11)).text_color(t.muted).child(login))
+          .child(div().flex_1().min_w(0).truncate().tooltip(login).text_size(TEXT).text_color(t.muted).child(login))
           .child(div().id(`machine-login-copy-${m}`).flex_none()
-            .when(!P, b => b.px(5).py(2).rounded(4)).when(P, b => b.h(24).px(6).flex().items_center().border(BORDER).border_color(t.border).whitespace_nowrap())
-            .text_size(ts(11)).text_color(t.foreground).bg(t.raised).cursor_pointer().hover(s => s.bg(t.hover))
+            .h(24).px(6).flex().items_center().border(BORDER).border_color(t.border).whitespace_nowrap()
+            .text_size(TEXT).text_color(t.foreground).bg(t.raised).cursor_pointer().hover(s => s.bg(t.hover))
             .on_click((_e, cx) => { cx.stop_propagation(); cx.write_to_clipboard(login); this.copiedLogin = login; cx.notify(); })
             .child(this.copiedLogin === login ? "Copied" : "Copy")))] : [];
       const items = [cell(head), ...guidance, ...(folded ? [] : mine.length ? mine.map(draw) : [loading(m) ? loadingRow(m) : cell(empty)])];
@@ -619,38 +608,32 @@ export class SpaceList {
     const branch = same(raw) || raw === "master" || raw === "main" ? "" : raw;
     const repo = tree || same(g.name) ? "" : g.name;
     const where = [repo, branch].filter(Boolean).join(" \u00b7 ");
-    const P = pixel();
     return h_flex()
       .flex_auto()
       .min_w(where ? SIDE_MIN : 0)
       .gap(5)
       .justify_end()
       .items_center()
-      .text_size(ts(11.5))
+      .text_size(TEXT)
       .text_color(t.dim)
       .when(stacked, (el) => el.justify_start().min_w(0))
       .when(Boolean(where), (el) => el.child(div().min_w(0).max_w(110).when(stacked, d => d.max_w_full()).truncate().tooltip(where).child(where)))
-      .when(g.ahead > 0, (el) => el.child(P
-        ? h_flex().flex_none().items_center().gap(2).whitespace_nowrap().child(pixelIcon("arrow-up").flex_none()).child(String(g.ahead))
-        : div().flex_none().child(`\u2191${g.ahead}`)))
-      .when(g.behind > 0, (el) => el.child(P
-        ? h_flex().flex_none().items_center().gap(2).whitespace_nowrap().child(pixelIcon("arrow-down").flex_none()).child(String(g.behind))
-        : div().flex_none().child(`\u2193${g.behind}`)));
+      .when(g.ahead > 0, (el) => el.child(h_flex().flex_none().items_center().gap(2).whitespace_nowrap().child(pixelIcon("arrow-up").flex_none()).child(String(g.ahead))))
+      .when(g.behind > 0, (el) => el.child(h_flex().flex_none().items_center().gap(2).whitespace_nowrap().child(pixelIcon("arrow-down").flex_none()).child(String(g.behind))));
   }
 
   row({ w, i, g, tree }, t, fill, picture, fromIndex, sp) {
     const on = w.active;
     const emoji = EMOJI.exec(w.name)?.[0];
-    const P = pixel();
     return v_flex()
       .relative()
       .id(`space-${w.id}`)
       .px(8)
-      .h(P ? (tree ? 36 : 44) : (tree ? 28 : 30))
+      .h(tree ? 36 : 44)
       .flex_none()
       .justify_center()
-      .rounded(rad(7))
-      .when(P, (el) => el.border(BORDER).border_color(on ? t.accent : CLEAR))
+      .rounded(0)
+      .border(BORDER).border_color(on ? t.accent : CLEAR)
       .when(on, (el) => el.bg(t.selected))
       .when(!on, (el) => el.hover((s) => s.bg(t.hover)))
       .when(this.pressed === w.id && this.over !== w.id, (el) => el.opacity(0.5))
@@ -688,13 +671,13 @@ export class SpaceList {
         h_flex()
           .gap(9)
           .items_center()
-          .when(Boolean(tree), el => el.pl(22).child(iconFor("workspace-chrome", "branch", 13).flex_none().text_color(t.dim)))
+          .when(Boolean(tree), el => el.pl(22).child(pixelIcon("branch").flex_none().text_color(t.dim)))
           .when(!tree, el => el.child(spaceMark(w.name, fill, picture)))
-          .when(!(P && !tree), el => el
+          .when(Boolean(tree), el => el
             .child(div().flex_initial().min_w(SIDE_MIN).truncate().text_color(on ? t.foreground : t.muted).child(emoji && !tree ? w.name.slice(emoji.length).trimStart() : w.name))
             .child(g ? this.gitTail(g, tree, w.name, t) : div().flex_1()))
-          // Pixel: the name over its repo and branch, so neither is cut short by the other.
-          .when(P && !tree, el => el.child(v_flex().flex_1().min_w(0)
+          // A space: the name over its repo and branch, so neither is cut short by the other.
+          .when(!tree, el => el.child(v_flex().flex_1().min_w(0)
             .child(div().truncate().text_color(on ? t.foreground : t.muted).child(emoji ? w.name.slice(emoji.length).trimStart() : w.name))
             .when(Boolean(g), col => col.child(this.gitTail(g, tree, w.name, t, true))))),
       );
@@ -702,14 +685,13 @@ export class SpaceList {
 
   compact({ w }, t, fill, picture) {
     const emoji = EMOJI.exec(w.name)?.[0];
-    const P = pixel();
     return railCell(h_flex()
       .id(`space-${w.id}`)
       .relative()
-      .w(P ? 56 : RAIL_CELL)
-      .h(P ? 32 : 26)
-      .rounded(rad(6))
-      .when(P, (el) => el.border(BORDER).border_color(w.active ? t.accent : CLEAR))
+      .w(56)
+      .h(32)
+      .rounded(0)
+      .border(BORDER).border_color(w.active ? t.accent : CLEAR)
       .justify_center()
       .items_center()
       .when(w.active, (el) => el.bg(t.selected))
@@ -718,11 +700,10 @@ export class SpaceList {
       .on_mouse_down("right", () => this.menu(w))
       .tooltip(w.name)
       // The same mark as the open list (the color dot a size up), so a folded space is still recognised.
-      .child(withPicture(picture, P ? 24 : 18, fill, lettersOn() ? letterMark(w.name, fill, P ? 24 : 18, 10.5)
-        : emoji ? div().text_size(ts(14)).child(emoji)
-        : div().size(P ? 16 : 12).rounded(rad(4)).bg(fill).opacity(w.active ? 1 : 0.75)))
-      .child(!P ? div().absolute().right(2).text_size(10).text_color(tone(t, w.status)).child(glyph(w.status))
-        : w.status === "blocked" || w.status === "done" ? statusMark(t, w.status).absolute().right(0).top(7)
+      .child(withPicture(picture, 24, fill, lettersOn() ? letterMark(w.name, fill, 24)
+        : emoji ? div().text_size(TEXT).child(emoji)
+        : div().size(16).rounded(0).bg(fill).opacity(w.active ? 1 : 0.75)))
+      .child(w.status === "blocked" || w.status === "done" ? statusMark(t, w.status).absolute().right(0).top(7)
         : div().absolute().right(6).top(13).size(2).bg(tone(t, w.status))));
   }
 
@@ -776,34 +757,32 @@ export class SpaceList {
 
   // The closed spaces, under a foldable heading after the machine groups.
   recentSection(t, recent) {
-    const P = pixel();
-    const head = h_flex().id("recent-head").h(P ? 32 : 26).flex_none().mt(8).px(8).gap(7).items_center().text_size(ts(11)).text_color(t.dim)
-      .when(P, el => el.border_b(BORDER).border_color(t.border).whitespace_nowrap())
+    const head = h_flex().id("recent-head").h(32).flex_none().mt(8).px(8).gap(7).items_center().text_size(TEXT).text_color(t.dim)
+      .border_b(BORDER).border_color(t.border).whitespace_nowrap()
       .cursor_pointer().hover(s => s.bg(t.hover))
       .on_click((_e, cx) => { this.recentOpen = !this.recentOpen; this.save("recent.open", this.recentOpen); cx.notify(); })
-      .child(iconFor("workspace-chrome", "clock", 13).flex_none())
+      .child(pixelIcon("clock").flex_none())
       .child(div().flex_1().truncate().child("Recent"))
       .child(div().flex_none().child(String(recent.length)))
-      .child(iconFor("workspace-chrome", `chevron-${this.recentOpen ? "down" : "right"}`, 11).flex_none());
+      .child(pixelIcon(`chevron-${this.recentOpen ? "down" : "right"}`).flex_none());
     return [head, ...(this.recentOpen ? recent.map(e => this.recentRow(t, e)) : [])];
   }
 
   // A closed space: click to reopen it, `×` twice to forget it.
   recentRow(t, e) {
-    const P = pixel();
     const fill = fillOf(e.color);
     const picture = e.icon && !this.missing.has(e.icon) ? e.icon : null;
     const emoji = EMOJI.exec(e.name)?.[0];
     const armed = this.armed?.id === e.id;
     const shown = armed || this.recentOver === e.id;
-    const forgetButton = () => div().id(`recent-forget-${e.id}`).when(!P, b => b.p(2).rounded(4)).when(P, b => b.size(24).flex().items_center().justify_center())
+    const forgetButton = () => div().id(`recent-forget-${e.id}`).size(24).flex().items_center().justify_center()
       .flex_none().cursor_pointer().text_color(armed ? t.ansi1 : t.dim)
       .hover(s => s.bg(t.hover).text_color(armed ? t.ansi1 : t.foreground))
       .tooltip(armed ? "Click again to forget" : "Forget")
       .on_click((_e, cx) => { cx.stop_propagation(); if (this.armed?.id === e.id) this.forgetRecent(e); else this.arm(e, cx); cx.notify(); })
-      .child(armed ? trashIcon() : iconFor("workspace-chrome", "x", 13));
-    return h_flex().id(`recent-${e.id}`).px(8).h(P ? 36 : 30).flex_none().gap(9).items_center().rounded(rad(7))
-      .when(P, el => el.border(BORDER).border_color(CLEAR).whitespace_nowrap())
+      .child(armed ? pixelIcon("trash") : pixelIcon("x"));
+    return h_flex().id(`recent-${e.id}`).px(8).h(36).flex_none().gap(9).items_center().rounded(0)
+      .border(BORDER).border_color(CLEAR).whitespace_nowrap()
       .hover(s => s.bg(t.hover)).cursor_pointer()
       .when(this.reopening?.id === e.id, el => el.opacity(0.5))
       .tooltip(`${e.machine ? `${e.machine}: ` : ""}${e.folder || "~"}`)

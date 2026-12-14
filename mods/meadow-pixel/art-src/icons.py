@@ -53,7 +53,7 @@ ICONS = {
         ".#...#.",
         ".......",
     ),
-    # Meadow's own: no Herdr icon; Smooth draws mods/meadow-sidebar/trash.svg.
+    # Meadow's own: no Herdr icon.
     "trash": grid(
         "..###..",
         "#######",
