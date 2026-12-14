@@ -11,7 +11,7 @@ no imports: `RECENT_MAX`, `MATCH_MS`, `ICON_FILE`, `recentKey`, `everyMachineRea
 `recentSection`, `recentRow`, `reopen`, `arm`, `disarm`, `forgetRecent`,
 `spaceMark`), `mods/meadow-sidebar/trash.svg` and the pixel `trash` icon
 (`mods/meadow-pixel/art-src/icons.py`); proof:
-`node scripts/sidebar-check.js`.
+`node scripts/sidebar-check.js`. Work: `38178f4`.
 
 ## Decisions
 
