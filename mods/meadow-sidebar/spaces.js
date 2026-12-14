@@ -7,6 +7,7 @@ import { div, image } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { spaces, machines, panes, run, openOverlay, exec, hc, shared, setShared, watchFolder, window, checking, layoutOptions, appHome, notify, pickFiles } from "herdr";
 import { pixel, popupSize, ts, rad, markText, pixelIcon, iconFor, statusMark, BORDER, CLEAR } from "./pixel.js";
+import { fillOf, letterColor, migrateColors, assignColors } from "./colors.js";
 
 // Where a space is now: its first terminal's live folder, else where it was made.
 // `ps`: panes(), read once by the caller (each read copies every pane).
@@ -60,32 +61,14 @@ async function both(a, b) {
   return done.map((d) => d.value);
 }
 
-// The first six follow the theme in colour mode; the rest are fixed hex colours, picked
-// to stay apart from those six in hue or lightness, and drawn the same in both modes.
-export const PALETTE = [
-  ["ansi6", "Cyan"], ["ansi3", "Yellow"], ["ansi4", "Blue"],
-  ["ansi5", "Magenta"], ["ansi2", "Green"], ["ansi1", "Red"],
-  ["#b8860b", "Gold"], ["#2b8fc4", "Sky"], ["#c43d52", "Rose"],
-  ["#6a9a1f", "Lime"], ["#8a6142", "Brown"], ["#5b6b80", "Slate"],
-];
-export const DEFAULT_COLOR = PALETTE[0][0];
-// A colored square with the space's first letter, or its leading emoji. Theme colors can be
-// too pale under a letter, so color names map to one strong color per hue, light and dark alike.
-const STRONG = { ansi6: "#1b8a7e", ansi3: "#c8653a", ansi4: "#3f74d9", ansi5: "#7461e0", ansi2: "#2f8f55", ansi1: "#c24f84" };
 const lettersOn = () => layoutOptions().space_marks === "letter";
-// The color a space shows: the swatches in its menu use the same one.
-export const markFill = (t, color) => lettersOn() && STRONG[color ?? DEFAULT_COLOR] || colorFill(t, color);
-const luminance = hex => {
-  const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255)
-    .map(c => c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-};
+// A colored square with the space's first letter, or its leading emoji.
 const letterMark = (name, fill, size, text) => h_flex().size(size).flex_none().rounded(rad(5)).bg(fill)
   .items_center().justify_center().text_size(text).font_bold().when(pixel(), markText)
   // A two-line row's 32 px mark: the letter at 24 px, three screen pixels per font pixel.
   .when(pixel() && size >= 32, el => el.text_size(24).line_height("24px"))
-  // White on the strong colors; on a custom color, whichever of white or near-black reads better.
-  .text_color(/^#[0-9a-f]{6}$/i.test(fill) && !Object.values(STRONG).includes(fill) && luminance(fill) > 0.18 ? "#1b1b1b" : "#ffffff")
+  // White or near-black, whichever reads better on the space's colour.
+  .text_color(letterColor(fill))
   .child(EMOJI.exec(name)?.[0] ?? ([...name][0]?.toUpperCase() ?? "?"));
 
 // A space's own picture in place of its mark: on a tile of the letter mark's shape and the
@@ -132,9 +115,6 @@ export function removeIcon(id) {
   const { [id]: _file, ...icons } = shared("space.icons") ?? {};
   setShared("space.icons", icons);
 }
-
-const colorFill = (t, color) => typeof color === "string" && /^#[0-9a-f]{6}$/i.test(color)
-  ? color : t[color ?? DEFAULT_COLOR] ?? t[DEFAULT_COLOR];
 
 // Keep the whole leading emoji in the avatar (same rule in spaces and picker).
 // Newer pictographs such as 🖥 may be drawn as emoji without VS16. A trailing
@@ -450,7 +430,7 @@ export class SpaceList {
   }
 
   menu(w) {
-    openOverlay({ mod: "meadow-sidebar", kind: "popup", ...popupSize(216, pixel() ? 340 : 330), props: { menu: "space", space: w.id } });
+    openOverlay({ mod: "meadow-sidebar", kind: "popup", ...popupSize(216, pixel() ? 360 : 350), props: { menu: "space", space: w.id } });
   }
 
   orderingDue(now, ms) {
@@ -513,7 +493,7 @@ export class SpaceList {
     const P = pixel();
     const fromIndex = this.pressed === null ? -1 : sp.findIndex(s => s.id === this.pressed);
     const draw = r => {
-      const fill = markFill(t, colors[r.w.id]), file = icons[r.w.id];
+      const fill = fillOf(colors[r.w.id]), file = icons[r.w.id];
       const picture = typeof file === "string" && !this.missing.has(file) ? file : null;
       return collapsed ? this.compact(r, t, fill, picture) : this.row(r, t, fill, picture, fromIndex, sp);
     };
@@ -736,6 +716,9 @@ export class SpaceList {
     // Absent spaces can be on a machine whose layout has not loaded yet.
     if (sp.length && this.machinesLoaded && ms.length && ms.every(m => m.layout === "ready")
       && this.machines.every(m => m.state === "connected" && ms.some(slot => slot.name === m.name))) {
+      // Theme colours of the old palette move to their preset once, only when every
+      // machine's layout is loaded (as pruning).
+      if (migrateColors(colors)) changed = true;
       const ids = new Set(sp.map(p => p.id));
       for (const id of Object.keys(colors)) {
         if (ids.has(id)) continue;
@@ -745,16 +728,7 @@ export class SpaceList {
       if (Object.keys(icons).some(id => !ids.has(id)))
         setShared("space.icons", Object.fromEntries(Object.entries(icons).filter(([id]) => ids.has(id))));
     }
-    const counts = new Map(PALETTE.map(([token]) => [token, 0]));
-    for (const color of Object.values(colors)) if (counts.has(color)) counts.set(color, counts.get(color) + 1);
-    for (const p of sp) {
-      if (colors[p.id] || p.name === "~") continue;
-      let color = DEFAULT_COLOR;
-      for (const [token, count] of counts) if (count < counts.get(color)) color = token;
-      colors[p.id] = color;
-      counts.set(color, counts.get(color) + 1);
-      changed = true;
-    }
+    if (assignColors(colors, sp)) changed = true;
     if (changed) setShared("space.colors", colors);
     return this.grouped(t, collapsed, sp, ms, colors, icons);
   }

@@ -1,7 +1,8 @@
 import { div } from "gpui-kit";
-import { h_flex, v_flex, ScrollHandle } from "gpui-base";
-import { closeOverlay, exec, keys, machines, openOverlay, panes, props, run, setShared, shared, spaces, window } from "herdr";
-import { coreMachines, DEFAULT_COLOR, PALETTE, markFill, place, removeIcon } from "./spaces.js";
+import { h_flex, v_flex, ScrollHandle, Input, InputState } from "gpui-base";
+import { checking, closeOverlay, exec, keys, machines, openOverlay, panes, props, run, setShared, shared, spaces, window } from "herdr";
+import { coreMachines, place, removeIcon } from "./spaces.js";
+import { fillOf, parseHex, swatchesFor, letterColor } from "./colors.js";
 import { SORTS, sortOf } from "./agents.js";
 import { BORDER, iconFor, pixel, pixelText, popupFrame, rad, ts } from "./pixel.js";
 
@@ -56,6 +57,19 @@ export function formatShortcut(keys, mac) {
   }).join(", ");
 }
 
+// The space menu's Color section: Tab takes the keyboard to its hex field, Esc in the field
+// closes the section. The field's own key handling sits in a context below the one around it
+// (`Input`), and a wrapper's key handler may never see its keys, so Esc is bound at
+// `MeadowSidebarColorField > Input`; Tab is bound on the menu, which also handles both itself
+// as a fallback. Bound once for the whole app; each context exists only while the section
+// (or its field) is drawn, so with it closed those keys are untouched.
+const COLOR_FIELD = "meadow_sidebar::color_field", COLOR_CLOSE = "meadow_sidebar::color_close";
+const KEYS = [
+  { keystroke: "tab", action: COLOR_FIELD, context: "MeadowSidebarColors" },
+  { keystroke: "escape", action: COLOR_CLOSE, context: "MeadowSidebarColorField > Input" },
+];
+const HEX_NOTE = "Use #rrggbb or #rgb";
+
 export function icon(name, size) {
   return iconFor("workspace-chrome", name, size).flex_none();
 }
@@ -64,8 +78,16 @@ export class SidebarMenu {
   constructor(options, cx) {
     this.options = options;
     if (options.menu === "sort") return;
+    // The app keeps key bindings for as long as it runs: bind them once, never while checking.
+    if (!checking() && !globalThis[Symbol.for("meadow-sidebar.keys.v1")]) {
+      cx.bind_keys(KEYS);
+      globalThis[Symbol.for("meadow-sidebar.keys.v1")] = true;
+    }
     this.at = 0;
     this.colors = false;
+    // The Color section's hex field (made when the section first opens), whether it has the
+    // keyboard, and the note under it after an invalid value.
+    this.field = null; this.typing = false; this.note = null;
     this.focus = cx.focus_handle();
     this.focus.focus();
     if (options.menu !== "space") {
@@ -132,7 +154,7 @@ export class SidebarMenu {
       command("Rename", "square-pen", "space.rename"),
       ...(this.git ? [worktree("New worktree", "new"), worktree("Open worktree", "open")] : []),
       ...(this.git === "linked" ? [worktree("Remove worktree", "remove")] : []),
-      { label: "Color", icon: "circle-check", action: () => { this.colors = !this.colors; this.colorAt = -1; } },
+      { label: "Color", icon: "circle-check", action: () => this.colors ? this.closeColors() : this.openColors() },
       // The list behind the popup opens the picker: a popup's pending work ends when it closes.
       { label: "Icon", icon: "square", action: () => {
         setShared("space.iconPick", { space: id, at: Date.now() });
@@ -146,9 +168,39 @@ export class SidebarMenu {
     ];
   }
 
-  chooseColor(token) {
-    const id = this.options.space;
-    if (spaces().some(s => s.id === id)) setShared("space.colors", { ...(shared("space.colors") ?? {}), [id]: token });
+  // Opens the Color section with the field showing the space's colour; the field keeps no focus.
+  openColors() {
+    this.colors = true; this.colorAt = -1; this.note = null;
+    if (!this.field) {
+      this.field = InputState.new({ placeholder: "#rrggbb" });
+      this.field.on("change", (_e, cx) => { if (this.note) { this.note = null; cx.notify(); } });
+      this.field.on("submit", (_e, cx) => {
+        const hex = parseHex(this.field.value());
+        if (hex) this.chooseColor(hex);
+        else { this.note = HEX_NOTE; cx.notify(); }
+      });
+      this.field.on("focus", (_e, cx) => { this.typing = true; this.colorAt = -1; cx.notify(); });
+      this.field.on("blur", (_e, cx) => { this.typing = false; cx.notify(); });
+    }
+    this.field.set_value(fillOf(shared("space.colors")?.[this.options.space]));
+  }
+
+  // Closes the Color section (no colour change) and gives the keyboard back to the menu.
+  closeColors() {
+    this.colors = false; this.colorAt = -1; this.note = null;
+    this.focus.focus();
+  }
+
+  // Tab or its binding: the field takes the keyboard, its text all selected.
+  focusField() {
+    if (!this.colors || !this.field) return;
+    this.field.set_selected_range({ start: 0, end: this.field.value().length });
+    this.field.focus();
+  }
+
+  chooseColor(hex) {
+    const id = this.options.space, colors = shared("space.colors") ?? {};
+    if (colors[id] !== hex && spaces().some(s => s.id === id)) setShared("space.colors", { ...colors, [id]: hex });
     closeOverlay(props().overlay);
   }
 
@@ -186,25 +238,33 @@ export class SidebarMenu {
   render(t) {
     if (this.options.menu === "sort") return this.sort(t);
     const menu = this.options.menu === "space" ? this.spaceItems() : this.machines();
-    const selected = shared("space.colors")?.[this.options.space] ?? DEFAULT_COLOR;
+    const stored = shared("space.colors")?.[this.options.space];
+    const current = fillOf(stored), swatches = swatchesFor(stored);
     const P = pixel();
-    const view = v_flex().id("sheet-side-menu").track_focus(this.focus).w_full().min_h(0).p(5).bg(t.popover).text_size(ts(12.8))
+    const view = v_flex().id("sheet-side-menu").track_focus(this.focus)
+      .when(this.colors, el => el.key_context("MeadowSidebarColors").on_action(COLOR_FIELD, (_e, cx) => { this.focusField(); cx.notify(); }))
+      .w_full().min_h(0).p(5).bg(t.popover).text_size(ts(12.8))
       .when(P, pixelText)
       .when(Boolean(this.scroll) && menu.length > 9, el => el.h(P ? 298 : 300).overflow_y_scrollbar().mode("hover").track_scroll(this.scroll))
       .on_key_down((e, cx) => {
-        if (e.key === "escape") {
-          if (this.colors) { this.colors = false; this.colorAt = -1; }
+        if (this.typing) {
+          // The field's keys are its own; Esc still leaves it.
+          if (e.key !== "escape") return;
+          this.closeColors();
+        } else if (e.key === "escape") {
+          if (this.colors) this.closeColors();
           else closeOverlay(props().overlay);
         } else if (e.key === "up" || e.key === "down") {
           this.colorAt = -1;
           this.at = (this.at + (e.key === "down" ? 1 : menu.length - 1)) % menu.length;
           this.scroll?.scroll_to_item(this.at);
         } else if (this.colors && (e.key === "left" || e.key === "right")) {
-          const count = PALETTE.length;
+          const count = swatches.length;
           this.colorAt = this.colorAt < 0 ? (e.key === "right" ? 0 : count - 1)
             : (this.colorAt + (e.key === "right" ? 1 : count - 1)) % count;
-        } else if (e.key === "enter") {
-          if (this.colors && this.colorAt >= 0) this.chooseColor(PALETTE[this.colorAt][0]);
+        } else if (this.colors && e.key === "tab") this.focusField();
+        else if (e.key === "enter") {
+          if (this.colors && this.colorAt >= 0) this.chooseColor(swatches[this.colorAt][0]);
           else menu[this.at]?.action();
         } else return;
         cx.stop_propagation();
@@ -226,13 +286,23 @@ export class SidebarMenu {
           .when(color, el => el.child(icon(`chevron-${this.colors ? "down" : "right"}`, 11).text_color(t.dim)));
         if (item.separated) return [v_flex().flex_none().child(div().mx(7).my(4).h(P ? BORDER : 1).bg(t.border)).child(row)];
         if (!color || !this.colors) return [row];
-        return [row, h_flex().flex_wrap().px(6).py(2).gap(3).items_center().children(PALETTE.map(([token, name], j) =>
-          h_flex().id(`swatch-${token}`).size(28).items_center().justify_center().rounded(rad(5))
-            .tooltip(name).cursor_pointer().hover(s => s.bg(t.hover))
-            .when(j === this.colorAt, el => el.bg(t.selected))
-            .on_click(() => this.chooseColor(token))
-            .child(h_flex().size(16).items_center().justify_center().rounded(rad(4)).bg(markFill(t, token))
-              .when(token === selected, el => el.child(icon("check", 11).text_color(t.chrome))))))];
+        // The open section: the swatches (the space's own colour last when it is no preset), the
+        // hex field, and the note after an invalid value.
+        return [row, v_flex().flex_none().px(6).pt(2).pb(4).gap(4)
+          .child(h_flex().gap(3).items_center().children(swatches.map(([hex, name], j) =>
+            h_flex().id(`swatch-${j}`).size(24).items_center().justify_center().rounded(rad(5))
+              .tooltip(name).cursor_pointer().hover(s => s.bg(t.hover))
+              .when(j === this.colorAt, el => el.bg(t.selected))
+              .on_click(() => this.chooseColor(hex))
+              .child(h_flex().size(16).items_center().justify_center().rounded(rad(4)).bg(hex)
+                .when(hex === current, el => el.child(icon("check", 11).text_color(letterColor(hex))))))))
+          .when(Boolean(this.field), el => el.child(div().id("color-field").key_context("MeadowSidebarColorField")
+            .on_action(COLOR_CLOSE, (_e, cx) => { this.closeColors(); cx.notify(); })
+            .h(P ? 28 : 26).px(8).flex().items_center().rounded(rad(6))
+            .when(P, el => el.border(BORDER)).when(!P, el => el.border_1())
+            .border_color(this.typing ? t.accent : t.border).cursor_text()
+            .child(Input.new(this.field).h_full().text_color(t.foreground).when(P, pixelText).when(!P, el => el.text_size(12)))))
+          .when(Boolean(this.note), el => el.child(div().px(2).text_size(ts(11)).text_color(t.muted).when(P, el => el.whitespace_nowrap()).child(this.note)))];
       }));
     return P ? popupFrame(t, view) : view;
   }

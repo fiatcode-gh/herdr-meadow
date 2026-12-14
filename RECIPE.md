@@ -149,13 +149,26 @@ and 10 px corners on every card and pane:
   old style's default width or rail width takes the new style's (268 and 300,
   44 and 60); a width the person dragged to stays. A fresh install in Pixel
   widens the layout file's 268 to 300 once.
-- **Space colours**: a space's right-click menu has Color, with 12 swatches
-  in two rows. The first six (cyan, yellow, blue, magenta, green, red) follow
-  the theme in colour mode and use one strong colour each under a letter; the
-  other six (gold `#b8860b`, sky `#2b8fc4`, rose `#c43d52`, lime `#6a9a1f`,
-  brown `#8a6142`, slate `#5b6b80`) look the same in both modes, and their
-  letter is white or near-black, whichever reads better (4.7:1 or more). New
-  spaces get the least-used colour.
+- **Space colours**: a space's right-click menu has Color, with 6 swatches
+  in one row, names as tooltips: orange `#e69f00`, sky blue `#56b4e9`,
+  bluish green `#009e73`, yellow `#f0e442`, blue `#0072b2` and reddish
+  purple `#cc79a7`, the Okabe-Ito set without vermillion, which is too close
+  to orange under red-green colour blindness. They look the same in both
+  Space marks modes and every theme, and a letter on any colour is white or
+  near-black, whichever reads better (5.0:1 or more on every preset). Left
+  and Right walk the swatches, wrapping; Enter or a click applies one and
+  closes the menu. Under them a field shows the space's colour as
+  `#rrggbb`; Tab or a click puts the keyboard in it. It takes `#rrggbb` or
+  `#rgb`, with or without `#`, in any case; Enter applies it and closes the
+  menu, and anything else shows "Use #rrggbb or #rgb" under the field until
+  the text changes. Esc in the field closes the Color section; Esc again
+  closes the menu. A colour that is not a preset shows as a 7th swatch,
+  checked, its hex as tooltip. Spaces coloured with the old theme swatches
+  move once to the nearest preset (cyan to sky blue, yellow to yellow, blue
+  to blue, magenta to reddish purple, green to bluish green, red to orange);
+  the old fixed ones (gold, sky, rose, lime, brown, slate) stay as custom
+  colours. New spaces get the least-used preset; a space with none shows sky
+  blue.
 - **Space icons**: a space's right-click menu has Icon, which opens the
   system file picker. The chosen SVG, PNG, JPEG, GIF, WebP, BMP, TIFF or ICO
   file is copied into Herdr's folder and drawn in place of the space's mark,
@@ -583,6 +596,7 @@ and 10 px corners on every card and pane:
 - `node scripts/pasture-check.js` prints PASS.
 - `node scripts/toast-check.js` prints PASS.
 - `node scripts/files-check.js` prints PASS.
+- `node scripts/sidebar-check.js` prints PASS.
 - In this repository, in both styles: F12 on `openTab` in
   `mods/meadow-files/main.js` jumps to `tabs.js` at its `export function
   openTab`.
@@ -683,6 +697,21 @@ and 10 px corners on every card and pane:
   pick leaves one file for that space in `space-icons/`; Remove icon brings
   the mark back and deletes the file; a `.txt` leaves the space as it was and
   shows a notification; closing the space removes its entry and file.
+- In both styles, with Space marks on letter and on colour: a space's
+  Color shows 6 swatches in order, names as tooltips, the current one
+  checked; Left and Right walk them, wrapping, and Enter applies one and
+  closes the menu. The field under them shows the current `#rrggbb`; Tab
+  (and a click on a second open) puts the keyboard in it, where Left and
+  Right move the caret; `ABC` and Enter turn the space `#aabbcc` and close
+  the menu. Reopened, its Color shows a 7th swatch `#aabbcc`, checked, with
+  `#aabbcc` as tooltip, which Left and Right reach and which keeps the
+  colour; a space with an old fixed colour shows its own custom swatch the
+  same way. `#12` and Enter show "Use #rrggbb or #rgb" under the field, the
+  colour unchanged and the menu open; typing removes the note. Esc closes
+  the section and Up and Down move in the menu again; Esc again closes the
+  menu. A linked worktree space with an icon, Color open and the note
+  shown, clips nothing, and nothing wraps in Pixel on a fractionally scaled
+  screen.
 - With the window in the background, a finished agent also shows a desktop
   notification, with no button; with the window in front, only the toast.
   Both show the agent's creature, sitting.
