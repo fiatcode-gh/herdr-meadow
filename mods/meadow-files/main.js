@@ -2,7 +2,7 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, Editor, EditorState, TextView, ScrollHandle, Input, InputState } from "gpui-base";
 import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, settings, window, props, shared, setShared, openOverlay, closeOverlay, checking } from "herdr";
-import { pixelText, pixelIcon, popupSize, popupFrame, TEXT, ICON, BORDER, CLEAR } from "./pixel.js";
+import { pixelText, pixelIcon, popupSize, popupFrame, emptyScene, loadingLine, TEXT, ICON, BORDER, CLEAR } from "./pixel.js";
 import { noTabs, openTab, keepTab, showTab, closeTab, closeTabs, moveTab } from "./tabs.js";
 import { placeIn, savePlace, readPlaces, writePlaces, knownTop, rememberTop } from "./places.js";
 import { pickSearch, lineAt, lineOffset, matchColumn, searchArgs, parseMatches, searchFailure, listMatches, countText, MAX_MATCHES } from "./search.js";
@@ -801,7 +801,7 @@ export default class Files extends View {
     const content = [];
     if (message) content.push(note(message));
     else if (search.failed) content.push(note(search.failed));
-    else if (!list) content.push(note("Searching…"));
+    else if (!list) content.push(note(loadingLine(t, "Searching", "files-search")));
     else if (list.count === 0) content.push(h_flex().p(8).text_size(TEXT).text_color(t.dim)
       .child(div().map(pixelText).whitespace_nowrap().child("No matches for ")).child(div().min_w(0).truncate().font_family(font.font_family).child(search.text)));
     else {
@@ -1000,6 +1000,8 @@ export default class Files extends View {
     const t = theme();
     const font = view?.code || showing ? settings() : null;
     const bare = props()?.bare === true;
+    const treeScene = file || this.error || this.loading || !this.context || this.entries.get("")?.length ? null
+      : emptyScene(t, "sleep", this.root ? "No files" : "No folder");
     return v_flex().id("files").size_full().min_h(0).overflow_hidden().text_color(t.foreground).text_size(13)
       .when(!bare, el => el.rounded(0).bg(t.background).border(BORDER).border_color(t.border))
       .child(h_flex().h(bare ? 32 : 42).flex_none().px(14).gap(8).items_center()
@@ -1021,8 +1023,10 @@ export default class Files extends View {
         .map(pixelText).whitespace_nowrap())
       .child(this.strip(t, bare, file))
       .when(Boolean(finding), el => el.child(this.findBar(t, finding)))
-      .when(!file, el => el.child(v_flex().id("files-tree").flex_1().min_h(0).overflow_y_scrollbar().track_scroll(this.treeScroll).p(6).children(this.rows(t))
-        .when(Boolean(this.error) || !this.entries.get("")?.length, el => el.child(div().p(8).text_size(TEXT).text_color(t.dim).child(this.error || (this.loading || !this.context ? "Loading files…" : this.root ? "No files" : "No folder"))))
+      // No folder or no files: the scene centres in the tree's place (there are no rows).
+      .when(Boolean(treeScene), el => el.child(div().flex_1().min_h(0).flex().items_center().justify_center().child(treeScene)))
+      .when(!file && !treeScene, el => el.child(v_flex().id("files-tree").flex_1().min_h(0).overflow_y_scrollbar().track_scroll(this.treeScroll).p(6).children(this.rows(t))
+        .when(Boolean(this.error) || !this.entries.get("")?.length, el => el.child(div().p(8).text_size(TEXT).text_color(t.dim).child(this.error || (this.loading || !this.context ? loadingLine(t, "Loading files", "files-tree") : this.root ? "No files" : "No folder"))))
         .when(this.limited, el => el.child(div().p(8).text_size(TEXT).text_color(t.dim).child("File list limited to 500 entries per folder and 5,000 total")))
         .map(pixelText)))
       // Each tab's formatted Markdown keeps its place in its own scroll handle (see load), and
@@ -1052,6 +1056,6 @@ export default class Files extends View {
                   .on_action(FIND_PREV, (_e, cx) => this.stepFind(finding, -1, cx))
                   .on_action(FIND_CLOSE, (_e, cx) => this.closeFind(finding, cx)))
                 .child(Editor.new(view.code).font_family(font.font_family).text_size(font.font_size).flex_1().min_h(0)))
-            : div().p(12).text_color(t.dim).child(view?.fileError || "Loading file…")));
+            : div().p(12).text_color(t.dim).child(view?.fileError || loadingLine(t, "Loading file", "files-file"))));
   }
 }

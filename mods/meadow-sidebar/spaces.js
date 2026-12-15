@@ -6,7 +6,7 @@
 import { div, image } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { spaces, machines, panes, run, openOverlay, exec, hc, shared, setShared, watchFolder, window, checking, layoutOptions, appHome, home, notify, pickFiles } from "herdr";
-import { popupSize, TEXT, markText, pixelIcon, statusMark, BORDER, CLEAR } from "./pixel.js";
+import { popupSize, TEXT, markText, pixelIcon, statusMark, loadingMark, loadingLine, BORDER, CLEAR } from "./pixel.js";
 import { fillOf, letterColor, migrateColors, assignColors } from "./colors.js";
 import { everyMachineReady, readRecent, settle, adopt, forget, picturesInUse, ICON_FILE } from "./recent.js";
 
@@ -517,7 +517,7 @@ export class SpaceList {
       return layout === "loading" || (!layout && this.machines.some(k => k.name === m && k.state === "connected"))
         || sp.some(s => (s.machine ?? null) === m && !this.shown.has(s.id));
     };
-    const loadingRow = m => h_flex().id(`machine-loading-${m ?? "local"}`).h(32).flex_none().px(collapsed ? 0 : 8).items_center().when(collapsed, el => el.justify_center()).text_size(TEXT).text_color(t.dim).child(collapsed ? "…" : "Loading…");
+    const loadingRow = m => h_flex().id(`machine-loading-${m ?? "local"}`).h(32).flex_none().px(collapsed ? 0 : 8).items_center().when(collapsed, el => el.justify_center()).text_size(TEXT).text_color(t.dim).child(collapsed ? loadingMark(t, `machine-${m ?? "local"}`) : loadingLine(t, "Loading", `machine-${m ?? "local"}`));
     if (!remote.length) {
       if (loading(null) && !rows.length) return [loadingRow(null)];
       this.activeAt = rows.findIndex(r => r.w.active);

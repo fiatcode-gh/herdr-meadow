@@ -5,7 +5,7 @@ import { AgentList, groupedBySpace } from "./agents.js";
 import { SidebarMenu, formatShortcut, icon } from "./menus.js";
 import { SpaceList } from "./spaces.js";
 import { SIDEBAR, SIDEBAR_WIDTH, expanded, findNode, sidebarMode, rememberWidth, toggleSidebar } from "./sidebar.js";
-import { pixelText, headText, pixelIcon, popupSize, LINE, BORDER, TEXT } from "./pixel.js";
+import { pixelText, headText, pixelIcon, popupSize, emptyScene, LINE, BORDER, TEXT } from "./pixel.js";
 
 export default class SheetSide extends View {
   init(_props, cx) {
@@ -146,13 +146,16 @@ export default class SheetSide extends View {
       `Sort agents: ${grouped ? "Grouped by space" : "Priority"}`,
       // A 26 px heading and two 32 px rows inside 5 px padding.
       () => openOverlay({ mod: "meadow-sidebar", kind: "popup", ...popupSize(200, 100), props: { menu: "sort" } }));
+    const empty = "Agents show up here once they report their status.";
+    const scene = !narrow && agents().length === 0 ? emptyScene(t, "sleep", empty, true) : null;
     return v_flex().min_h(0).text_size(TEXT)
       .when(fit, el => el.w_full().flex_1().mt(6).border_t(BORDER).border_color(t.border))
       .when(!fit, el => el.size_full())
       .when(!narrow, el => el.child(this.heading(t, this.agentsTitle(t)).mx(8).mt(fit ? 2 : 6).child(sort)))
       .when(!narrow && agents().length === 0, el => el.child(div().px(16).text_size(TEXT).line_height(LINE).text_color(t.dim)
         .tooltip("Older versions and agents inside tmux may not report it.")
-        .child("Agents show up here once they report their status.")))
+        .when(Boolean(scene), el => el.pt(12).child(scene))
+        .when(!scene, el => el.child(empty))))
       .child(v_flex().id("sheet-agents").flex_1().min_h(0).px(narrow ? 0 : 8)
         .overflow_y_scrollbar().mode("hover").children(this.agents.rows(t, narrow)))
       .when(narrow, el => el.child(h_flex().h(28).flex_none().items_center().justify_center()

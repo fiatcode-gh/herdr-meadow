@@ -54,10 +54,10 @@ Code: `mods/meadow-sidebar/creature.js` (`creatureArt`, no imports) and
   frame never draws an agent row; the `--print-spec` comparison only shows the
   mod still loads and draws the same. The row rule is proved by
   `scripts/sidebar-check.js`; the row itself only live.
-- **Pose and art names live in three places:** `mods/pasture/main.js`,
-  `mods/meadow-toast/creature.js` and `mods/meadow-sidebar/creature.js`. A
-  renamed pose or species file breaks the other two; both checks fail on a
-  missing picture.
+- **Pose and art names live in four places:** `mods/pasture/main.js`,
+  `mods/meadow-toast/creature.js`, `mods/meadow-sidebar/creature.js` and the
+  empty scenes in `mods/meadow-pixel/pixel.js`. A renamed pose or species
+  file breaks the others; their checks fail on a missing picture.
 - **`install.sh` copies tracked files only**, so `creature.js` must be
   `git add`ed before installing.
 - **Merging Herdr's `sheet-side` changes:** `creature.js` is the mod's own,

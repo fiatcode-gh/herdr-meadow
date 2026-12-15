@@ -55,6 +55,17 @@ Settings), which keep Herdr's font and frame. Code: `mods/meadow-pixel/`
   swings 0.25 to 1 every second (native `loop`). Only opacity animates, so no
   screen scale can shift, bob or crop it (see the spinner trap below), and a
   still frame still differs from idle by shape: a filled core in the ring.
+- **Empty scenes** (user, 2026-12-15): large empty panels show the still
+  Puff from the pasture's art over their text: sitting with a check (nothing
+  to commit), standing (no file picked), asleep with a `z` (no folder, no
+  files, no agents). With Creatures off, the text only. Errors and one-line
+  states stay text. Code: `emptyScene` and `sceneArt` in `pixel.js`.
+- **A loading mark of three dots** (user, 2026-12-15) in place of a loading
+  line's "…": they light in turn and go out again, opacity only. Loops share
+  one clock and have no phase, so each dot has its own steep, clamped swing
+  that crosses on at a different point of the triangle (25%, 50%, 75% of a
+  1200 ms cycle). Code: `loadingMark`, `loadingLine` and `DOTS` in
+  `pixel.js`; proof: `pixel-check` models the clock.
 
 ## Rejected
 
@@ -90,6 +101,9 @@ Settings), which keep Herdr's font and frame. Code: `mods/meadow-pixel/`
   frame landed a row off, bobbing and showing a row of the frame next to it.
   A blank art row under every frame (`2a96e7e`) hid the neighbour but not the
   bob, so the working mark now animates only opacity (see Decisions).
+- **`herdr-app check` shows only the states of an empty context:** Changes
+  and Files "No folder" and the new-tab menu's checking line. The other
+  scenes and marks show only live.
 - **At a fractional scale a label as wide as its text can wrap or cut**
   ("Wra" / "p", "Worki…"): every chip, badge, button and menu row is
   `whitespace_nowrap`, and a fixed short label never `truncate`s

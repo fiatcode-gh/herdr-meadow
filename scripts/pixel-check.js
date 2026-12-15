@@ -10,7 +10,11 @@
 //     inside its canvas; no icon dims a cell (the working mark fades by opacity instead);
 //   - references: every literal `pixelIcon("…")` in Meadow's mods names an icon that exists;
 //   - layout: `layouts/meadow.json` declares no `style` option (Meadow has one look), and
-//     every `radius` and `border`/`focus` width in it is on the 2 px grid.
+//     every `radius` and `border`/`focus` width in it is on the 2 px grid;
+//   - scenes: each empty scene draws the puff in its pose (sitting with a check bubble, standing,
+//     asleep with a `z`) from the pasture's art, on the 2 px grid, and nothing with Creatures off;
+//   - loading mark: on Herdr's one loop clock (modelled below) the three dots light one after
+//     another and go out again, each hard on or off, every step long enough to see.
 //
 // Run: node scripts/pixel-check.js   (exit 0 and PASS when every check holds)
 
@@ -159,6 +163,60 @@ function layout() {
   onGrid(doc, "meadow.json");
 }
 
+// Scenes and the loading mark -----------------------------------------------
+
+// pixel.js imports gpui-kit and herdr, which only Herdr provides; its pure parts load without them.
+async function kit() {
+  const text = readFileSync(`${KIT}/pixel.js`, "utf8").replace(/^import .*;$/gm, "");
+  return import(`data:text/javascript,${encodeURIComponent(text)}`);
+}
+
+const SCENES = { check: ["puff-sit", "bubble-check"], stand: ["puff-stand"], sleep: ["puff-sleep", "z"] };
+
+function scenes({ sceneArt }) {
+  if (typeof sceneArt !== "function") return fail("scenes: pixel.js has no sceneArt");
+  for (const [kind, want] of Object.entries(SCENES)) {
+    const art = sceneArt(kind, true);
+    const got = art.map((a) => a.file.replace(/^mods\/pasture\/art\/(.*)\.svg$/, "$1"));
+    if (JSON.stringify(got) !== JSON.stringify(want)) fail(`scenes: ${kind} draws ${JSON.stringify(got)}, want ${JSON.stringify(want)}`);
+    for (const a of art) {
+      if (!existsSync(`${ROOT}${a.file}`)) fail(`scenes: ${kind} draws ${a.file}, which is missing`);
+      if ([a.left, a.top, a.size].some((n) => n % 2 !== 0)) fail(`scenes: ${kind} places ${a.file} off the 2 px grid`);
+    }
+    if (art[0]?.size !== 32) fail(`scenes: ${kind}'s puff is ${art[0]?.size} px, want 32 (16x16 art at 2 px)`);
+    if (sceneArt(kind, false).length !== 0) fail(`scenes: ${kind} draws art with Creatures off`);
+  }
+}
+
+// Herdr's loop: `from + (to - from) * ease(tri(clock mod period / period))` on one clock for
+// every loop (see docs/decisions/pasture-walk.md); opacity clamps to 0..1.
+const tri = (p) => (p < 0.5 ? 2 * p : 2 - 2 * p);
+const opacityAt = (s, p) => Math.min(1, Math.max(0, s.from + (s.to - s.from) * tri(p)));
+
+function loadingMark({ DOTS }) {
+  if (!Array.isArray(DOTS) || DOTS.length !== 3) return fail("loading mark: pixel.js has no DOTS for three dots");
+  const period = DOTS[0].period;
+  if (DOTS.some((s) => s.period !== period || s.easing !== "linear")) fail("loading mark: the dots need one period and linear easing");
+  if (!(period >= 1000 && period <= 1500)) fail(`loading mark: period ${period} ms, want 1000-1500`);
+  const N = 2400;
+  const steps = [];
+  let soft = 0;
+  for (let i = 0; i < N; i++) {
+    const values = DOTS.map((s) => opacityAt(s, i / N));
+    if (values.some((v) => v > 0 && v < 1)) soft++;
+    const lit = values.map((v, d) => (v >= 0.5 ? d : "")).join("");
+    if (steps.at(-1)?.lit === lit) steps.at(-1).n++;
+    else steps.push({ lit, n: 1 });
+  }
+  const order = steps.map((s) => s.lit).join(" ");
+  if (order !== " 0 01 012 01 0 ") fail(`loading mark: lit dots run "${order}", want " 0 01 012 01 0 " (in turn, then out)`);
+  if (soft / N > 0.05) fail(`loading mark: dots are half lit ${Math.round((100 * soft) / N)}% of the cycle, want hard on and off`);
+  // The first and last runs are one "all off" step split by the cycle's end.
+  const runs = steps.slice(1, -1).map((s) => s.n).concat(steps[0].n + steps.at(-1).n);
+  const shortest = (Math.min(...runs) / N) * period;
+  if (shortest < 100) fail(`loading mark: a step lasts ${Math.round(shortest)} ms, want 100 ms or more`);
+}
+
 // Report --------------------------------------------------------------------
 
 copies();
@@ -167,6 +225,9 @@ const names = await manifest();
 svgRules(names);
 references(names);
 layout();
+const pixel = await kit();
+scenes(pixel);
+loadingMark(pixel);
 
 if (failures.length === 0) {
   console.log("PASS");

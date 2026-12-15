@@ -78,6 +78,18 @@ The rest of the look:
   file's row gets the selected fill and a 2 px accent border; the commit box
   and Commit button square with a 2 px border on the box. The diff keeps the
   terminal font.
+- Empty panels show a still scene: the Puff (32 px, 60% opacity, as on the
+  empty pasture) centred in the area with the text under it. "No uncommitted
+  changes": sitting with a check bubble; "Select a file to view its
+  changes": standing; "No folder" (Changes and Files) and "No files": asleep
+  with a `z`; the wide sidebar's empty Agents text: asleep with a `z` under
+  the heading, the text centred and wrapping. With Creatures off they keep
+  their plain text. Errors and one-line states stay text.
+- Loading lines ("Loading changes", "Loading files", "Loading file",
+  "Searching", the space list's "Loading" and its rail cell, "Checking
+  installed agents") end in the loading mark in place of "…": three 2 px
+  dots with 2 px gaps, that light one after another and go out again every
+  1.2 s.
 - Herdr's frame (rounded) stays on the toast (reopening it would take it out
   of Herdr's notification handling) and on Herdr's own windows: the worktree
   and machine dialogs, Settings.
@@ -329,6 +341,7 @@ The rest of the look:
     (`"16px"`), `ICON` (14), `BORDER` (2), `SHADOW` (2), `CLEAR`, and
     `pixelText` (body), `headText` (headings, bold), `markText` (space-mark
     letters, `MARK_FONT`), `pixelIcon`, `spinner`, `statusMark`,
+    `sceneArt`, `emptyScene`, `DOTS`, `loadingMark`, `loadingLine`,
     `popupSize`, `popupFrame`. A mod can't
     import another mod's file, so each of `meadow-sidebar`, `meadow-tabs`,
     `meadow-pane`, `meadow-files`, `meadow-changes`, `meadow-toast`, `meadow-menu` and `meadow-new-menu` keeps a byte-identical
@@ -339,6 +352,24 @@ The rest of the look:
     opacity swinging 0.25 to 1 every 1000 ms (native `loop`). Only opacity
     animates, so the mark never moves at any screen scale, and a still frame
     is a ring with a filled core, never the hollow idle ring.
+  - Empty scenes (`emptyScene(t, kind, text, wrap)`): `sceneArt(kind,
+    creaturesOn)` places the pasture's art by path in a 42 px box, the Puff
+    (`mods/pasture/art/puff-<pose>.svg`, 32 px) on its bottom edge and a
+    bubble (24 px, top 0) or `z` (14 px, top 10) at x 30, as the pasture
+    does: `check` sits with `bubble-check`, `stand` stands, `sleep` sleeps
+    with `z`. Nothing animates. With `layoutOptions().creatures === false`
+    `emptyScene` returns null and the caller draws its old text. Callers
+    centre it: in Changes' empty list, which then takes the diff's room; in
+    the Files tree's place; over the diff area (absolute, inset 0); and in
+    the sidebar block under Agents, 12 px down.
+  - The loading mark (`loadingMark(t, key)`, `loadingLine(t, words, key)`):
+    three 2×2 divs in `t.dim` with 2 px gaps, 10 px down a 16 px box, each with
+    a native opacity `loop` from `DOTS`. Loops share one clock and have no
+    phase, so each dot gets its own clamped linear swing over 1200 ms,
+    crossing 0.5 at 25%, 50% or 75% of the triangle (`from: 0.5 - 100 *
+    on`, `to: 0.5 + 100 * (1 - on)`): on the way up the dots light in turn,
+    on the way down they go out in turn, each hard on or off, 150 ms per
+    step. Only opacity animates.
   - Popups: Meadow's own popups open with `frame: "none"` and 6 px more each
     way, and `popupFrame` draws the 2 px border and the hard 2 px shadow.
   - Glyphs Pixel Operator lacks are replaced: `↑` `↓` `←` `→` with
@@ -743,6 +774,12 @@ The rest of the look:
   merges every clone.
 - The four marks show: a `!` tile, a check, a ring with a fading
   core and a hollow ring; the working mark does not move.
+- At zoom 1 and 1.25, Changes shows the sitting Puff with a check on a clean
+  tree, the standing one with no file picked and the sleeping one with no
+  folder; Files and the wide sidebar's Agents show the sleeping one; each is
+  centred over its text. With Creatures off they show only the text.
+- Each loading line's dots light in turn and go out without moving (burst
+  screenshots).
 - After a fresh install on a machine without Pixel Operator installed, the
   pixel font shows.
 - With four agents reporting working, blocked, done and idle, the strip shows
