@@ -59,6 +59,12 @@ Settings), which keep Herdr's font and frame. Code: `mods/meadow-pixel/`
 ## Rejected
 
 - **Pixel Operator 8 for headings:** too big next to 16 px rows.
+- **A pixel font for terminals and code** (tried live, 2026-12-15): Pixel
+  Operator Mono, Terminus (TTF), Spleen 8x16 and Departure Mono all read
+  badly in a terminal on the laptop's 1.15 screen scale. There a font pixel
+  covers 1.15 screen pixels at any size, so the glyphs smear, and the thin
+  8 × 16 designs look faint and spaced out. Terminals, the Files code view
+  and the Changes diff keep the settings.json font.
 - **Reopening the toast frameless:** it would leave Herdr's notification
   handling (stacking, timeout, action). The toast keeps Herdr's slightly
   rounded outer frame.
