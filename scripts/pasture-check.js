@@ -35,6 +35,13 @@
 // of an earlier event still waiting then, promptly when nothing waits, and is
 // dropped only where that allows about 30 s.
 //
+// The finish party (`mods/pasture/reactions.js` says who finished): a finisher
+// jumps once in a kept slot, before its neighbours' cheers, kept while asleep;
+// checked in the same model, where its own jump may add a round to its limit.
+// The reaction rules (status changes, when the strip is live, who needs you
+// and whether you have looked, the line-up and the room the others make for
+// it, the blink, trips) are checked case by case.
+//
 // Run: node scripts/pasture-check.js   (exit 0 and PASS when every check holds)
 
 import { walkRungs, walkSwing, WALK_EASING, WALK_MAX, MIN_PERIOD, RUNGS } from "../mods/pasture/walk.js";
@@ -59,7 +66,10 @@ import {
   neighbours,
   beat,
   queueCheers,
+  finishesIn,
+  TAKE_OFF,
 } from "../mods/pasture/hops.js";
+import { statusChanges, withFocus, stripLive, SETTLE_MS, trackNeeds, lookAt, blinks, lineUp, homeSlots, steer, tripFor, leaveTrip, stillSliding, tripNext, tripMs, pose, walksIn, nearerEdge } from "../mods/pasture/reactions.js";
 
 const EASE = {
   linear: (t) => t,
@@ -418,17 +428,16 @@ function cheerUnits() {
   if (placed.length !== 1) fail("ttl", `a one-off in the current round, ${CHEER_TTL + 1000} ms old, was dropped`);
 
   // None is placed in a round it could not take off in before CHEER_TTL; those wait on.
-  const takeOff = ((ROUND_SLOTS - 1) * SLOT_FRAMES + ARC_START) * FRAME_MS;
   const many = Array.from({ length: 12 }, (_, i) => ({ id: `m${i}`, arc: "skip", at: 0, from: null, round: null }));
   beat(many, 0, 0);
-  const far = many.filter((c) => c.round !== null && c.round * ROUND_MS + takeOff > CHEER_TTL);
+  const far = many.filter((c) => c.round !== null && c.round * ROUND_MS + TAKE_OFF > CHEER_TTL);
   if (far.length > 0 || many.length !== 12) fail("ttl", `12 at once: ${far.length} placed too far, ${12 - many.length} dropped at once`);
 
   // A render drops a waiting one-off after CHEER_TTL, a placed one only with its creature asleep or gone.
   const strip = [{ id: "a", status: "done" }, { id: "b", status: "idle" }];
   const kept = { id: "a", arc: "hop", at: 0, from: 0, round: 1 };
   const queue = [kept, { id: "a", arc: "hop", at: 0, from: null, round: null }, { id: "b", arc: "hop", at: 0, from: 0, round: 2 }, { id: "z", arc: "hop", at: 0, from: 0, round: 3 }];
-  queueCheers(queue, strip, new Set(), new Set(), CHEER_TTL, true);
+  queueCheers(queue, strip, new Set(), new Set(), new Set(), CHEER_TTL, true);
   if (queue.length !== 1 || queue[0] !== kept) fail("ttl", `a render at ${CHEER_TTL} ms kept ${JSON.stringify(queue)}`);
 
   // A placed one-off has surely played by CHEER_TTL + ROUND_MS: dropped then, even when no report
@@ -437,8 +446,37 @@ function cheerUnits() {
   beat(stale, 1, CHEER_TTL + ROUND_MS);
   if (stale.length !== 0) fail("ttl", `a placed one-off ${CHEER_TTL + ROUND_MS} ms old was kept by a report`);
   const staleRender = [{ id: "a", arc: "hop", at: 0, from: 0, round: 1 }];
-  queueCheers(staleRender, [{ id: "a", status: "done" }], new Set(), new Set(), CHEER_TTL + ROUND_MS, true);
+  queueCheers(staleRender, [{ id: "a", status: "done" }], new Set(), new Set(), new Set(), CHEER_TTL + ROUND_MS, true);
   if (staleRender.length !== 0) fail("ttl", `a placed one-off ${CHEER_TTL + ROUND_MS} ms old was kept by a render`);
+
+  // A finisher that went idle keeps its own jump; any other one-off of a sleeping creature is dropped.
+  const own = { id: "a", arc: "hop", at: 0, from: 0, round: 1, finish: true };
+  const asleep = [own, { id: "a", arc: "hop", at: 0, from: 0, round: 2 }];
+  queueCheers(asleep, [{ id: "a", status: "idle" }], new Set(), new Set(), new Set(), 1000, true);
+  if (asleep.length !== 1 || asleep[0] !== own) fail("finish", `an idle finisher's render kept ${JSON.stringify(asleep)}`);
+
+  // A finisher's own jump comes first, then its awake neighbours' skips; nothing while not live.
+  const party = [{ id: "x", status: "done" }, { id: "a", status: "done" }, { id: "y", status: "working" }];
+  const fin = [];
+  const added = queueCheers(fin, party, new Set(), new Set(["a"]), new Set(["a"]), 1000, true);
+  const got = fin.map((c) => `${c.id}:${c.arc}${c.finish ? ":finish" : ""}`).join(" ");
+  if (!added || got !== "a:hop:finish x:skip y:skip") fail("finish", `a done finisher queued ${got}`);
+  if (fin[0]?.round !== null || fin[0]?.at !== 1000) fail("finish", `a finisher's own jump queued as ${JSON.stringify(fin[0])}`);
+  const quiet = [];
+  if (queueCheers(quiet, party, new Set(), new Set(["a"]), new Set(["a"]), 1000, false) || quiet.length) fail("finish", `not live queued ${JSON.stringify(quiet)}`);
+
+  // finishesIn: the finish jumps placed in that round and not yet sparked.
+  const pick = { id: "a", arc: "hop", at: 0, from: 0, round: 3, finish: true };
+  const mixed = [
+    pick,
+    { id: "b", arc: "hop", at: 0, from: 0, round: 3, finish: true, sparked: true },
+    { id: "c", arc: "hop", at: 0, from: 0, round: 3 },
+    { id: "d", arc: "hop", at: 0, from: 0, round: 4, finish: true },
+    { id: "e", arc: "hop", at: 0, from: null, round: null, finish: true },
+  ];
+  const found = finishesIn(mixed, 3);
+  if (found.length !== 1 || found[0] !== pick) fail("finish", `finishesIn round 3: ${JSON.stringify(found)}`);
+  if (mixed.some((c) => c.sparked && c !== mixed[1])) fail("finish", `finishesIn marked entries`);
 }
 
 const PROBE_MS = 16;  // a new round probe's first report, after the render that adds it
@@ -452,10 +490,12 @@ const CHURN_MS = 700; // other agents' updates re-render the strip this often
  * for other agents' updates. A render that asks for a new round probe gets a
  * report PROBE_MS later; while any are pending, the probe reports at each
  * round. `events`: [{ at, k, arc }], k the strip index of the creature that
- * arrived ("hop") or turned done ("skip"). Each one-off must play once, never
- * with another creature in the air, never cut short, and end within 10 s of
- * its event plus ROUND_MS for each one-off of an earlier event not yet
- * started then; one may only be dropped where that allows about 30 s.
+ * arrived ("hop"), turned done ("skip") or finished ("finish": its status set
+ * beforehand, done or idle; neighbours cheer only when done). Each one-off
+ * must play once, never with another creature in the air, never cut short,
+ * and end within 10 s of its event plus ROUND_MS for each one-off of an
+ * earlier event not yet started then and for each of its own past two; one
+ * may only be dropped where that allows about 30 s.
  */
 function cheerRun(strip, events, lat, where, tally) {
   const periodic = hopSlots(strip);
@@ -473,10 +513,15 @@ function cheerRun(strip, events, lat, where, tally) {
   const render = (now, event) => {
     const here = event ? order.filter((e) => e.at === now) : [];
     const arrived = new Set(here.filter((e) => e.arc === "hop").map((e) => strip[e.k].id));
-    const turned = new Set(here.filter((e) => e.arc === "skip").map((e) => strip[e.k].id));
-    if (queueCheers(cheers, strip, arrived, turned, now, true)) probeAt = now + PROBE_MS;
+    const finished = new Set(here.filter((e) => e.arc === "finish").map((e) => strip[e.k].id));
+    const turns = (e) => e.arc === "skip" || (e.arc === "finish" && strip[e.k].status === "done");
+    const turned = new Set(here.filter(turns).map((e) => strip[e.k].id));
+    if (queueCheers(cheers, strip, arrived, turned, finished, now, true)) probeAt = now + PROBE_MS;
     const fresh = cheers.filter((c) => !meta.has(c));
-    for (const e of here) neighbours(strip, e.k).forEach(() => meta.set(fresh.shift(), { e }));
+    for (const e of here) {
+      if (e.arc === "finish") meta.set(fresh.shift(), { e });
+      if (e.arc !== "finish" || turns(e)) neighbours(strip, e.k).forEach(() => meta.set(fresh.shift(), { e }));
+    }
     note(now);
     states.push({ t: now, offs: cheers.filter((c) => c.round !== null).map((c) => ({ c, id: c.id, slot: cheerSlot(c.round), arc: c.arc })) });
   };
@@ -540,17 +585,21 @@ function cheerRun(strip, events, lat, where, tally) {
     }
   }
 
-  // Each event's limit: 10 s, plus a round for each earlier event's one-off still waiting then.
+  // Each event's limit: 10 s, plus a round for each earlier event's one-off still waiting then,
+  // and one for each of its own one-offs past two (a finisher's own jump and two neighbours).
   for (const e of order) {
     let earlier = 0;
+    let own = 0;
     for (const m of meta.values()) {
+      if (m.e === e) own++;
       if (order.indexOf(m.e) < order.indexOf(e) && !(m.start < e.at) && !(m.gone <= e.at)) earlier++;
     }
-    e.limit = e.at + 10_000 + ROUND_MS * earlier;
+    e.earlier = earlier;
+    e.limit = e.at + 10_000 + ROUND_MS * (earlier + Math.max(0, own - 2));
   }
   // An event with no earlier one-off still waiting gets its first one-off in the round after the one it saw.
   for (const e of order) {
-    if (e.limit !== e.at + 10_000) continue;
+    if (e.earlier !== 0) continue;
     const first = Math.min(...[...meta.values()].filter((m) => m.e === e && m.start !== undefined).map((m) => m.start));
     const round = Math.floor((e.at + PROBE_MS) / ROUND_MS) + 1;
     if (first !== Infinity && Math.floor(first / ROUND_MS) > round) fail("prompt", `${where}: first one-off ${first - e.at} ms after its event, in round +${Math.floor(first / ROUND_MS) - round + 1}`);
@@ -612,7 +661,326 @@ function cheers() {
     const step = t % 2 ? 1000 : 0;
     cheerRun(strip, picks.map((k, i) => ({ at: t0 + i * step, k, arc: arc() })), t % 4 < 2 ? 250 : 30, `crowd ${t}`, tally);
   });
+  run("finish", 1000, (t, tally) => {
+    const { strip, ks } = cheerStrip(`f${t}`, 2 + (t % 7), any);
+    const k = ks[Math.floor(rand() * ks.length)];
+    strip[k].status = t % 2 ? "done" : "idle";
+    const t0 = when();
+    const events = [{ at: t0, k, arc: "finish" }];
+    const others = strip.map((_, i) => i).filter((i) => i !== k && neighbours(strip, i).length > 0);
+    if (t % 3 === 0 && others.length) events.push({ at: t0 + 500 * (t % 13), k: others[Math.floor(rand() * others.length)], arc: arc() });
+    cheerRun(strip, events, t % 2 ? 250 : 30, `finish ${t} (${strip[k].status})`, tally);
+  });
   table("cheers: one-offs by run (worst end after its event, least slack to its limit; s)", ["runs", "trials", "one-offs", "dropped", "worst", "slack"], rows);
+}
+
+// Reactions -------------------------------------------------------------------
+
+function reactions() {
+  const same = (set, want) => [...set].sort().join(" ") === [...want].sort().join(" ");
+  const prev = new Map([
+    ["w1", "working"],
+    ["w2", "working"],
+    ["w3", "working"],
+    ["b", "blocked"],
+    ["i", "idle"],
+    ["d", "done"],
+    ["m", "working"],
+  ]);
+  const list = [
+    { address: "n", status: "working", onScreen: false },
+    { address: "w1", status: "done", onScreen: false },  // finished, cheered
+    { address: "w2", status: "idle", onScreen: true },   // finished with its tab shown: own jump only
+    { address: "w3", status: "idle", onScreen: false },  // stopped unseen: nothing
+    { address: "b", status: "done", onScreen: false },   // cheered, not a finish
+    { address: "i", status: "done", onScreen: false },   // cheered, not a finish
+    { address: "d", status: "idle", onScreen: true },    // nothing
+  ];
+  const { arrived, turned, finished, gone } = statusChanges(prev, list);
+  if (!same(arrived, ["n"])) fail("reactions", `arrived ${[...arrived]}`);
+  if (!same(turned, ["w1", "b", "i"])) fail("reactions", `turned ${[...turned]}`);
+  if (!same(finished, ["w1", "w2"])) fail("reactions", `finished ${[...finished]}`);
+  if (!(gone instanceof Map) || gone.size !== 1 || gone.get("m") !== "working") fail("reactions", `gone ${JSON.stringify([...(gone ?? [])])}`);
+  const want = [["n", "working"], ["w1", "done"], ["w2", "idle"], ["w3", "idle"], ["b", "done"], ["i", "done"], ["d", "idle"]];
+  if (prev.size !== want.length || want.some(([a, s]) => prev.get(a) !== s)) fail("reactions", `prev after ${JSON.stringify([...prev])}`);
+  const again = statusChanges(prev, list);
+  if (again.arrived.size || again.turned.size || again.finished.size || again.gone.size) fail("reactions", `an unchanged list reported changes`);
+
+  const born = 1_000_000;
+  const ok = { measured: true, drawn: true, wasReady: true, placed: 2, now: born + SETTLE_MS, born };
+  if (!stripLive(ok)) fail("reactions", `stripLive false for ${JSON.stringify(ok)}`);
+  for (const off of [{ measured: false }, { drawn: false }, { wasReady: false }, { placed: 0 }, { now: born + SETTLE_MS - 1 }]) {
+    if (stripLive({ ...ok, ...off })) fail("reactions", `stripLive true with ${JSON.stringify(off)}`);
+  }
+
+  // Not on start, walk-in: always on a live strip; on an empty settled strip only for an agent new since the strip started.
+  for (const since of [null, born - 1, born, born + 10]) {
+    if (walksIn(ok, since) !== true) fail("reactions", `walksIn false on a live strip, since ${since}`);
+  }
+  for (const off of [{ wasReady: false }, { now: born + SETTLE_MS - 1 }, { drawn: false }]) {
+    for (const s of [{ ...ok, ...off }, { ...ok, placed: 0, ...off }]) {
+      if (walksIn(s, born) !== false) fail("reactions", `walksIn true with ${JSON.stringify(s)}`);
+    }
+  }
+  const empty = { ...ok, placed: 0 };
+  for (const [since, w] of [[born, true], [born + 10, true], [born - 1, false], [null, false]]) {
+    if (walksIn(empty, since) !== w) fail("reactions", `walksIn on an empty settled strip, since ${since}: ${walksIn(empty, since)}`);
+  }
+
+  // The nearer edge; a middle exactly at the strip's middle goes right.
+  for (const [left, edge] of [[100, -54], [800, 1000], [473, 1000], [472, -54]]) {
+    if (nearerEdge(left, 54, 1000) !== edge) fail("reactions", `nearerEdge(${left}, 54, 1000) = ${nearerEdge(left, 54, 1000)}, want ${edge}`);
+  }
+
+  needs();
+  focus();
+  trips();
+  room();
+}
+
+/**
+ * While anyone waits in line, the others make room: every home slot starts after the line (`k` places
+ * 60 px apart), shared by the `n` creatures on screen, and never narrower than a creature's box (54).
+ */
+function room() {
+  const want = (usable, n, k, start, slot) => {
+    const got = homeSlots(usable, n, k, 54);
+    if (got?.start !== start || Math.abs(got?.slot - slot) > 1e-9) fail("room", `homeSlots(${usable}, ${n}, ${k}) = ${JSON.stringify(got)}, want ${JSON.stringify({ start, slot })}`);
+  };
+  // No line: today's layout.
+  want(600, 4, 0, 0, 150);
+  want(556, 7, 0, 0, 556 / 7);
+  // Two in line: homes start after them, each slot narrower.
+  want(600, 4, 2, 120, 120);
+  // A long line: homes keep at least a box each, and the line runs under them.
+  want(600, 5, 8, 330, 54);
+  want(600, 10, 3, 60, 54);
+  // One creature: after the line while it fits, else one box from the right end.
+  want(600, 1, 0, 0, 600);
+  want(600, 1, 3, 180, 420);
+  want(600, 1, 12, 546, 54);
+  want(40, 1, 1, 0, 40);
+}
+
+/**
+ * The user's focus is Herdr's focused(), not AgentInfo.focused: that one is true for each tab's own
+ * focused pane, shown or not. Only the focused terminal (or the agent an agent block shows) is looked at.
+ * A finish to idle needs only its tab on screen: Herdr turns done into idle once the tab is shown.
+ */
+function focus() {
+  const ag = (address, status, focused, tab = "t2") => ({ address, status, since: 50, focused, tab });
+  const lookedAt = (list) => list.filter((a) => a.focused).map((a) => a.address).join(" ");
+  const f = { space: "s", tab: "t1", pane: "p1", terminal: "here", shown: null, agent: null, cwd: null, selection: null };
+
+  // Its tab's focused pane, tab not shown: not looked at, and working -> idle is no finish.
+  let m = new Map();
+  trackNeeds(m, withFocus([ag("away", "blocked", true)], f), 100);
+  if (m.get("away")?.seen !== false) fail("reactions", `its tab's focused pane counted as looked at: ${JSON.stringify(m.get("away") ?? null)}`);
+  let prev = new Map([["away", "working"], ["here", "working"]]);
+  let { finished } = statusChanges(prev, withFocus([ag("away", "idle", true), ag("here", "idle", true, "t1")], f));
+  if ([...finished].join(" ") !== "here") fail("reactions", `finished with raw focus: ${[...finished]}, want here`);
+
+  // Another pane in the shown tab: not looked at, but working -> idle is a finish (its tab is on screen).
+  m = new Map();
+  trackNeeds(m, withFocus([ag("side", "blocked", false, "t1")], f), 100);
+  if (m.get("side")?.seen !== false) fail("reactions", `a pane beside the focused one counted as looked at: ${JSON.stringify(m.get("side") ?? null)}`);
+  prev = new Map([["side", "working"], ["away", "working"]]);
+  ({ finished } = statusChanges(prev, withFocus([ag("side", "idle", false, "t1"), ag("away", "idle", true)], f)));
+  if ([...finished].join(" ") !== "side") fail("reactions", `finished with its tab shown: ${[...finished]}, want side`);
+
+  // The focused terminal is looked at, whatever its raw field says.
+  m = new Map();
+  trackNeeds(m, withFocus([ag("here", "blocked", false), ag("away", "blocked", true)], f), 100);
+  if (m.get("here")?.seen !== true || m.get("away")?.seen !== false) fail("reactions", `focused terminal: ${JSON.stringify([...m])}`);
+
+  // The agent an agent block shows is looked at.
+  const block = { ...f, pane: null, terminal: "blockterm", agent: "shown" };
+  const viaAgent = withFocus([ag("shown", "blocked", false), ag("blockterm", "blocked", false), ag("away", "blocked", true)], block);
+  if (lookedAt(viaAgent) !== "shown blockterm") fail("reactions", `focused by agent: ${lookedAt(viaAgent)}`);
+
+  // No focus at all (no window, a check): nobody is looked at.
+  const none = withFocus([ag("a", "blocked", true), ag("b", "working", true)], null);
+  if (lookedAt(none) !== "") fail("reactions", `focused() null: ${lookedAt(none)}`);
+  prev = new Map([["b", "working"]]);
+  ({ finished } = statusChanges(prev, withFocus([ag("b", "idle", true, "t1")], null)));
+  if (finished.size) fail("reactions", `focused() null made a finish: ${[...finished]}`);
+
+  // The list Herdr gave is left as it was.
+  const raw = [ag("away", "blocked", true)];
+  withFocus(raw, f);
+  if (raw[0].focused !== true) fail("reactions", `withFocus changed Herdr's list`);
+}
+
+/** Who needs you, whether you have looked, the blink and the line-up. */
+function needs() {
+  const ag = (address, status, since, focused = false) => ({ address, status, since, focused });
+  const entry = (m, a) => JSON.stringify(m.get(a) ?? null);
+
+  // Looked at by focus, on a later render.
+  let m = new Map();
+  trackNeeds(m, [ag("a", "blocked", 50)], 100);
+  if (entry(m, "a") !== JSON.stringify({ at: 50, seen: false })) fail("reactions", `blocked unfocused: ${entry(m, "a")}`);
+  trackNeeds(m, [ag("a", "blocked", 50, true)], 200);
+  if (m.get("a")?.seen !== true) fail("reactions", `focused later: ${entry(m, "a")}`);
+
+  // Focused at start: the first render ever sees it focused.
+  m = new Map();
+  trackNeeds(m, [ag("a", "blocked", 50, true)], 100);
+  if (m.get("a")?.seen !== true) fail("reactions", `focused at start: ${entry(m, "a")}`);
+
+  // Focused as it starts needing you counts; an earlier focus does not.
+  m = new Map();
+  trackNeeds(m, [ag("a", "working", 10, true)], 100);
+  trackNeeds(m, [ag("a", "blocked", 50, true)], 200);
+  if (m.get("a")?.seen !== true) fail("reactions", `focused as it turns blocked: ${entry(m, "a")}`);
+  m = new Map();
+  trackNeeds(m, [ag("a", "working", 10, true)], 100);
+  trackNeeds(m, [ag("a", "blocked", 50, false)], 200);
+  if (m.get("a")?.seen !== false) fail("reactions", `focused only before it turned blocked: ${entry(m, "a")}`);
+
+  // A click.
+  m = new Map();
+  trackNeeds(m, [ag("a", "blocked", 50), ag("w", "working", 10)], 100);
+  if (lookAt(m, "a") !== true || m.get("a")?.seen !== true) fail("reactions", `click on unseen: ${entry(m, "a")}`);
+  if (lookAt(m, "a") !== false) fail("reactions", `click on seen changed something`);
+  if (lookAt(m, "w") !== false || m.has("w")) fail("reactions", `click on a working agent: ${entry(m, "w")}`);
+
+  // Needing you again starts unseen; the spell's order key is frozen.
+  m = new Map();
+  trackNeeds(m, [ag("a", "blocked", 50, true)], 100);
+  trackNeeds(m, [ag("a", "working", 60)], 200);
+  if (m.has("a")) fail("reactions", `entry kept after it stopped needing you: ${entry(m, "a")}`);
+  trackNeeds(m, [ag("a", "blocked", 70)], 300);
+  if (entry(m, "a") !== JSON.stringify({ at: 70, seen: false })) fail("reactions", `needing you again: ${entry(m, "a")}`);
+  trackNeeds(m, [ag("a", "blocked", 80)], 400);
+  if (m.get("a")?.at !== 70) fail("reactions", `since changed inside a spell moved at: ${entry(m, "a")}`);
+  m = new Map();
+  trackNeeds(m, [ag("a", "blocked", null)], 500);
+  if (m.get("a")?.at !== 500) fail("reactions", `since null: ${entry(m, "a")}`);
+  trackNeeds(m, [], 600);
+  if (m.has("a")) fail("reactions", `a gone agent's entry kept`);
+
+  // Not on start: blink and come-forward apply from the first render.
+  m = new Map();
+  trackNeeds(m, [ag("a", "blocked", 50)], 100);
+  if (m.get("a")?.seen !== false || !blinks(m) || lineUp(m, new Set(["a"])).join(" ") !== "a") {
+    fail("reactions", `first render: ${entry(m, "a")}, blinks ${blinks(m)}, line ${lineUp(m, new Set(["a"]))}`);
+  }
+
+  // Line-up order.
+  m = new Map();
+  trackNeeds(m, [ag("c", "blocked", 30), ag("a", "blocked", 10), ag("b", "blocked", 20), ag("s", "blocked", 5, true), ag("h", "blocked", 1)], 100);
+  const shown = new Set(["a", "b", "c", "s"]);
+  if (lineUp(m, shown).join(" ") !== "a b c") fail("reactions", `line-up by at: ${lineUp(m, shown)}`);
+  m = new Map();
+  trackNeeds(m, [ag("y", "blocked", 10), ag("x", "blocked", 10), ag("z", "blocked", 5)], 100);
+  if (lineUp(m, new Set(["x", "y", "z"])).join(" ") !== "z x y") fail("reactions", `line-up ties: ${lineUp(m, new Set(["x", "y", "z"]))}`);
+
+  // Blink on and off.
+  m = new Map();
+  if (blinks(m)) fail("reactions", `blinks with nobody`);
+  trackNeeds(m, [ag("a", "blocked", 10), ag("b", "blocked", 20, true)], 100);
+  if (!blinks(m)) fail("reactions", `no blink with one unseen`);
+  lookAt(m, "a");
+  if (blinks(m)) fail("reactions", `blinks with all seen`);
+  m = new Map();
+  trackNeeds(m, [ag("a", "blocked", 10)], 100);
+  trackNeeds(m, [ag("a", "working", 10)], 200);
+  if (blinks(m)) fail("reactions", `blinks after the unseen one turned working`);
+}
+
+/** Trips: which one a creature is on, its stages, its time, and the pose. */
+function trips() {
+  const show = (t) => JSON.stringify(t);
+  const want = (got, w, what) => {
+    if (show(got) !== show(w)) fail("reactions", `${what}: ${show(got)}, want ${show(w)}`);
+  };
+  want(steer(null, true, 1), { side: "forward", stage: "wait", via: undefined, ms: undefined, n: 1 }, "steer forward from home");
+  if (steer(null, true, 1)?.via !== undefined) fail("reactions", "steer from home has a via");
+  want(steer(null, false, 1), null, "steer home with no trip");
+  const fwd = { side: "forward", stage: "go", n: 1, from: 300, to: 0, ms: 7000 };
+  if (steer(fwd, true, 2) !== fwd) fail("reactions", "steer kept side: not the same object");
+  const there = { side: "forward", stage: "there", n: 1, from: 300, to: 60, ms: 900 };
+  want(steer(there, false, 2), { side: "home", stage: "wait", via: 60, ms: 900, n: 2 }, "steer back from there");
+  const homeSet = { side: "home", stage: "set", n: 3, from: 300, ms: 500 };
+  if (steer(homeSet, true, 4)?.via !== 300) fail("reactions", `steer forward from a home set: via ${steer(homeSet, true, 4)?.via}`);
+  // A turned-back trip still slides to its via until the old one would have arrived.
+  if (steer({ ...fwd, arriveAt: 9000 }, false, 5)?.arriveAt !== 9000) fail("reactions", "steer back from a go dropped its arriveAt");
+
+  // The trip a creature on screen takes: appearing (start, coming back, from +N) puts it in line at once.
+  const hiddenWait = { side: "forward", stage: "wait", n: 4, from: 931 };
+  const appeared = tripFor(hiddenWait, true, 5, true);
+  if (appeared?.side !== "forward" || appeared.stage !== "there") fail("reactions", `forward wait on appear: ${show(appeared)}, want there`);
+  if (tripFor(there, true, 5, true) !== there) fail("reactions", "there on appear: not the same object");
+  want(tripFor(null, true, 5, true), { side: "forward", stage: "there", n: 5 }, "forward from home on appear");
+  want(tripFor({ side: "home", stage: "go", n: 3, from: 0, to: 300, ms: 7000 }, false, 5, true), null, "home go on appear");
+  want(tripFor(there, false, 5, true), null, "back from there on appear");
+  want(tripFor(null, false, 5, true), null, "home with no trip on appear");
+  if (tripFor(hiddenWait, true, 5, false) !== hiddenWait) fail("reactions", "forward wait, not appearing: not kept");
+  want(tripFor(there, false, 5, false), steer(there, false, 5), "back from there, not appearing");
+  want(tripFor(null, true, 5, false), steer(null, true, 5), "forward from home, not appearing");
+
+  // A leaver whose old trip is still sliding waits for it, walking.
+  const sliding = leaveTrip({ ...fwd, arriveAt: 9000 }, 6, 4000);
+  if (sliding.side !== "out" || sliding.stage !== "wait" || sliding.n !== 6 || sliding.ms !== 7000) fail("reactions", `leaveTrip: ${show(sliding)}`);
+  if (stillSliding(sliding, 4000) !== 5000) fail("reactions", `leaver still sliding at 4000: ${stillSliding(sliding, 4000)}, want 5000`);
+  if (stillSliding(sliding, 9000) !== 0) fail("reactions", `leaver still sliding once arrived: ${stillSliding(sliding, 9000)}`);
+  if (pose("blocked", sliding) !== "walk") fail("reactions", `pose of a sliding leaver: ${pose("blocked", sliding)}, want walk`);
+  const arrived = leaveTrip({ ...fwd, arriveAt: 3000 }, 6, 4000);
+  if (stillSliding(arrived, 4000) !== 0 || pose("blocked", arrived) !== "stand") fail("reactions", `leaver whose trip had arrived: ${show(arrived)}`);
+  const unmoved = leaveTrip(undefined, 6, 4000);
+  if (stillSliding(unmoved, 4000) !== 0 || unmoved.ms !== undefined) fail("reactions", `leaver with no trip: ${show(unmoved)}`);
+  if (tripNext(sliding, "laid")?.stage !== "wave") fail("reactions", "a sliding leaver's wait+laid no longer waves");
+  if (stillSliding({ side: "forward", stage: "wait", n: 1, arriveAt: 9000 }, 4000) !== 0) fail("reactions", "a forward wait is held");
+
+  // Lifetimes.
+  const run = (trip, events) => events.reduce((t, e) => tripNext(t, e), trip);
+  const f0 = { side: "forward", stage: "wait", n: 1 };
+  const fSet = tripNext(f0, "laid");
+  if (fSet?.stage !== "set" || fSet === f0) fail("reactions", `forward wait+laid: ${show(fSet)}`);
+  const fGo = tripNext(fSet, "laid");
+  if (fGo?.stage !== "go") fail("reactions", `forward set+laid: ${show(fGo)}`);
+  const fThere = tripNext(fGo, "arrived");
+  if (fThere?.stage !== "there" || fThere.side !== "forward") fail("reactions", `forward go+arrived: ${show(fThere)}`);
+  if (tripNext(fThere, "laid") !== fThere || tripNext(fThere, "arrived") !== fThere) fail("reactions", "there moved on a report");
+  const h = run({ side: "home", stage: "wait", n: 2 }, ["laid", "laid"]);
+  if (h?.stage !== "go") fail("reactions", `home wait+laid+laid: ${show(h)}`);
+  if (tripNext(h, "arrived") !== null) fail("reactions", `home go+arrived: ${show(tripNext(h, "arrived"))}`);
+  if (tripNext(fSet, "arrived") !== fSet) fail("reactions", "set+arrived changed");
+  if (tripNext(fGo, "laid") !== fGo) fail("reactions", "go+laid changed");
+  if (tripNext(f0, "arrived") !== f0) fail("reactions", "wait+arrived changed");
+
+  // Walk-in: starts at set from an edge.
+  const wi = run({ side: "home", stage: "set", via: -54, n: 5 }, ["laid"]);
+  if (wi?.stage !== "go" || wi.via !== -54) fail("reactions", `walk-in home set+laid: ${show(wi)}`);
+  if (tripNext(wi, "arrived") !== null) fail("reactions", `walk-in home go+arrived: ${show(tripNext(wi, "arrived"))}`);
+  const wf = run({ side: "forward", stage: "set", via: 1000, n: 6 }, ["laid", "arrived"]);
+  if (wf?.stage !== "there" || wf.side !== "forward") fail("reactions", `walk-in forward: ${show(wf)}`);
+
+  // Walk-out: wait, wave, set, go, gone.
+  const o0 = { side: "out", stage: "wait", n: 7 };
+  const oWave = tripNext(o0, "laid");
+  if (oWave?.stage !== "wave" || oWave.side !== "out" || oWave === o0) fail("reactions", `out wait+laid: ${show(oWave)}`);
+  if (tripNext(oWave, "laid") !== oWave || tripNext(oWave, "arrived") !== oWave) fail("reactions", "wave moved on laid or arrived");
+  const oSet = tripNext(oWave, "waved");
+  if (oSet?.stage !== "set") fail("reactions", `out wave+waved: ${show(oSet)}`);
+  const oGo = tripNext(oSet, "laid");
+  if (oGo?.stage !== "go") fail("reactions", `out set+laid: ${show(oGo)}`);
+  if (tripNext(oGo, "arrived") !== null) fail("reactions", `out go+arrived: ${show(tripNext(oGo, "arrived"))}`);
+  if (tripNext({ side: "home", stage: "wait", n: 8 }, "laid")?.stage !== "set") fail("reactions", "home wait+laid no longer goes to set");
+  if (tripNext(o0, "waved") !== o0 || tripNext(oSet, "waved") !== oSet) fail("reactions", "waved moved a stage other than wave");
+
+  for (const [from, to, ms] of [[0, 4, 200], [100, 520, 10000], [520, 100, 10000], [0, 1, 200]]) {
+    if (tripMs(from, to) !== ms) fail("reactions", `tripMs(${from}, ${to}) = ${tripMs(from, to)}, want ${ms}`);
+  }
+
+  for (const [status, p] of [["working", "walk"], ["blocked", "stand"], ["done", "sit"], ["idle", "sleep"], ["other", "sleep"]]) {
+    if (pose(status, null) !== p) fail("reactions", `pose ${status}: ${pose(status, null)}`);
+  }
+  for (const [stage, status, p] of [["wait", "blocked", "stand"], ["wait", "working", "walk"], ["set", "blocked", "walk"], ["go", "idle", "walk"], ["there", "blocked", "wave"], ["wave", "idle", "wave"]]) {
+    const got = pose(status, { side: "forward", stage, n: 1 });
+    if (got !== p) fail("reactions", `pose ${status} in ${stage}: ${got}, want ${p}`);
+  }
 }
 
 // Report --------------------------------------------------------------------
@@ -620,6 +988,7 @@ function cheers() {
 walk();
 hops();
 cheers();
+reactions();
 
 if (failures.size === 0) {
   console.log("PASS");

@@ -2,6 +2,7 @@
 render review sheets from those SVGs (the SVGs are what the sheets show).
 
     uv run --with pillow python mods/pasture/art-src/build.py
+    python3 mods/pasture/art-src/build.py --check   # exit 1 if a generated SVG is stale; needs no Pillow
 
 SVGs go to ../art/ (next to this folder); review sheets go to /tmp/pasture-art/,
 never into the repository.
@@ -30,6 +31,7 @@ NO_OUTLINE = set("k_")  # '_' = ground shadow, drawn without outline
 SHADOW_ALIAS = {"_": "#6b7280"}
 CANVAS = 16
 DECLARED = 16  # declared SVG px per art px (see to_svg)
+HAND_MADE = {"tuft.svg"}  # drawn by hand, not generated; --check leaves it alone
 
 
 def expand(rows, width):
@@ -141,17 +143,49 @@ def creature(species, pose):
     return outline(grid, f"{species}-{pose}")
 
 
+def validate_wave(species):
+    """The two wave frames move only the waving part: the body never shifts."""
+    a, b = creature(species, "wave-a"), creature(species, "wave-b")
+    if a[13:] != b[13:]:
+        raise ValueError(f"{species}: wave-a and wave-b differ in rows 13-15")
+    if a[:13] == b[:13]:
+        raise ValueError(f"{species}: wave-a and wave-b are the same")
+
+
+def texts():
+    """Every generated SVG's text, by path."""
+    out = {}
+    for species in sprites.SPECIES:
+        validate_wave(species)
+        for pose in sprites.POSES:
+            out[ART / f"{species}-{pose}.svg"] = to_svg(creature(species, pose))
+    for name, (w, rows) in sprites.EXTRAS.items():
+        out[ART / f"{name}.svg"] = to_svg(outline(expand(expand_rows(rows, w), w), name))
+    return out
+
+
+def check(want):
+    problems = []
+    for path, text in want.items():
+        if not path.exists():
+            problems.append(f"missing art/{path.name}")
+        elif path.read_text() != text:
+            problems.append(f"stale art/{path.name}")
+    extra = [p for p in ART.glob("*.svg") if p not in want and p.name not in HAND_MADE]
+    problems += [f"extra art/{p.name}" for p in sorted(extra)]
+    for p in problems:
+        print(p)
+    if problems:
+        print("run: uv run --with pillow python mods/pasture/art-src/build.py")
+    return 1 if problems else 0
+
+
 def write_svgs():
     ART.mkdir(exist_ok=True)
     names = []
-    for species in sprites.SPECIES:
-        for pose in sprites.POSES:
-            (ART / f"{species}-{pose}.svg").write_text(to_svg(creature(species, pose)))
-            names.append(f"{species}-{pose}")
-    for name, (w, rows) in sprites.EXTRAS.items():
-        grid = outline(expand(expand_rows(rows, w), w), name)
-        (ART / f"{name}.svg").write_text(to_svg(grid))
-        names.append(name)
+    for path, text in texts().items():
+        path.write_text(text)
+        names.append(path.stem)
     return names
 
 
@@ -211,7 +245,7 @@ def place(strip, folder, sp, state, x):
     body = up(load(f"{sp}-{state}", folder), 2)
     top = strip.height - 2 - 1 - body.height  # BOX_H - sprite - 1, inside the 44 px block
     strip.alpha_composite(body, (x, top + 1))
-    bubble = {"stand": "bubble-alert", "sit": "bubble-check", "sleep": "z"}.get(state)
+    bubble = {"stand": "bubble-alert", "wave-a": "bubble-alert", "wave-b": "bubble-alert", "sit": "bubble-check", "sleep": "z"}.get(state)
     if bubble:
         b = up(load(bubble, folder), 2)
         strip.alpha_composite(b, (x + BUBBLE_LEFT, 0 if bubble != "z" else 6))
@@ -236,6 +270,7 @@ def render_sheet(folder=ART, out=SHEETS / "sheet.png"):
         ("working", ["walk-a"] * len(species)),
         ("working", ["walk-b"] * len(species)),
         ("needs you", ["stand"] * len(species)),
+        ("waving", ["wave-a"] * len(species)),
         ("done", ["sit"] * len(species)),
         ("idle", ["sleep"] * len(species)),
         ("mixed", [["walk-a", "stand", "sit", "sleep"][i % 4] for i in range(len(species))]),
@@ -243,7 +278,8 @@ def render_sheet(folder=ART, out=SHEETS / "sheet.png"):
     gap = 10
     zoom_h = strip_h * 3 + 40
     strips_h = 40 + (strip_h + gap) * len(strip_rows) + zoom_h + 20
-    W = label_w + cell * len(poses) + 20
+    extras_w = sum(max(w * K, 100) + 30 for w, _ in sprites.EXTRAS.values())
+    W = label_w + max(cell * len(poses), extras_w) + 20
     H = rows_h + bubbles_h + strips_h
     sheet = Image.new("RGBA", (W, H), bg)
     d = ImageDraw.Draw(sheet)
@@ -302,6 +338,8 @@ def render_sheet(folder=ART, out=SHEETS / "sheet.png"):
 
 
 if __name__ == "__main__":
+    if "--check" in sys.argv[1:]:
+        sys.exit(check(texts()))
     write_svgs()
     if "--no-sheet" not in sys.argv:
         render_sheet()

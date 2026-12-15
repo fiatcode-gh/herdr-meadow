@@ -1,7 +1,8 @@
 // When each creature is in the air. Hops run on native `frames` that all share
 // one clock: a 60 s cycle of 20 rounds of 3 s, each round five 600 ms slots
 // of 15 frames. The first four slots of a round are for repeated hops (done,
-// needs you) and skips (working), the last is kept for greetings and cheers.
+// needs you) and skips (working), the last is kept for one-offs: greetings,
+// cheers and a finisher's own jump.
 // A slot holds at most one creature's hop, so no two are ever in the air at
 // once. Pure: runs in Herdr and in Node (`scripts/pasture-check.js` checks it).
 
@@ -133,7 +134,7 @@ export function neighbours(list, i) {
 }
 
 const ahead = (a, b) => (b - a + ROUNDS) % ROUNDS;
-const TAKE_OFF = ((ROUND_SLOTS - 1) * SLOT_FRAMES + ARC_START) * FRAME_MS; // ms from a round's start to its kept slot's take-off
+export const TAKE_OFF = ((ROUND_SLOTS - 1) * SLOT_FRAMES + ARC_START) * FRAME_MS; // ms from a round's start to its kept slot's take-off
 const PLAYED_BY = CHEER_TTL + ROUND_MS; // ms after its event by which a placed one-off has surely played (it takes off by CHEER_TTL)
 const expired = (c, now) => now - c.at >= (c.round === null ? CHEER_TTL : PLAYED_BY);
 
@@ -171,25 +172,33 @@ export function beat(cheers, round, now) {
 }
 
 /**
- * A render's greetings and cheers, `cheers` changed in place. Drops those
- * whose creature has left `strip` ([{ id, status }], in strip order) or fallen
- * asleep, waiting ones that waited CHEER_TTL and placed ones PLAYED_BY old (a
- * placed one plays out first);
- * then, while `live`, gives the awake direct neighbours of each creature in
- * `arrived` a hop and of each in `turned` a skip, waiting from `now`. Returns
- * whether it added any: they need a new round probe.
+ * A render's greetings, cheers and finish jumps, `cheers` changed in place.
+ * Drops those whose creature has left `strip` ([{ id, status }], in strip
+ * order) or fallen asleep (a finisher's own jump is kept: finishing can mean
+ * going idle), waiting ones that waited CHEER_TTL and placed ones PLAYED_BY
+ * old (a placed one plays out first);
+ * then, while `live`, gives each creature in `finished` its own jump (a hop,
+ * `finish: true`), and the awake direct neighbours of each creature in
+ * `arrived` a hop and of each in `turned` a skip, all waiting from `now`.
+ * Returns whether it added any: they need a new round probe.
  */
-export function queueCheers(cheers, strip, arrived, turned, now, live) {
+export function queueCheers(cheers, strip, arrived, turned, finished, now, live) {
   const status = new Map(strip.map((c) => [c.id, c.status]));
   for (let i = cheers.length - 1; i >= 0; i--) {
     const c = cheers[i];
-    if (!status.has(c.id) || status.get(c.id) === "idle" || expired(c, now)) cheers.splice(i, 1);
+    if (!status.has(c.id) || (status.get(c.id) === "idle" && !c.finish) || expired(c, now)) cheers.splice(i, 1);
   }
   if (!live) return false;
   const waiting = cheers.length;
   strip.forEach((c, i) => {
+    if (finished.has(c.id)) cheers.push({ id: c.id, arc: "hop", at: now, from: null, round: null, finish: true });
     const arc = arrived.has(c.id) ? "hop" : turned.has(c.id) ? "skip" : null;
     if (arc) for (const id of neighbours(strip, i)) cheers.push({ id, arc, at: now, from: null, round: null });
   });
   return cheers.length > waiting;
+}
+
+/** The finish jumps placed in `round` whose sparkle has not started (not marked). */
+export function finishesIn(cheers, round) {
+  return cheers.filter((c) => c.finish && c.round === round && !c.sparked);
 }
