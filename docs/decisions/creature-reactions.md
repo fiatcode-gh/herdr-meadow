@@ -9,7 +9,7 @@ a small sparkle, and creatures walk in and walk out. Code:
 `mods/pasture/{reactions,hops}.js` and `main.js`; art:
 `art-src/sprites.py` (wave, sparkle); proof:
 `node scripts/pasture-check.js`,
-`python3 mods/pasture/art-src/build.py --check`.
+`python3 mods/pasture/art-src/build.py --check`. Work commit: `6705967`.
 
 ## Decisions
 
