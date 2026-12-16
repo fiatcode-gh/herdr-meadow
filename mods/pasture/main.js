@@ -348,7 +348,6 @@ export default class Pasture extends View {
     const list = withFocus(agents(), focused());
     const { arrived, turned, finished, gone } = statusChanges(this.prev, list);
     trackNeeds(this.needs, list, Date.now());
-    this.assignSpecies(list);
 
     // Until the block reports its real width, the sky is drawn at a guess
     // but no creature is placed, so none slides in from the wrong spot.
@@ -395,7 +394,7 @@ export default class Pasture extends View {
       if (live && this.placed.has(id)) {
         this.leaving.set(id, {
           trip: leaveTrip(this.trips.get(id), ++this.tripN, now),
-          species: this.species.get(id) ?? SPECIES[hash(id) % SPECIES.length],
+          species: this.species.get(id),
           status,
           left,
         });
@@ -403,6 +402,8 @@ export default class Pasture extends View {
       this.trips.delete(id);
       this.spots.delete(id);
     }
+    // After the leavers took their species: a newcomer's pick can prune ended agents from the saved list.
+    this.assignSpecies(list);
     for (const id of arrived) {
       if (!this.leaving.has(id)) continue;
       this.leaving.delete(id);
@@ -923,7 +924,7 @@ export default class Pasture extends View {
    */
   creature(a, { spot, top, spaceNames, frames, trip, lineX, snap, leaving, accent, outline, cx }) {
     const id = a.address;
-    const species = leaving?.species ?? this.species.get(id) ?? SPECIES[hash(id) % SPECIES.length];
+    const species = leaving?.species ?? this.species.get(id);
     const walk = leaving ? undefined : this.walks.get(id);
 
     let box = div().id(`creature-${id}`).relative().w(BOX_W).h(BOX_H);
