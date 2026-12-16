@@ -115,7 +115,7 @@ The rest of the look:
   1-art-px outline in the theme background, its fill two rows above the
   tallest heads, one clear row between the outline and the heads) that hops
   with it, and draws above the other
-  creatures, below creatures walking off and the line-up. Twenty-three
+  creatures, below creatures walking off and the line-up. Thirty-two
   fictional species, each with one fixed palette from the theme and its own
   outline: Puff (woolly, curly-horned), Capling (mushroom on stilts), Noodle
   (long and low), Wisp (a small ghost), Nook (a house on legs, its window is
@@ -129,7 +129,14 @@ The rest of the look:
   antenna and a panel), Ribbit (a squat frog, eyes in bumps on top), Lop (a
   bunny, one tall ear and one folded), Brew (a teapot on legs, spout and
   handle), Twinkle (a five-pointed star on little feet), Gill (an axolotl,
-  gill fronds on each side). A new agent's species is
+  gill fronds on each side), Inky (an octopus, four tentacles curling out),
+  Flit (a bat, pointed ears and wings held out and down), Gourd (a ribbed
+  pumpkin, a curly stem and one leaf), Bramble (a bear cub, round ears and a
+  light muzzle), Coil (a snail from the front, its eyes on stalks beside its
+  spiral shell), Glow (a lantern on legs, its lit window is the face), Frost
+  (a cupcake, frosting and a cherry on a ribbed wrapper), Luna (a crescent
+  moon tipped back on little legs), Ding (a bell, the clapper between its
+  feet). A new agent's species is
   picked at random from those no agent on the strip has yet (any of them once
   every species is taken), and it keeps that species as long as it keeps its
   address.

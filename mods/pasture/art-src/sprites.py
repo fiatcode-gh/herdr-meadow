@@ -78,6 +78,15 @@ NAMES = {
     "brew": "Brew",
     "twinkle": "Twinkle",
     "gill": "Gill",
+    "inky": "Inky",
+    "flit": "Flit",
+    "gourd": "Gourd",
+    "bramble": "Bramble",
+    "coil": "Coil",
+    "glow": "Glow",
+    "frost": "Frost",
+    "luna": "Luna",
+    "ding": "Ding",
 }
 TAGLINES = {
     "puff": "woolly, curly-horned, unbothered",
@@ -103,6 +112,15 @@ TAGLINES = {
     "brew": "always has the kettle on",
     "twinkle": "shines on a good day",
     "gill": "smiles at everyone",
+    "inky": "eight ideas at once",
+    "flit": "naps all day, busy all night",
+    "gourd": "round, warm, in no hurry",
+    "bramble": "gentle, hungry, mostly hungry",
+    "coil": "gets there, eventually",
+    "glow": "keeps a light on for you",
+    "frost": "sweet, a little extra",
+    "luna": "quiet, a bit dreamy",
+    "ding": "always on time",
 }
 
 # ------------------------------------------------------------------ Puff
@@ -1944,6 +1962,568 @@ GILL = {
     ),
 }
 
+# ------------------------------------------------------------------ Inky
+# An octopus: a tall round head, and four tentacles for legs that curl
+# outward at their tips.
+INKY_HEAD = [
+    ".....vvvvvv.....",
+    "....vWWvvvvv....",
+    "...vWvvvvvvvv...",
+    "...vvvvvvvvvv...",
+    "...vvvvvvvvvv...",
+    "...vvvvvvvvvv...",
+    "...vvvvvvvvvv...",
+    "...vvvvvvvvvv...",
+    "...vvvvvvvvvv...",
+    "....vvvvvvvv....",
+]
+INKY_SKIRT = "..vvvvvvvvvvvv.."
+INKY_LEGS = [
+    "..vv.vv..vv.vv..",
+    ".v.v..v..v..v.v.",
+    ".vvv.vv..vv.vvv.",
+]
+INKY_WALK = rows(
+    E,
+    *INKY_HEAD,
+    INKY_SKIRT,
+    ".vvv.vv..vv.vv..",
+    ".v...v...v..v.v.",
+    ".....vv..vv.vvv.",
+    E,
+)
+# waving: the left tentacle is off the ground
+INKY_WAVE_REST = [
+    ".vvvvvvvvvvvvv..",
+    ".....vv..vv.vv..",
+    "......v..v..v.v.",
+    ".....vv..vv.vvv.",
+    E,
+]
+INKY = {
+    "walk-a": INKY_WALK,
+    "walk-b": mirror_rows(INKY_WALK, {12, 13, 14}),
+    "stand": rows(E, *INKY_HEAD, INKY_SKIRT, *INKY_LEGS, E),
+    "sit": rows(
+        E, E,
+        *INKY_HEAD,
+        "..vvvvvvvvvvvv..",
+        ".vvvvv.vv.vvvvv.",
+        ".v..vv....vv..v.",
+        E,
+    ),
+    # sagged low, tentacles spread out flat
+    "sleep": rows(
+        E, E, E, E, E, E,
+        ".....vvvvvv.....",
+        "....vWvvvvvv....",
+        "...vvvvvvvvvv...",
+        "...vvvvvvvvvv...",
+        "...vvvvvvvvvv...",
+        "..vvvvvvvvvvvv..",
+        ".vvvvvvvvvvvvvv.",
+        ".v.vv.v..v.vv.v.",
+        ".vv.vv....vv.vv.",
+        E,
+    ),
+    # the left tentacle comes up beside its head, high then half way
+    "wave-a": rows(
+        E,
+        "..v..vvvvvv.....",
+        ".v..vWWvvvvv....",
+        ".v.vWvvvvvvvv...",
+        *[".v" + r[2:] for r in INKY_HEAD[3:9]],
+        ".v" + INKY_HEAD[9][2:],
+        *INKY_WAVE_REST,
+    ),
+    "wave-b": rows(
+        E,
+        *INKY_HEAD[:5],
+        "..v" + INKY_HEAD[5][3:],
+        ".v." + INKY_HEAD[6][3:],
+        *[".v" + r[2:] for r in INKY_HEAD[7:9]],
+        ".v" + INKY_HEAD[9][2:],
+        *INKY_WAVE_REST,
+    ),
+}
+
+# ------------------------------------------------------------------ Flit
+# A bat: pointed ears with pink insides, a small round body, wings held out
+# and down at its sides, pointed at the wrists and scalloped along the bottom.
+FLIT_EARS = [
+    "...G........G...",
+    "...GG......GG...",
+    "...GpG....GpG...",
+]
+FLIT_BODY = [
+    ".G.GpGGGGGGpG.G.",
+    ".GGGGGGGGGGGGGG.",
+    ".GGGGGGGGGGGGGG.",
+    ".GGGGGGGGGGGGGG.",
+    ".GGGGGGGGGGGGGG.",
+    ".G.GGGGGGGGGG.G.",
+    ".G..GGGGGGGG..G.",
+    "...G.GGGGGG.G...",
+    "......GGGG......",
+    "......GGGG......",
+]
+FLIT_FEET = ".....GG..GG....."
+# wings down: the wrists drop below its ears
+FLIT_WINGS_DOWN = [
+    "...GpGGGGGGpG...",
+    "...GGGGGGGGGG...",
+    ".G.GGGGGGGGGG.G.",
+    ".GGGGGGGGGGGGGG.",
+    ".GGGGGGGGGGGGGG.",
+    ".GGGGGGGGGGGGGG.",
+    ".G.GGGGGGGGGG.G.",
+    ".G..GGGGGGGG..G.",
+]
+FLIT = {
+    # the wings beat up and down
+    "walk-a": rows(E, *FLIT_EARS, *FLIT_BODY, ".....GG.........", E),
+    "walk-b": rows(E, *FLIT_EARS, *FLIT_WINGS_DOWN, *FLIT_BODY[8:], ".........GG.....", E),
+    "stand": rows(E, *FLIT_EARS, *FLIT_BODY, FLIT_FEET, E),
+    "sit": rows(E, E, *FLIT_EARS, *FLIT_BODY[:8], FLIT_BODY[8], ".....GGGGGG.....", E),
+    # wrapped up in its wings, only its ears and face out
+    "sleep": rows(
+        E, E, E, E, E,
+        "...G........G...",
+        "...GpG....GpG...",
+        "...GGGGGGGGGG...",
+        "..GGGGGGGGGGGG..",
+        "..GgGGGGGGGGgG..",
+        ".GGGgGGGGGGgGGG.",
+        ".GGGGgGGGGgGGGG.",
+        "..GGGGgGGgGGGG..",
+        "...GGGGggGGGG...",
+        ".....GG..GG.....",
+        E,
+    ),
+    # the left wing goes up, high then half way
+    "wave-a": rows(
+        E,
+        ".G.G........G...",
+        ".G.GG......GG...",
+        ".G.GpG....GpG...",
+        *FLIT_BODY,
+        FLIT_FEET,
+        E,
+    ),
+    "wave-b": rows(
+        E,
+        *FLIT_EARS[:2],
+        ".G.GpG....GpG...",
+        *FLIT_BODY,
+        FLIT_FEET,
+        E,
+    ),
+}
+
+# ----------------------------------------------------------------- Gourd
+# A pumpkin: wide and ribbed, a curly stem with one leaf on top, little legs.
+GOURD_STEM = [
+    ".....TT.........",
+    "......T..tttt...",
+    ".......TTttt....",
+]
+GOURD_BODY = [
+    "....oOooooOo....",
+    "..ooOooooooOoo..",
+    ".ooOooooooooOoo.",
+    ".oOooooooooooOo.",
+    ".oOooooooooooOo.",
+    ".oOooooooooooOo.",
+    ".oOooooooooooOo.",
+    ".ooOooooooooOoo.",
+    "..ooOooooooOoo..",
+    "....oOooooOo....",
+]
+GOURD_FEET = "....OO....OO...."
+GOURD_WALK = rows(E, *GOURD_STEM, *GOURD_BODY, "....OO..........", E)
+GOURD = {
+    "walk-a": GOURD_WALK,
+    "walk-b": mirror_rows(GOURD_WALK, {14}),
+    "stand": rows(E, *GOURD_STEM, *GOURD_BODY, GOURD_FEET, E),
+    "sit": rows(E, E, *GOURD_STEM, *GOURD_BODY[:9], "..OOoOooooOoOO..", E),
+    # squashed low, the leaf flopped over
+    "sleep": rows(
+        E, E, E, E,
+        "......TT........",
+        ".......T........",
+        ".......TTtttt...",
+        *GOURD_BODY[:4],
+        *GOURD_BODY[6:],
+        E,
+    ),
+    # the leaf lifts up high, then sticks out flat
+    "wave-a": rows(
+        E,
+        ".....TT...tt....",
+        "......T..ttt....",
+        ".......TTt......",
+        *GOURD_BODY,
+        GOURD_FEET,
+        E,
+    ),
+    "wave-b": rows(
+        E,
+        ".....TT.........",
+        "......T.........",
+        ".......TTtttttt.",
+        *GOURD_BODY,
+        GOURD_FEET,
+        E,
+    ),
+}
+
+# --------------------------------------------------------------- Bramble
+# A bear cub: two small round ears on a big round head that narrows to its
+# chin, a light muzzle round its nose, a small body with stubby arms.
+BRAMBLE_HEAD = [
+    "...OO......OO...",
+    "..OoOOOOOOOOoO..",
+    ".OOOOOOOOOOOOOO.",
+    ".OOOOOOOOOOOOOO.",
+    ".OOOOOOOOOOOOOO.",
+    ".OOOOOOOOOOOOOO.",
+    ".OOOOOooooOOOOO.",
+    "..OOOooooooOOO..",
+    "..OOOooooooOOO..",
+    "...OOOooooOOO...",
+    ".....OOOOOO.....",
+]
+BRAMBLE_BODY = [
+    "..OOOOooooOOOO..",
+    "...OOooooooOO...",
+]
+BRAMBLE_FEET = "...OOO....OOO..."
+BRAMBLE = {
+    "walk-a": rows(E, *BRAMBLE_HEAD, *BRAMBLE_BODY, "...OOO..........", E),
+    "walk-b": rows(E, *BRAMBLE_HEAD, *BRAMBLE_BODY, "..........OOO...", E),
+    "stand": rows(E, *BRAMBLE_HEAD, *BRAMBLE_BODY, BRAMBLE_FEET, E),
+    "sit": rows(E, E, *BRAMBLE_HEAD, BRAMBLE_BODY[0], ".OOO.OooooO.OOO.", E),
+    # curled up, head down on its paws
+    "sleep": rows(
+        E, E, E, E, E, E,
+        *BRAMBLE_HEAD[:3],
+        BRAMBLE_HEAD[5],
+        *BRAMBLE_HEAD[6:8],
+        ".OOOOooooooOOOO.",
+        ".OOOOOOOOOOOOOO.",
+        "..OOOOOOOOOOOO..",
+        E,
+    ),
+    # a paw comes up beside its chin, high then half way
+    "wave-a": rows(
+        E,
+        *BRAMBLE_HEAD[:9],
+        ".O.OOOooooOOO...",
+        ".O...OOOOOO.....",
+        ".OOOOOooooOOOO..",
+        BRAMBLE_BODY[1],
+        BRAMBLE_FEET,
+        E,
+    ),
+    "wave-b": rows(
+        E,
+        *BRAMBLE_HEAD[:10],
+        ".OO..OOOOOO.....",
+        ".OOOOOooooOOOO..",
+        BRAMBLE_BODY[1],
+        BRAMBLE_FEET,
+        E,
+    ),
+}
+
+# ------------------------------------------------------------------ Coil
+# A snail, from the front: a spiral shell rising behind its head, its eyes up
+# on two stalks either side of the shell, a wide flat foot.
+COIL_STALKS_SHELL = [
+    ".ccc........ccc.",
+    ".ccc..pppp..ccc.",
+    ".ccc.pPPPPp.ccc.",
+    ".ccc.PppppPpccc.",
+    "..c.pPpPPpPpPc..",
+    "..c.pPpPpPPpPc..",
+    "..c.pPppPPpPpc..",
+    "..cc.pPPPPpPcc..",
+]
+COIL_FOOT = [
+    "...ccccccccccc..",
+    "...cccccccccc...",
+    "...cccccccccc...",
+    "..cccccccccccc..",
+    ".cccccccccccccc.",
+    ".cccccccccccccc.",
+]
+COIL = {
+    # gliding: its foot ripples from one end to the other
+    "walk-a": rows(E, *COIL_STALKS_SHELL, *COIL_FOOT[:4], ".ccccccccccccc..", "..ccccccccccccc.", E),
+    "walk-b": rows(E, *COIL_STALKS_SHELL, *COIL_FOOT[:4], "..ccccccccccccc.", ".ccccccccccccc..", E),
+    "stand": rows(E, *COIL_STALKS_SHELL, *COIL_FOOT, E),
+    "sit": rows(E, E, *COIL_STALKS_SHELL, *COIL_FOOT[1:], E),
+    # tucked into its shell, stalks pulled in, peeking out from its foot
+    "sleep": rows(
+        E, E, E, E, E, E,
+        "......pppp......",
+        ".....pPPPPp.....",
+        ".....PppppPp....",
+        "....pPpPPpPpP...",
+        "....pPpPpPPpP...",
+        "....pPppPPpPp...",
+        "....cpPPPPpPc...",
+        "...cccccccccc...",
+        ".cccccccccccccc.",
+        E,
+    ),
+    # the left stalk bends in over the shell and back
+    "wave-a": rows(E, *COIL_STALKS_SHELL, *COIL_FOOT, E),
+    "wave-b": rows(
+        E,
+        "...ccc......ccc.",
+        "...cccppp...ccc.",
+        "...cccPPPp..ccc.",
+        "..ccccppPPpcccc.",
+        "..c.pPpPPpPpPc..",
+        *COIL_STALKS_SHELL[5:],
+        *COIL_FOOT,
+        E,
+    ),
+}
+
+# ------------------------------------------------------------------ Glow
+# A lantern on legs: a loop handle on top, a cap, a frame round the lit
+# window that is its face. Asleep, its light is out.
+GLOW_HANDLE = [
+    "......GGGG......",
+    "......G..G......",
+]
+GLOW_BODY = [
+    "......gggg......",
+    "....gggggggg....",
+    "..GGGGGGGGGGGG..",
+    "...GyyyyyyyyG...",
+    "...GyyyyyyyyG...",
+    "...GyyyyyyyyG...",
+    "...GyyyyyyyyG...",
+    "...GyyyyyyyyG...",
+    "...GyyyyyyyyG...",
+    "..GGGGGGGGGGGG..",
+    "....gggggggg....",
+]
+GLOW_FEET = "....GG....GG...."
+GLOW_WALK = rows(E, *GLOW_HANDLE, *GLOW_BODY, "....GG..........", E)
+# waving: the handle swings to one side, then the other
+GLOW_SWING = [
+    ".....GGGG.......",
+    ".....G..G.......",
+]
+GLOW = {
+    "walk-a": GLOW_WALK,
+    "walk-b": mirror_rows(GLOW_WALK, {14}),
+    "stand": rows(E, *GLOW_HANDLE, *GLOW_BODY, GLOW_FEET, E),
+    "sit": rows(E, E, *GLOW_HANDLE, *GLOW_BODY[:10], "...gggggggggg...", E),
+    # the light is out, the handle laid down flat
+    "sleep": rows(
+        E, E, E, E, E,
+        "......GGGG......",
+        "......gggg......",
+        "....gggggggg....",
+        "..GGGGGGGGGGGG..",
+        "...GggggggggG...",
+        "...GggggggggG...",
+        "...GggggggggG...",
+        "...GggggggggG...",
+        "..GGGGGGGGGGGG..",
+        "....gggggggg....",
+        E,
+    ),
+    "wave-a": rows(E, *GLOW_SWING, *GLOW_BODY, GLOW_FEET, E),
+    "wave-b": rows(E, *(r[::-1] for r in GLOW_SWING), *GLOW_BODY, GLOW_FEET, E),
+}
+
+# ----------------------------------------------------------------- Frost
+# A cupcake: a cherry on a swirl of frosting, its face on the ribbed wrapper
+# below, little legs.
+FROST_TOP = [
+    "........T.......",
+    ".......vv.......",
+    "......WvvW......",
+    "....gWWWWWgg....",
+    "...WWWWggWWWW...",
+    "..gWWWWWWWWWWg..",
+]
+FROST_CUP = [
+    "...slllllllls...",
+    "...slllllllls...",
+    "...slllllllls...",
+    "...slllllllls...",
+    "...slllllllls...",
+    "....slsllsls....",
+    "....slsllsls....",
+]
+FROST_FEET = "....ll....ll...."
+FROST = {
+    "walk-a": rows(E, *FROST_TOP, *FROST_CUP, "....ll..........", E),
+    "walk-b": rows(E, *FROST_TOP, *FROST_CUP, "..........ll....", E),
+    "stand": rows(E, *FROST_TOP, *FROST_CUP, FROST_FEET, E),
+    "sit": rows(E, E, *FROST_TOP, *FROST_CUP, E),
+    # the frosting slumped, the cherry rolled off to one side
+    "sleep": rows(
+        E, E, E, E, E, E,
+        "............vv..",
+        "....gWWWWWg.vv..",
+        "..gWWWWggWWWWg..",
+        *FROST_CUP[2:],
+        "....ll....ll....",
+        E,
+    ),
+    # the left arm waves, high then half way
+    "wave-a": rows(
+        E,
+        *FROST_TOP[:3],
+        ".l..gWWWWWgg....",
+        ".l.WWWWggWWWW...",
+        ".lgWWWWWWWWWWg..",
+        "..lslllllllls...",
+        *FROST_CUP[1:],
+        FROST_FEET,
+        E,
+    ),
+    "wave-b": rows(
+        E,
+        *FROST_TOP,
+        ".l.slllllllls...",
+        ".llslllllllls...",
+        *FROST_CUP[2:],
+        FROST_FEET,
+        E,
+    ),
+}
+
+# ------------------------------------------------------------------ Luna
+# A crescent moon on little legs, tipped back so its face sits on the thick
+# of the curve. It sleeps rocking on its back.
+LUNA_MOON = [
+    "...WW...........",
+    "..WWW...........",
+    ".WWgW...........",
+    ".WWWW...........",
+    ".WgWWW..........",
+    ".WWWWWW.........",
+    ".WWWWWWWWW...WW.",
+    ".WWWWWWWWWWWWWW.",
+    ".WWWWWWWWWWWWWg.",
+    "..WWWWWWWWWWgg..",
+    "..WWWWWWWWWWW...",
+    "...WWWWWWWWWW...",
+    "....WWWWWWWW....",
+]
+LUNA_LEGS = "....gg....gg...."
+LUNA = {
+    "walk-a": rows(E, *LUNA_MOON, "....gg..........", E),
+    "walk-b": rows(E, *LUNA_MOON, "..........gg....", E),
+    "stand": rows(E, *LUNA_MOON, LUNA_LEGS, E),
+    "sit": rows(E, E, *LUNA_MOON, E),
+    # rocking on its back, both tips up
+    "sleep": rows(
+        E, E, E, E, E, E,
+        ".W............W.",
+        ".WW..........WW.",
+        ".WWW........WWW.",
+        ".gWWWW....WWWWg.",
+        ".WWWWWWWWWWWWWW.",
+        ".WWWWWWWWWWWWWW.",
+        "..gWWWWWWWWWWg..",
+        "...WWWWWWWWWW...",
+        ".....WWWWWW.....",
+        E,
+    ),
+    # the upper tip beckons, forward then back
+    "wave-a": rows(
+        E,
+        ".....WW.........",
+        "...WWWW.........",
+        *LUNA_MOON[2:],
+        LUNA_LEGS,
+        E,
+    ),
+    "wave-b": rows(
+        E,
+        ".WW.............",
+        ".WWW............",
+        *LUNA_MOON[2:],
+        LUNA_LEGS,
+        E,
+    ),
+}
+
+# ------------------------------------------------------------------ Ding
+# A bell: a small loop on top, a flared body, the clapper hanging between
+# its feet.
+DING_BELL = [
+    ".......OO.......",
+    "......O..O......",
+    ".....yyyyyy.....",
+    "....yWyyyyyy....",
+    "....yWyyyyyy....",
+    "...yyyyyyyyyy...",
+    "...yyyyyyyyyy...",
+    "...yyyyyyyyyy...",
+    "...yyyyyyyyyy...",
+    "..yyyyyyyyyyyy..",
+    ".yyyyyyyyyyyyyy.",
+    ".OOOOOOOOOOOOOO.",
+]
+DING_FEET = [
+    "..OO...OO...OO..",
+    "..OO..OOOO..OO..",
+]
+# walking: the clapper swings with each step
+DING_WALK = rows(E, *DING_BELL, "..OO..OO........", "..OO.OOOO.......", E)
+DING = {
+    "walk-a": DING_WALK,
+    "walk-b": mirror_rows(DING_WALK, {13, 14}),
+    "stand": rows(E, *DING_BELL, *DING_FEET, E),
+    "sit": rows(E, E, *DING_BELL, ".OOO..OOOO..OOO.", E),
+    # sunk low and still, the clapper resting on the ground
+    "sleep": rows(
+        E, E, E, E, E,
+        ".......OO.......",
+        "......O..O......",
+        ".....yyyyyy.....",
+        "....yWyyyyyy....",
+        "...yyyyyyyyyy...",
+        "...yyyyyyyyyy...",
+        "..yyyyyyyyyyyy..",
+        ".yyyyyyyyyyyyyy.",
+        ".OOOOOOOOOOOOOO.",
+        "......OOOO......",
+        E,
+    ),
+    # the left arm comes up, high then half way
+    "wave-a": rows(
+        E,
+        *DING_BELL[:3],
+        ".y..yWyyyyyy....",
+        ".y..yWyyyyyy....",
+        ".yyyyyyyyyyyy...",
+        *DING_BELL[6:],
+        *DING_FEET,
+        E,
+    ),
+    "wave-b": rows(
+        E,
+        *DING_BELL[:5],
+        ".y.yyyyyyyyyy...",
+        ".yyyyyyyyyyyy...",
+        *DING_BELL[7:],
+        *DING_FEET,
+        E,
+    ),
+}
+
 SPECIES = {
     "puff": PUFF,
     "capling": CAPLING,
@@ -1968,6 +2548,15 @@ SPECIES = {
     "brew": BREW,
     "twinkle": TWINKLE,
     "gill": GILL,
+    "inky": INKY,
+    "flit": FLIT,
+    "gourd": GOURD,
+    "bramble": BRAMBLE,
+    "coil": COIL,
+    "glow": GLOW,
+    "frost": FROST,
+    "luna": LUNA,
+    "ding": DING,
 }
 
 # Per pose: eyes (kind, left-eye x, y[, right-eye x]), mouth (kind, y[, x]),
@@ -2117,10 +2706,71 @@ FACES = {
         "sit": {"eyes": ("happy", 4, 7), "mouth": ("smile", 10)},
         "sleep": {"eyes": ("shut", 4, 9)},
     },
+    "inky": {
+        "walk-a": {"eyes": ("open", 4, 5), "mouth": ("dot", 9)},
+        "stand": {"eyes": ("wide", 4, 5), "mouth": ("o", 9)},
+        "sit": {"eyes": ("happy", 4, 7), "mouth": ("smile", 10)},
+        "sleep": {"eyes": ("shut", 4, 10)},
+    },
+    # a fang peeks out under its mouth
+    "flit": {
+        "walk-a": {"eyes": ("open", 4, 5), "mouth": ("dot", 9), "extra": [(["W"], 8, 10)]},
+        "stand": {"eyes": ("wide", 4, 5), "mouth": ("o", 9)},
+        "sit": {"eyes": ("happy", 4, 7), "mouth": ("smile", 10)},
+        "sleep": {"eyes": ("shut", 4, 8)},
+    },
+    "gourd": {
+        "walk-a": {"eyes": ("open", 4, 6), "mouth": ("dot", 10)},
+        "stand": {"eyes": ("wide", 4, 6), "mouth": ("o", 10)},
+        "sit": {"eyes": ("happy", 4, 8), "mouth": ("smile", 11)},
+        "sleep": {"eyes": ("shut", 4, 10)},
+    },
+    # the nose is its mouth until it opens wide
+    "bramble": {
+        "walk-a": {"eyes": ("open", 4, 5), "mouth": ("dot", 9)},
+        "stand": {"eyes": ("wide", 4, 5), "mouth": ("o", 9)},
+        "sit": {"eyes": ("happy", 4, 7), "mouth": ("smile", 10)},
+        "sleep": {"eyes": ("shut", 4, 9), "mouth": ("dot", 11)},
+    },
+    # the eyes sit up on its stalks; asleep it peeks out of its shell
+    "coil": {
+        "walk-a": {"eyes": ("open", 1, 1, 12), "mouth": ("dot", 10)},
+        "stand": {"eyes": ("wide", 1, 1, 12), "mouth": ("o", 10)},
+        "sit": {"eyes": ("happy", 1, 3, 12), "mouth": ("smile", 10)},
+        "sleep": {"eyes": ("shut", 4, 13)},
+        "wave-b": {"eyes": ("wide", 3, 1, 12), "mouth": ("o", 10)},
+    },
+    "glow": {
+        "walk-a": {"eyes": ("open", 4, 6), "mouth": ("dot", 10)},
+        "stand": {"eyes": ("wide", 4, 6), "mouth": ("o", 10)},
+        "sit": {"eyes": ("happy", 4, 8), "mouth": ("smile", 11)},
+        "sleep": {"eyes": ("shut", 4, 10)},
+    },
+    "frost": {
+        "walk-a": {"eyes": ("open", 4, 8), "mouth": ("dot", 12)},
+        "stand": {"eyes": ("wide", 4, 8), "mouth": ("o", 12)},
+        "sit": {"eyes": ("happy", 4, 10), "mouth": ("smile", 12)},
+        "sleep": {"eyes": ("shut", 4, 10)},
+    },
+    # the face sits left of centre, on the thick of the curve
+    "luna": {
+        "walk-a": {"eyes": ("open", 3, 7, 8), "mouth": ("dot", 11, 6)},
+        "stand": {"eyes": ("wide", 3, 7, 8), "mouth": ("o", 11, 6)},
+        "sit": {"eyes": ("happy", 3, 9, 8), "mouth": ("smile", 12, 5)},
+        "sleep": {"eyes": ("shut", 4, 11)},
+    },
+    "ding": {
+        "walk-a": {"eyes": ("open", 4, 6), "mouth": ("dot", 10)},
+        "stand": {"eyes": ("wide", 4, 6), "mouth": ("o", 10)},
+        "sit": {"eyes": ("happy", 4, 8), "mouth": ("smile", 11)},
+        "sleep": {"eyes": ("shut", 4, 9)},
+    },
 }
-# Waving is standing (needs you) with one part raised: same face.
+# Waving is standing (needs you) with one part raised: same face, unless the
+# raised part carries an eye (Coil's stalk).
 for faces in FACES.values():
-    faces["wave-a"] = faces["wave-b"] = faces["stand"]
+    faces.setdefault("wave-a", faces["stand"])
+    faces.setdefault("wave-b", faces["stand"])
 
 EXTRAS = {
     "bubble-alert": (12, """

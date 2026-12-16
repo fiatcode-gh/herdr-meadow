@@ -7,6 +7,7 @@ export const SPECIES = [
   "puff", "capling", "noodle", "wisp", "nook", "sprig", "flap",
   "peep", "pinch", "prickle", "wick", "plod", "bristle", "bumble", "cairn",
   "ember", "hoot", "bolt", "ribbit", "lop", "brew", "twinkle", "gill",
+  "inky", "flit", "gourd", "bramble", "coil", "glow", "frost", "luna", "ding",
 ];
 
 /** A species not in `taken`, any of them alike; any species at all once every one is taken. */
