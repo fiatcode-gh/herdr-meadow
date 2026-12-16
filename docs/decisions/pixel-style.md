@@ -59,13 +59,14 @@ Settings), which keep Herdr's font and frame. Code: `mods/meadow-pixel/`
   Puff from the pasture's art over their text: sitting with a check (nothing
   to commit), standing (no file picked), asleep with a `z` (no folder, no
   files, no agents). With Creatures off, the text only. Errors and one-line
-  states stay text. Code: `emptyScene` and `sceneArt` in `pixel.js`.
+  states stay text. Code: `emptyScene` and `sceneArt` in `pixel.js`
+  (`bcb6c9c`).
 - **A loading mark of three dots** (user, 2026-12-15) in place of a loading
   line's "…": they light in turn and go out again, opacity only. Loops share
   one clock and have no phase, so each dot has its own steep, clamped swing
   that crosses on at a different point of the triangle (25%, 50%, 75% of a
   1200 ms cycle). Code: `loadingMark`, `loadingLine` and `DOTS` in
-  `pixel.js`; proof: `pixel-check` models the clock.
+  `pixel.js`; proof: `pixel-check` models the clock (`bcb6c9c`).
 
 ## Rejected
 
@@ -101,6 +102,9 @@ Settings), which keep Herdr's font and frame. Code: `mods/meadow-pixel/`
   frame landed a row off, bobbing and showing a row of the frame next to it.
   A blank art row under every frame (`2a96e7e`) hid the neighbour but not the
   bob, so the working mark now animates only opacity (see Decisions).
+- **Changes opens the first file itself**, so its "no file picked" scene
+  shows only after a list change leaves nothing selected; two changed files
+  are not enough to see it.
 - **`herdr-app check` shows only the states of an empty context:** Changes
   and Files "No folder" and the new-tab menu's checking line. The other
   scenes and marks show only live.
@@ -116,3 +120,7 @@ Settings), which keep Herdr's font and frame. Code: `mods/meadow-pixel/`
   a mod.
 - The first time the + menu opens, its agent cache is empty and it sizes for
   one row; a longer list then scrolls.
+- Empty scenes seen live (2026-12-16): Changes with nothing to commit, at
+  zoom 1 and 1.3, and with Creatures off. Not seen live yet: Changes with no
+  file picked (see Traps), Files "No folder" and an empty tree, and the
+  empty Agents sidebar.
