@@ -145,9 +145,13 @@ and `main.js`; proof: `node scripts/pasture-check.js`.
 
 - Not checked live yet: cheers, the needs-you hop, greetings (also at UI zoom
   1.25), no greetings after a Herdr restart.
-- Roaming, not checked live yet: no walker under the `+N` chip and the
-  chip itself at 58 px (needs more agents than the strip fits); re-joining
-  without a jump when the strip is resized. Checked live on 2026-12-16:
+- Roaming, checked live on 2026-12-16 with 18 working agents (+3 on a
+  960 px strip): the chip sits on the creature line at the right end of the
+  58 px strip, and in 50 s of captures no walker stood under it; hiding and
+  showing the side panel (strip 960 → 1660 → 960 px) re-joined every walker
+  from where it stood, with no jump. On the shrink, one walker past the new
+  right end stood under the chip for about 0.6 s and then walked back in (the
+  Traps entry above). Also checked live on 2026-12-16:
   walkers passing each other, the walk home, stepping on, the line-up
   forming and emptying, the focus pointer in every state and at the top of a
   hop, overlap clicks, Creatures off and on, no jitter, and bubbles, `z`s,
