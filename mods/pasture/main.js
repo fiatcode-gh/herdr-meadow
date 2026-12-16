@@ -327,8 +327,9 @@ export default class Pasture extends View {
   assignSpecies(list) {
     if (!addSpecies(this.species, list.map((a) => a.address)) || checking()) return;
     if (this.species.size > 64) {
+      // A creature still walking off keeps its entry, so its agent coming back gets the same species.
       const here = new Set(list.map((a) => a.address));
-      for (const address of [...this.species.keys()]) if (!here.has(address)) this.species.delete(address);
+      for (const address of [...this.species.keys()]) if (!here.has(address) && !this.leaving.has(address)) this.species.delete(address);
     }
     localStorage.setItem("species", JSON.stringify([...this.species]));
     setShared("pasture.species", Object.fromEntries(this.species));
