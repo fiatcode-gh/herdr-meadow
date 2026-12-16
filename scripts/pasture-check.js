@@ -1,9 +1,18 @@
 // Checks the pasture's motion the way Herdr plays it, from the same pure code
-// the mod runs (`mods/pasture/walk.js`): every walk stays inside its lane, no
+// the mod runs (`mods/pasture/walk.js`): every walk stays inside its range, no
 // faster than WALK_MAX on average (so no faster than three times that at its
-// quickest), no slower than WALK_MIN where the lane allows, no two walkers on
+// quickest), no slower than WALK_MIN where the range allows, no two walkers on
 // one strip (up to 12) move alike (in step or mirrored) for longer than two
 // periods, and a walker keeps its rung while the strip changes around it.
+//
+// Walkers roam: each walks a stretch of the roam range, the strip right of the
+// needs-you line and left of the "+N" chip's room, and every walk and own spot
+// stays inside it for any width, line and chip. A walker's phase is read from
+// two hidden probes: a linear `width` loop over its period (where in the swing)
+// and a two-entry `frames` text, half a period apart (which half). It steps on
+// by walking at most JOIN_SPEED to where its loop will be and meeting it there
+// (a move rendered so late it would go faster than TRIP_SPEED is planned again),
+// walks home at TRIP_SPEED, and re-joins the same way when its range changes.
 //
 // Herdr 0.1.21's loop, read from the binary (herdr_shell::materialize::materialize_node):
 //   p = (clock mod period) / period
@@ -44,7 +53,25 @@
 //
 // Run: node scripts/pasture-check.js   (exit 0 and PASS when every check holds)
 
-import { walkRungs, walkSwing, WALK_EASING, WALK_MAX, MIN_PERIOD, RUNGS } from "../mods/pasture/walk.js";
+import {
+  walkRungs,
+  walkSwing,
+  WALK_EASING,
+  WALK_MAX,
+  MIN_PERIOD,
+  RUNGS,
+  JOIN_SPEED,
+  JOIN_MIN_MS,
+  STEP_LEAD,
+  PHASE_W,
+  ownSpot,
+  roamRange,
+  swingAt,
+  clockShift,
+  meet,
+  stepTarget,
+  walkAt,
+} from "../mods/pasture/walk.js";
 import {
   hopSlots,
   lift,
@@ -69,7 +96,7 @@ import {
   finishesIn,
   TAKE_OFF,
 } from "../mods/pasture/hops.js";
-import { statusChanges, withFocus, stripLive, SETTLE_MS, trackNeeds, lookAt, blinks, lineUp, homeSlots, steer, tripFor, leaveTrip, stillSliding, tripNext, tripMs, pose, walksIn, nearerEdge } from "../mods/pasture/reactions.js";
+import { statusChanges, withFocus, stripLive, SETTLE_MS, trackNeeds, lookAt, blinks, lineUp, homeSlots, SLOT, steer, tripFor, leaveTrip, stillSliding, tripNext, tripMs, pose, walksIn, nearerEdge, homeTrip, TRIP_SPEED } from "../mods/pasture/reactions.js";
 
 const EASE = {
   linear: (t) => t,
@@ -111,21 +138,22 @@ const T0 = 10_000_000;
 const DT = 25;
 const SPAN = 3600;
 const K = PEAK[WALK_EASING];
-const LANES = [4, 6, 10, 20, 42, 57, 75, 100, 200, 400, 640, 1300];
+const RANGES = [4, 6, 10, 20, 42, 57, 75, 100, 200, 400, 640, 1300, 1900];
 
 function walkParams() {
-  for (let lane = 4; lane <= 1500; lane++) {
+  for (let len = 4; len <= 2400; len += len < 1500 ? 1 : 9) {
     for (let a = 0; a < 300; a++) {
       const id = `a${a}`;
       for (let rung = 0; rung < RUNGS; rung++) {
-        const s = walkSwing(id, X, lane, rung);
-        const where = `lane ${lane} ${id} rung ${rung}: ${JSON.stringify(s)}`;
+        const s = walkSwing(id, X, len, rung);
+        const where = `range ${len} ${id} rung ${rung}: ${JSON.stringify(s)}`;
         if (![s.from, s.to, s.period].every(Number.isInteger)) fail("param", `${where} not integers`);
+        if (s.period % 2 !== 0) fail("param", `${where} odd period`);
         if (s.period < MIN_PERIOD) fail("param", `${where} period under ${MIN_PERIOD}`);
-        if (Math.min(s.from, s.to) < X || Math.max(s.from, s.to) > X + lane) fail("param", `${where} outside the lane`);
+        if (Math.min(s.from, s.to) < X || Math.max(s.from, s.to) > X + len) fail("param", `${where} outside the range`);
         const avg = (2000 * Math.abs(s.to - s.from)) / s.period;
         if (avg > WALK_MAX + 1e-9) fail("param", `${where} average ${fmt(avg, 4)} px/s`);
-        if (lane >= 42 && avg < 8.5) fail("param", `${where} average ${fmt(avg, 4)} px/s`);
+        if (len >= 42 && avg < 8.5) fail("param", `${where} average ${fmt(avg, 4)} px/s`);
       }
     }
   }
@@ -203,7 +231,7 @@ function walkSampled() {
   const ease = EASE[WALK_EASING];
   const n = (SPAN * 1000) / DT + 1;
   const rows = [];
-  for (const lane of LANES) {
+  for (const len of RANGES) {
     let lo = Infinity;
     let hi = -Infinity;
     let avgMin = Infinity;
@@ -214,7 +242,7 @@ function walkSampled() {
       const ids = Array.from({ length: 12 }, (_, i) => `%${strip * 12 + i + 1}`);
       const rungs = walkRungs(ids);
       const series = ids.map((id) => {
-        const swing = walkSwing(id, X, lane, rungs.get(id));
+        const swing = walkSwing(id, X, len, rungs.get(id));
         const pos = new Float64Array(n);
         for (let k = 0; k < n; k++) pos[k] = loopAt(swing, T0 + k * DT, ease);
         return { id, swing, pos, sums: prefixes(pos) };
@@ -226,8 +254,8 @@ function walkSampled() {
           const v = pos[k];
           lo = Math.min(lo, v);
           hi = Math.max(hi, v);
-          if (v < X - 1e-6 || v > X + lane + 1e-6) {
-            fail("bounds", `lane ${lane} ${id} at ${fmt(v, 3)} (k ${k})`);
+          if (v < X - 1e-6 || v > X + len + 1e-6) {
+            fail("bounds", `range ${len} ${id} at ${fmt(v, 3)} (k ${k})`);
             break;
           }
           if (k > 0) {
@@ -240,8 +268,8 @@ function walkSampled() {
         avgMin = Math.min(avgMin, avg);
         avgMax = Math.max(avgMax, avg);
         peak = Math.max(peak, fastest);
-        if (fastest > K * WALK_MAX + 1e-6) fail("peak", `lane ${lane} ${id} peaks at ${fmt(fastest, 3)} px/s`);
-        if (avg > WALK_MAX + 0.1 || (lane >= 42 && avg < 8.4)) fail("avg", `lane ${lane} ${id} averages ${fmt(avg, 3)} px/s`);
+        if (fastest > K * WALK_MAX + 1e-6) fail("peak", `range ${len} ${id} peaks at ${fmt(fastest, 3)} px/s`);
+        if (avg > WALK_MAX + 0.1 || (len >= 42 && avg < 8.4)) fail("avg", `range ${len} ${id} averages ${fmt(avg, 3)} px/s`);
       }
       for (let i = 0; i < series.length; i++) {
         for (let j = i + 1; j < series.length; j++) {
@@ -250,11 +278,11 @@ function walkSampled() {
           const period = Math.max(a.swing.period, b.swing.period);
           const run = alikeRun(a.pos, b.pos, a.sums, b.sums, period);
           worstAlike = Math.max(worstAlike, run / period);
-          if (run > 2 * period) fail("alike", `lane ${lane} ${a.id} ${b.id} alike for ${fmt(run / period, 1)} periods (${period} ms)`);
+          if (run > 2 * period) fail("alike", `range ${len} ${a.id} ${b.id} alike for ${fmt(run / period, 1)} periods (${period} ms)`);
         }
       }
     }
-    rows.push([lane, fmt(lo - X), fmt(hi - X), fmt(avgMin), fmt(avgMax), fmt(peak), fmt(worstAlike, 1)]);
+    rows.push([len, fmt(lo - X), fmt(hi - X), fmt(avgMin), fmt(avgMax), fmt(peak), fmt(worstAlike, 1)]);
   }
   return rows;
 }
@@ -263,7 +291,324 @@ function walk() {
   walkParams();
   walkRungSets();
   const rows = walkSampled();
-  table(`walk: ${WALK_EASING}, ${SPAN} s at ${DT} ms, 3 strips of 12 per lane (px, px/s, periods)`, ["lane", "lo", "hi", "avg min", "avg max", "peak", "alike"], rows);
+  table(`walk: ${WALK_EASING}, ${SPAN} s at ${DT} ms, 3 strips of 12 per range (px, px/s, periods)`, ["range", "lo", "hi", "avg min", "avg max", "peak", "alike"], rows);
+}
+
+// Roaming -------------------------------------------------------------------
+
+const BOX_W = 54;  // main.js: a creature's box
+const CHIP_W = 44; // main.js: room kept for the "+N" chip
+const WALL = () => 1.7e12 + rand() * 1e9; // a wall time (Date.now())
+const pick = (list) => list[Math.floor(rand() * list.length)];
+const inRange = (v, r, slack = 1e-9) => v >= r.x - slack && v <= r.x + r.len + slack;
+/** Circular distance between two clocks on a loop of `period` ms. */
+const lapGap = (a, b, period) => {
+  const d = (((a - b) % period) + period) % period;
+  return Math.min(d, period - d);
+};
+
+/**
+ * The strip as main.js lays it out for width `W`, `N` agents and `k` in line (at most the creatures
+ * shown): who fits, the "+N" chip, the home slots, the roam range, and each home's left `x`.
+ */
+function roamLayout(W, N, k) {
+  const fits = Math.max(1, Math.floor(W / SLOT));
+  const chip = N > fits;
+  const n = chip ? Math.max(1, Math.floor((W - CHIP_W) / SLOT)) : N;
+  const usable = chip ? W - CHIP_W : W;
+  const line = Math.min(k, n);
+  const { start, slot } = homeSlots(usable, n, line, BOX_W);
+  const homes = Array.from({ length: n }, (_, i) => Math.round(start + i * slot));
+  return { W, N, k: line, fits, chip, n, usable, start, slot, homes, range: roamRange(start, usable, BOX_W) };
+}
+
+/** A random strip whose roam range is at least 4 px long (a walk). */
+function walkingLayout() {
+  for (;;) {
+    const W = 60 + Math.floor(rand() * 2341);
+    const N = 1 + Math.floor(rand() * 16);
+    const L = roamLayout(W, N, Math.floor(rand() * 7));
+    if (L.range.len >= 4) return L;
+  }
+}
+
+/** Where a walker in `L` sets off from: an own spot (half the time) or anywhere in the range. */
+function startAt(L) {
+  if (rand() < 0.5) {
+    const i = Math.floor(rand() * L.n);
+    return ownSpot(`%${i}`, L.homes[i], L.slot, BOX_W);
+  }
+  return L.range.x + rand() * L.range.len;
+}
+
+function roamRanges() {
+  for (let W = 60; W <= 2400; W += 7) {
+    for (let N = 1; N <= 16; N++) {
+      const n = roamLayout(W, N, 0).n;
+      for (let k = 0; k <= Math.min(n, 6); k++) {
+        const L = roamLayout(W, N, k);
+        const r = L.range;
+        const where = `W ${W} N ${N} k ${k} (usable ${L.usable}, start ${fmt(L.start)}, slot ${fmt(L.slot)}): ${JSON.stringify(r)}`;
+        if (r.x !== Math.round(L.start)) fail("range", `${where} does not start at the homes`);
+        if (!Number.isInteger(r.len) || r.len < 0) fail("range", `${where} length`);
+        // A strip narrower than one box has no room for a creature at all: nothing can hold there.
+        if (L.usable >= BOX_W && r.x + r.len + BOX_W > L.usable) fail("range", `${where} a box at its end passes the usable end`);
+        for (let i = 0; i < L.n; i++) {
+          const spot = ownSpot(`%${i}`, L.homes[i], L.slot, BOX_W);
+          if (!inRange(spot, r, 0)) fail("range", `${where} own spot of %${i} at ${spot}`);
+        }
+        if (r.len < 4) continue;
+        for (const id of ["%1", "%7", "%23"]) {
+          for (const rung of [0, 5, 11]) {
+            const s = walkSwing(id, r.x, r.len, rung);
+            if (!inRange(s.from, r, 0) || !inRange(s.to, r, 0)) fail("range", `${where} ${id} rung ${rung} walks ${s.from}..${s.to}`);
+          }
+        }
+      }
+    }
+  }
+}
+
+function roamPhase() {
+  const ease = EASE[WALK_EASING];
+  for (let c = 0; c < 1000; c++) {
+    const s = walkSwing(`%${c}`, Math.floor(rand() * 300), 4 + Math.floor(rand() * 2397), Math.floor(rand() * RUNGS));
+    const clock = WALL();
+    const d = Math.abs(swingAt(s, clock) - loopAt(s, clock, ease));
+    if (!(d <= 1e-9)) fail("phase", `swingAt ${JSON.stringify(s)} at ${clock}: off by ${d}`);
+  }
+  let worst = 0;
+  for (let c = 0; c < 3000; c++) {
+    const len = 4 + Math.floor(rand() * 2397);
+    const rung = c % 7 === 0 ? 11 : Math.floor(rand() * RUNGS);
+    const s = walkSwing(`%${c}`, 0, len, rung);
+    const P = s.period;
+    const K = Math.floor(rand() * 1e9);
+    const t = WALL();
+    const half = Math.floor((t + K) / (P / 2)) % 2;
+    const exact = clockShift(loopAt({ from: 0, to: 1, period: P }, t + K, EASE.linear), half, P, t);
+    const off = lapGap(t + exact, t + K, P);
+    if (!(off <= 1e-6 * P)) fail("phase", `len ${len} rung ${rung} period ${P}: clock off by ${fmt(off, 4)} ms`);
+    // As the mod reads it: the width sampled up to a tick before its report, to whole px.
+    const d = pick([8, 17, 34]);
+    const tri = Math.round(PHASE_W * loopAt({ from: 0, to: 1, period: P }, t + K - d, EASE.linear)) / PHASE_W;
+    const shift = clockShift(tri, half, P, t);
+    for (let j = 0; j < 20; j++) {
+      const u = t + rand() * 120_000;
+      const miss = Math.abs(swingAt(s, u + shift) - loopAt(s, u + K, ease));
+      worst = Math.max(worst, miss);
+      if (!(miss <= 3)) {
+        fail("phase", `len ${len} rung ${rung} period ${P} lag ${d}: predicted ${fmt(miss, 3)} px off`);
+        break;
+      }
+    }
+  }
+  return worst;
+}
+
+/** The bound on a step-on's time from `x` onto `s`. */
+const meetBound = (s, x) => JOIN_MIN_MS + (1000 * Math.max(Math.abs(s.from - x), Math.abs(s.to - x))) / JOIN_SPEED + 1;
+
+function roamMeet() {
+  const ease = EASE[WALK_EASING];
+  let longest = 0;
+  for (let c = 0; c < 3000; c++) {
+    const L = walkingLayout();
+    const s = walkSwing(`%${c}`, L.range.x, L.range.len, Math.floor(rand() * RUNGS));
+    const x = startAt(L);
+    const shift = rand() * s.period;
+    const t0 = WALL();
+    const { at, to } = meet(s, shift, x, t0, JOIN_SPEED);
+    const where = `${JSON.stringify(s)} from ${fmt(x, 3)} shift ${fmt(shift, 3)}: at t0+${fmt(at - t0, 3)} to ${fmt(to, 3)}`;
+    longest = Math.max(longest, at - t0);
+    if (!(at >= t0 + JOIN_MIN_MS)) fail("meet", `${where} sooner than ${JOIN_MIN_MS} ms`);
+    if (!(Math.abs(to - loopAt(s, at + shift, ease)) <= 0.01)) fail("meet", `${where} misses the loop (${fmt(loopAt(s, at + shift, ease), 3)})`);
+    const reach = (JOIN_SPEED * (at - t0)) / 1000;
+    if (!(Math.abs(to - x) <= reach + 0.05)) fail("meet", `${where} faster than ${JOIN_SPEED} px/s`);
+    if (at > t0 + JOIN_MIN_MS + 1) {
+      if (!(Math.abs(to - x) >= reach - 0.5)) fail("meet", `${where} slower than ${JOIN_SPEED} px/s`);
+      for (let t = t0 + JOIN_MIN_MS; t <= at - 2; t += 4) {
+        if (!(Math.abs(loopAt(s, t + shift, ease) - x) - (JOIN_SPEED * (t - t0)) / 1000 > -1.2)) {
+          fail("meet", `${where} could have met at t0+${fmt(t - t0, 1)}`);
+          break;
+        }
+      }
+    }
+    if (!(at - t0 <= meetBound(s, x))) fail("meet", `${where} later than ${fmt(meetBound(s, x), 1)} ms`);
+    if (!inRange(to, L.range)) fail("meet", `${where} outside the range ${JSON.stringify(L.range)}`);
+  }
+  return longest;
+}
+
+/**
+ * The step-on as Herdr plays it: phase read with a lag, the move a render later, the loop added after it.
+ * A move rendered late (a stalled frame, the strip hidden in between) never goes faster than TRIP_SPEED:
+ * past that it is planned again from where it stands, and that plan goes when rendered on time.
+ */
+function roamStep() {
+  const ease = EASE[WALK_EASING];
+  const DS = [0, 17, 34];
+  const LAGS = [0, 16, 33, 66];
+  const LATE = [100, 400, 2000];
+  const worst = new Map(DS.flatMap((d) => LAGS.map((lag) => [`${d}/${lag}`, { pace: 0, jump: 0 }])));
+  const replans = new Map(LATE.map((late) => [late, 0]));
+  let cases = 0;
+  for (let c = 0; c < 1500; c++) {
+    const L = walkingLayout();
+    const s = walkSwing(`%${c}`, L.range.x, L.range.len, Math.floor(rand() * RUNGS));
+    const P = s.period;
+    const x = startAt(L);
+    const K = Math.floor(rand() * 1e9);
+    const tDec = WALL();
+    for (const d of DS) {
+      const tri = Math.round(PHASE_W * loopAt({ from: 0, to: 1, period: P }, tDec + K - d, EASE.linear)) / PHASE_W;
+      const shift = clockShift(tri, Math.floor((tDec + K) / (P / 2)) % 2, P, tDec);
+      const t0 = tDec + STEP_LEAD;
+      const ms = meet(s, shift, x, t0, JOIN_SPEED).at - t0;
+      for (const e of [-40, 0, 40]) {
+        const tGo = t0 + e;
+        const target = stepTarget(s, shift, x, ms, tGo, TRIP_SPEED);
+        const where = `${JSON.stringify(s)} from ${fmt(x, 3)} lag ${d} go ${e}: ${fmt(ms, 1)} ms to ${fmt(target, 3)}`;
+        if (target === null) {
+          fail("step", `${where}: on time, yet planned again`);
+          continue;
+        }
+        if (!inRange(x, L.range) || !inRange(target, L.range)) fail("step", `${where} outside the range ${JSON.stringify(L.range)}`);
+        const pace = (Math.abs(target - x) * 1000) / ms;
+        if (!(pace <= TRIP_SPEED + 1e-9)) fail("step", `${where} at ${fmt(pace, 3)} px/s`);
+        if (d === 0 && e === 0 && ms > JOIN_MIN_MS + 1 && !(Math.abs(pace - JOIN_SPEED) <= 0.5)) fail("step", `${where} at ${fmt(pace, 3)} px/s, not ${JOIN_SPEED}`);
+        for (const lag of LAGS) {
+          const jump = Math.abs(loopAt(s, tGo + ms + lag + K, ease) - target);
+          const w = worst.get(`${d}/${lag}`);
+          w.pace = Math.max(w.pace, pace);
+          w.jump = Math.max(w.jump, jump);
+          const bound = d === 0 && lag === 0 ? 0.5 : (42 * (lag + 2 * d)) / 1000 + 0.5;
+          if (!(jump <= bound)) fail("step", `${where} swap lag ${lag}: jumps ${fmt(jump, 3)} px`);
+        }
+      }
+      cases++;
+      for (const late of LATE) {
+        const tGo = t0 + 40 + late;
+        const target = stepTarget(s, shift, x, ms, tGo, TRIP_SPEED);
+        const where = `${JSON.stringify(s)} from ${fmt(x, 3)} lag ${d} go ${late} ms late: ${fmt(ms, 1)} ms`;
+        if (target !== null) {
+          const pace = (Math.abs(target - x) * 1000) / ms;
+          if (!(pace <= TRIP_SPEED + 1e-9)) fail("late", `${where} to ${fmt(target, 3)} at ${fmt(pace, 3)} px/s`);
+          const off = Math.abs(target - loopAt(s, tGo + ms + K, ease));
+          if (!(off <= (42 * 2 * d) / 1000 + 0.5)) fail("late", `${where} to ${fmt(target, 3)}: ${fmt(off, 3)} px from where the loop will be`);
+          continue;
+        }
+        replans.set(late, replans.get(late) + 1);
+        const t1 = tGo + STEP_LEAD;
+        const ms1 = meet(s, shift, x, t1, JOIN_SPEED).at - t1;
+        if (stepTarget(s, shift, x, ms1, t1, TRIP_SPEED) === null) fail("late", `${where}: planned again (${fmt(ms1, 1)} ms), still too fast on time`);
+      }
+    }
+  }
+  // At 2 s late most loops have moved on: a bound that never bites is no bound.
+  if (!(replans.get(LATE.at(-1)) > 0)) fail("late", `no go ${LATE.at(-1)} ms late was planned again`);
+  return {
+    rows: [...worst].map(([k, w]) => [...k.split("/"), fmt(w.pace), fmt(w.jump)]),
+    late: LATE.map((late) => `${late} ms ${fmt((100 * replans.get(late)) / cases, 0)}%`).join(", "),
+  };
+}
+
+function roamHome() {
+  const ease = EASE[WALK_EASING];
+  for (let c = 0; c < 1000; c++) {
+    const L = walkingLayout();
+    const s = walkSwing(`%${c}`, L.range.x, L.range.len, Math.floor(rand() * RUNGS));
+    const i = Math.floor(rand() * L.n);
+    const spot = ownSpot(`%${i}`, L.homes[i], L.slot, BOX_W);
+    const K = Math.floor(rand() * 1e9);
+    const t = WALL();
+    const w = { stage: "walk", n: c, ...s, start: 0, target: 0, shift: K % s.period };
+    const there = walkAt(w, t, spot);
+    const where = `${JSON.stringify(w)} at ${t}`;
+    if (!(Math.abs(there - loopAt(s, t + K, ease)) <= 1e-6)) fail("home", `${where}: ${there}, loop at ${loopAt(s, t + K, ease)}`);
+    if (walkAt({ ...w, shift: null }, t, spot) !== spot) fail("home", `${where} with no shift: not at its own spot ${spot}`);
+    if (!inRange(there, L.range) || !inRange(spot, L.range)) fail("home", `${where}: ${there} or spot ${spot} outside ${JSON.stringify(L.range)}`);
+    const pace = (Math.abs(spot - there) * 1000) / tripMs(there, spot);
+    if (!(pace <= TRIP_SPEED + 1e-9)) fail("home", `${where}: home from ${there} to ${spot} at ${fmt(pace, 3)} px/s`);
+  }
+  for (let c = 0; c < 1000; c++) {
+    const start = rand() * 2400;
+    const target = rand() * 2400;
+    const ms = JOIN_MIN_MS + 2 * Math.floor(rand() * 45_000); // whole and even, so goAt + ms / 2 is exact
+    const goAt = Math.floor(WALL());
+    const w = { stage: "go", n: c, from: 0, to: 0, period: 3000, start, target, shift: null, ms, goAt };
+    for (const [t, f] of [[goAt - 100, 0], [goAt, 0], [goAt + ms / 2, 0.5], [goAt + ms, 1], [goAt + ms + 100, 1]]) {
+      const want = start + (target - start) * f;
+      const got = walkAt(w, t, 0);
+      if (!(Math.abs(got - want) <= 1e-6)) fail("home", `go ${JSON.stringify(w)} at goAt+${fmt(t - goAt, 1)}: ${got}, want ${want}`);
+    }
+    const { goAt: _, ...unset } = w;
+    for (const rec of [unset, { ...w, stage: "measure" }, { ...w, stage: "set" }]) {
+      if (walkAt(rec, goAt + ms / 2, 0) !== start) fail("home", `${rec.stage}${rec.goAt === undefined ? " without goAt" : ""}: ${walkAt(rec, goAt + ms / 2, 0)}, want ${start}`);
+    }
+  }
+}
+
+/** A strip change: one of the ways the roam range moves under a walker. */
+function changeOf(L, kind) {
+  const { W, N, k } = L;
+  switch (kind) {
+    case "line forms": return roamLayout(W, N, k + 1 + Math.floor(rand() * 3));
+    case "line empties": return roamLayout(W, N, 0);
+    case "chip": return roamLayout(W, L.chip ? L.fits : L.fits + 1 + Math.floor(rand() * 4), k);
+    case "resize": return roamLayout(Math.max(60, W + (rand() < 0.5 ? -1 : 1) * (1 + Math.floor(rand() * 400))), N, k);
+    default: return roamLayout(W, Math.max(1, N + (rand() < 0.5 ? -1 : 1)), k);
+  }
+}
+
+function roamChange() {
+  const KINDS = ["line forms", "line empties", "chip", "resize", "join/leave"];
+  const tally = new Map(KINDS.map((kind) => [kind, { cases: 0, kept: 0, rejoins: 0, outside: 0 }]));
+  for (let c = 0; c < 2000; c++) {
+    const kind = KINDS[c % KINDS.length];
+    const before = walkingLayout();
+    const after = changeOf(before, kind);
+    if (after.range.len < 4) continue;
+    const id = `%${c}`;
+    const rung = Math.floor(rand() * RUNGS);
+    const s = walkSwing(id, before.range.x, before.range.len, rung);
+    const s2 = walkSwing(id, after.range.x, after.range.len, rung);
+    const tal = tally.get(kind);
+    tal.cases++;
+    const where = `${kind} ${JSON.stringify([before.W, before.N, before.k])} -> ${JSON.stringify([after.W, after.N, after.k])} ${id} rung ${rung}`;
+    const same = s.from === s2.from && s.to === s2.to && s.period === s2.period;
+    if (kind === "join/leave" && before.k === 0 && after.k === 0 && before.chip === after.chip && !same) fail("change", `${where}: walk changed ${JSON.stringify(s)} -> ${JSON.stringify(s2)}`);
+    if (same) {
+      tal.kept++;
+      continue;
+    }
+    tal.rejoins++;
+    const i = Math.floor(rand() * before.n);
+    const spot = ownSpot(`%${i}`, before.homes[i], before.slot, BOX_W);
+    const t0 = WALL();
+    const there = walkAt({ stage: "walk", ...s, shift: rand() * s.period }, t0, spot);
+    if (!inRange(there, before.range)) fail("change", `${where}: stopped at ${fmt(there, 3)} outside the old range ${JSON.stringify(before.range)}`);
+    const { at, to } = meet(s2, rand() * s2.period, there, t0, JOIN_SPEED);
+    const ms = at - t0;
+    const pace = (Math.abs(to - there) * 1000) / ms;
+    const how = `${where}: from ${fmt(there, 3)} meets ${JSON.stringify(s2)} at ${fmt(to, 3)} in ${fmt(ms, 1)} ms`;
+    if (!inRange(to, after.range)) fail("change", `${how}, outside the new range ${JSON.stringify(after.range)}`);
+    if (!(pace <= JOIN_SPEED + 0.05)) fail("change", `${how}, at ${fmt(pace, 3)} px/s`);
+    if (!(ms <= meetBound(s2, there))) fail("change", `${how}, later than ${fmt(meetBound(s2, there), 1)} ms`);
+    const out = Math.max(0, after.range.x - there, there - (after.range.x + after.range.len));
+    if (out > 0) tal.outside = Math.max(tal.outside, (ms * out) / Math.abs(to - there));
+  }
+  return [...tally].map(([kind, t]) => [kind, t.cases, t.kept, t.rejoins, fmt(t.outside, 0)]);
+}
+
+function roam() {
+  roamRanges();
+  const miss = roamPhase();
+  const longest = roamMeet();
+  const step = roamStep();
+  table(`roam: step-on (px/s, px) by phase lag and swap lag (meet within ${fmt(longest / 1000, 1)} s; phase prediction off by ${fmt(miss, 2)} px at most; a go rendered late planned again: ${step.late})`, ["lag", "swap", "pace", "jump"], step.rows);
+  roamHome();
+  table("roam: re-join after a range change (worst ms outside the new range)", ["change", "cases", "kept", "re-joins", "outside"], roamChange());
 }
 
 // Hops ----------------------------------------------------------------------
@@ -981,11 +1326,23 @@ function trips() {
     const got = pose(status, { side: "forward", stage, n: 1 });
     if (got !== p) fail("reactions", `pose ${status} in ${stage}: ${got}, want ${p}`);
   }
+
+  // Walk home: a walker whose walk ended at 100 walks to its own spot, in the walk pose throughout.
+  want(homeTrip(100, 9), { side: "home", stage: "wait", via: 100, from: 100, n: 9, walked: true }, "homeTrip");
+  for (const status of ["working", "blocked", "done", "idle"]) {
+    if (pose(status, homeTrip(100, 9)) !== "walk") fail("reactions", `pose ${status} walking home: ${pose(status, homeTrip(100, 9))}, want walk`);
+  }
+  if (tripNext(homeTrip(100, 9), "laid")?.stage !== "set") fail("reactions", `walk home wait+laid: ${show(tripNext(homeTrip(100, 9), "laid"))}`);
+  const turned = steer(homeTrip(100, 9), true, 10);
+  want(turned, { side: "forward", stage: "wait", via: 100, ms: undefined, n: 10, arriveAt: undefined }, "steer forward from a walk home");
+  if (pose("blocked", turned) !== "stand") fail("reactions", `pose blocked turned forward from a walk home: ${pose("blocked", turned)}, want stand`);
+  if (run(homeTrip(100, 9), ["laid", "laid", "arrived"]) !== null) fail("reactions", `walk home laid+laid+arrived: ${show(run(homeTrip(100, 9), ["laid", "laid", "arrived"]))}`);
 }
 
 // Report --------------------------------------------------------------------
 
 walk();
+roam();
 hops();
 cheers();
 reactions();

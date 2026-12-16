@@ -21,24 +21,29 @@ a small sparkle, and creatures walk in and walk out. Code:
   every agent that needs you is unseen unless you are in its pane.
 - **Line-up order** is when it started needing you (`since`, else the first
   render that saw it), then the address. Places are 60 px apart from the
-  left end; lined-up creatures draw above the others.
+  left end; lined-up creatures draw above every other creature, leavers
+  included, and the creature of the pane you are in draws above the rest.
 - **Make room** (live trial: the line hid the creatures whose spots were at
   the left end). While anyone waits in line, every creature's home slot
   starts after the line and the strip's rest is shared out as before
   (`homeSlots` in `reactions.js`); line members' homes too, so they walk
   back there. The others slide over with the same lane slide as when an
-  agent joins or leaves, walkers keep walking in their new lanes, and on
-  start or coming back they simply stand there. A slot never gets narrower
-  than a creature's box, so a line too long for the strip runs under the
-  first homes rather than squeezing them. `+N` is unchanged.
+  agent joins or leaves, and on start or coming back they simply stand
+  there. Walkers roam the range right of the line and, when it changes,
+  step onto their new walk from where they are (`pasture-walk.md`). A slot
+  never gets narrower than a creature's box, so a line too long for the
+  strip runs under the first homes rather than squeezing them. `+N` is
+  unchanged.
 - **Blink**: a one-art-pixel line along the strip's top edge, in the needs-you
   colour, on half of each second and off the other half. Opacity only, so it
   never moves. It shows while any agent, on screen or behind `+N`, needs you
   unseen.
-- **Trips** (walk-in, come forward, go back, walk-out) are one native `left`
-  transition on the creature's lane, linear at 42 px/s (today's peak walking
-  speed), at least 200 ms. The transition is set a render before the lane
-  moves. A walker stops first; the trot plays on the way.
+- **Trips** (walk-in, come forward, go back, walk-out, walk home) are one
+  native `left` transition on the creature's lane, linear at 42 px/s
+  (today's peak walking speed), at least 200 ms. The transition is set a
+  render before the lane moves. A walker is set down where it is and sets
+  off from there; the trot plays on the way. A walker whose agent stops
+  walks home to its own spot on a trip at the same pace (`homeTrip`).
 - **On start, coming back, or a swap from `+N`**, an unseen creature simply
   appears in its place in line, waving; no walk. The blink shows at once.
   No trip is kept or started while the strip is hidden.
@@ -53,12 +58,12 @@ a small sparkle, and creatures walk in and walk out. Code:
   an agent turns done.
 - **Sparkle**: two pictures swapped by timers, started from the round
   report of the jump's round, drawn behind the body at its highest point.
-- **Walk-out**: a creature on screen whose agent ended stops if walking, or
-  lets the trip it was on end (trotting), waves once, then walks off the
-  edge nearer to where it stood and is gone.
-  It is never clickable, has no tooltip or marks, and its spot is never
-  saved as a resting spot. An agent that comes back while its creature
-  leaves cancels the walk-out; the creature stays put.
+- **Walk-out**: a creature on screen whose agent ended is set down where it
+  is if walking, or lets the trip it was on end (trotting), waves once, then
+  walks off the edge nearer to where it stood and is gone.
+  It is never clickable and has no tooltip or marks. An agent that comes
+  back while its creature leaves cancels the walk-out; the creature stays
+  put.
 - **Walk-in** comes from the nearer edge, to the creature's spot or its place
   in line. It plays only on a settled strip already showing creatures, as
   greetings do; on an empty settled strip, only for an agent whose state
@@ -86,6 +91,8 @@ a small sparkle, and creatures walk in and walk out. Code:
   trip it had.
 - Nothing reads where a sliding lane has got to, so a leaver starts from
   where its trip was heading and waits for that trip's end before waving.
+  A walker's place is not read either: it is computed from its loop's
+  phase (`walkAt` in `walk.js`).
 - `install.sh` copies only tracked files: `git add` the new art and
   `reactions.js` before installing.
 - Who needs you is tracked in `render`, which is assumed to run while the
@@ -112,7 +119,7 @@ a small sparkle, and creatures walk in and walk out. Code:
   - no blink or come-forward for an agent you are in as it starts needing
     you, and unseen again when it needs you a second time;
   - the others moving over as the line forms and back as it empties, walkers
-    walking on in their new lanes;
+    stepping onto their walk in the new range;
   - the finish jump with its sparkle, both ways (to done, to idle while its
     tab is on screen, in another pane too), and never two creatures in the
     air;

@@ -189,6 +189,14 @@ export function tripNext(trip, event) {
   return trip;
 }
 
+/**
+ * The trip of a creature whose walk just ended at `there`: home to its own spot through the usual
+ * stages (wait, set, go), in the walk pose throughout (`from` set so `steer` turns it around from there).
+ */
+export function homeTrip(there, n) {
+  return { side: "home", stage: "wait", via: there, from: there, n, walked: true };
+}
+
 /** How long a trip from `from` to `to` (px) takes at TRIP_SPEED, at least TRIP_MIN_MS. */
 export function tripMs(from, to) {
   return Math.max(TRIP_MIN_MS, Math.ceil((Math.abs(to - from) * 1000) / TRIP_SPEED));
@@ -196,11 +204,11 @@ export function tripMs(from, to) {
 
 /**
  * The body's pose: on a trip, "wave" in stage there (or wave), "walk" in set/go (and in a leaver's wait
- * while its old slide goes on, see leaveTrip), the status pose in wait; otherwise working "walk", blocked
- * "stand", done "sit", anything else "sleep".
+ * while its old slide goes on, see leaveTrip, or a walk-home trip, `walked`), the status pose in wait;
+ * otherwise working "walk", blocked "stand", done "sit", anything else "sleep".
  */
 export function pose(status, trip) {
   if (trip?.stage === "there" || trip?.stage === "wave") return "wave";
-  if (trip?.stage === "set" || trip?.stage === "go" || trip?.until !== undefined) return "walk";
+  if (trip?.stage === "set" || trip?.stage === "go" || trip?.until !== undefined || trip?.walked) return "walk";
   return status === "working" ? "walk" : status === "blocked" ? "stand" : status === "done" ? "sit" : "sleep";
 }

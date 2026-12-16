@@ -2,7 +2,7 @@
 
 A solid, dark Herdr window in three cards (sidebar, work area, Files/Changes
 panel) on a near-black frame, with a sky-blue border on whatever has the
-keyboard. Under the terminals a 46 px pasture card holds a 42 px strip with one
+keyboard. Under the terminals a 58 px pasture card holds a 54 px strip with one
 small pixel creature per agent; its pose tells the agent's state without
 relying on colour, and behind it the sky follows the clock and the local
 weather. Everything is drawn on the creatures' 2 px grid: square corners,
@@ -45,8 +45,8 @@ and square corners on every card and pane:
     header: icon, name, folder (dim), a status mark, with a 2 px divider
     under it. The terminal background is `#14161b`, fully opaque, padded
     6 px top/bottom and 18 px left/right;
-  - 8 px gap, then the **pasture**: a 46 px card with a 2 px border, so the
-    strip inside is 42 px, then 8 px to the card's bottom edge.
+  - 8 px gap, then the **pasture**: a 58 px card with a 2 px border, so the
+    strip inside is 54 px, then 8 px to the card's bottom edge.
 - **Panel card** (hidden until Files or Changes is clicked), 625 px (280–900),
   2 px border: a stack of Files and Changes.
 - Dividers between cards are 8 px and invisible until hovered (`#56b4e940`)
@@ -94,7 +94,7 @@ The rest of the look:
   of Herdr's notification handling) and on Herdr's own windows: the worktree
   and machine dialogs, Settings.
 
-**The pasture**, inside its 42 px:
+**The pasture**, inside its 54 px:
 
 - a sky gradient by time of day (from the machine clock): dawn 04:45, day
   06:15, dusk 17:30, night 19:00; tinted with the accent, orange and pink at
@@ -109,7 +109,13 @@ The rest of the look:
   seconds);
 - a ground line in `#1fb58a44` with grass tufts every ~70 px;
 - the creatures, at 2 screen px per art pixel: a 16×16 body (32 px) standing
-  on the bottom edge, and a 12×12 speech bubble (24 px) at its head. Seven
+  on the bottom edge, and a 12×12 speech bubble (24 px) at its head. The
+  creature of the pane you are in has a downward pointer in the accent colour
+  above its head (a stepped triangle 6, 4 and 2 art px wide in 3 rows, in a
+  1-art-px outline in the theme background, its fill two rows above the
+  tallest heads, one clear row between the outline and the heads) that hops
+  with it, and draws above the other
+  creatures, below creatures walking off and the line-up. Seven
   fictional species, each with one fixed palette from the theme: Puff
   (woolly, curly-horned), Capling (mushroom on stilts), Noodle (long and low),
   Wisp (a small ghost), Nook (a house on legs, its window is the face), Sprig
@@ -122,9 +128,11 @@ The rest of the look:
 - **Agent states**, the same in every place they show:
   - working: a spinner in the sidebar row, tab and pane header (the idle
     ring with a filled core that fades in and out); the creature
-    walks back and forth over its own stretch of its lane, at its own pace and
-    its own way round (two-frame walk), so no two walk alike, and now and then
-    does a small happy skip (4 px);
+    roams the strip right of the needs-you line on its own stretch, at its
+    own pace and way round (two-frame walk), passing the others, so no two
+    walk alike, and now and then does a small happy skip (4 px); it sets off
+    from its own spot in its slot and, when its agent stops working, walks
+    back there;
   - needs you (blocked): an orange `!` badge in the sidebar and tab, never just
     a dot (a pixel tile with the `!` knocked out, which also replaces the
     "Needs you" pills in the sidebar row and pane header); the creature
@@ -146,7 +154,7 @@ The rest of the look:
     nothing); the creature sleeps with a big and a small floating `z`.
 - No two creatures are ever in the air at once: hops take turns, and with many
   creatures each hops less often, but at least once a minute. Only the body
-  hops; bubbles stay put.
+  hops, with the focus pointer above it; bubbles stay put.
 - Creatures notice each other: when a new agent's creature appears, its awake
   neighbours each hop once to greet it; when an agent turns done, its awake
   neighbours each do one small skip. Each takes its turn within about 10 s,
@@ -323,7 +331,7 @@ The rest of the look:
     block `{tab: "active", pane: {...}}` with header mod `meadow-pane` (36
     px, `program_background`), pane border 2 `border`, focus 2 `accent`,
     veil 0.3, radius 0, gap 8, `lone: true`; `pasture-gap` 8 px;
-    `pasture` block (mod `pasture`, 46 px, border 2, radius 0); `work-bottom`
+    `pasture` block (mod `pasture`, 58 px, border 2, radius 0); `work-bottom`
     8 px. Then the hidden `panel` column (border 2, radius 0) with a stack `panel-body` of
     `meadow-files {bare: true}` and `meadow-changes {bare: true}` (id
     `changes`, which the tab bar's Changes button and `workspace.panels` use).
@@ -607,8 +615,8 @@ The rest of the look:
   - `pasture`: `agents()`, `spaces()`, `layoutOptions()`, `window()`,
     `settings().zoom`, `readTextFile(appHome() + "/pasture.json")`,
     `fetch("https://api.open-meteo.com/v1/forecast?latitude=…&longitude=…&current=weather_code&timezone=auto")`,
-    `run("agent.focus", {terminal})`, `localStorage` for species, resting
-    spots and the last weather; the species also go to shared
+    `run("agent.focus", {terminal})`, `localStorage` for species and the
+    last weather (an old `rests` key is removed); the species also go to shared
     `pasture.species` `{ [address]: species }` at start and on each new
     agent, for `meadow-toast` and `meadow-sidebar`.
   - `resize`: a popup overlay (`overlay` in `mod.json`) that focuses its own
@@ -626,9 +634,13 @@ The rest of the look:
   creature, ease-in-out. Its period comes from a ladder of 12 rungs 10 % apart,
   each creature on the strip on its own rung (up to 12), so no two share a
   period; a creature keeps its rung while others come and go; its stretch of
-  the lane and its way round come from the agent's address hash (`hash.js`,
-  salted `:walk`). It averages 9–14 px/s where the lane allows, so it is
-  never faster than 42 px/s. `scripts/pasture-check.js` samples it.
+  the roam range (from the home slots' start to the usable right end less one
+  box) and its way round come from the agent's address hash (`hash.js`,
+  salted `:walk`). It averages 9–14 px/s where the range allows, so it is
+  never faster than 42 px/s. A creature that starts working walks (at most
+  28 px/s) to where its loop will be, the loop's phase read once from two
+  hidden probes; one that stops is set down where its loop has got to and
+  walks home at 42 px/s. `scripts/pasture-check.js` samples it.
 - Pasture hops: `mods/pasture/hops.js`. Each body stands on a spacer of blank
   text lines that native `frames` (40 ms, one 60 s cycle of 1500 strings, on
   the clock every view shares) shorten for a hop. The cycle is 20 rounds of
@@ -661,11 +673,13 @@ The rest of the look:
 
 - A native `loop` swings back and forth, so falling rain is a sheet of drops
   pushed down by `frames` of growing blank lines, not a loop; and a loop runs
-  on one shared clock, so a creature that starts walking measures where the
-  loop is (a hidden probe with the same loop, a pixel wider, reports its
-  width) and slides onto it instead of jumping.
-- A hop moves only the body: bubbles touch the strip's top and would be cut
-  off. A `frames` list plays on the shared clock, so rendering the same list
+  on one shared clock, so a creature that starts walking reads the loop's
+  phase once (a hidden width loop and a two-entry `frames` probe, since every
+  loop is symmetric about clock 0) and walks to where the loop will be
+  instead of jumping.
+- A hop moves only the body and the focus pointer; the block is 58 px so the
+  pointer's outline clears the strip's top even then (a 56 px one would cut
+  it off). A `frames` list plays on the shared clock, so rendering the same list
   again never restarts it: hops keep their place through status updates.
 - Greetings, cheers, walk-in, walk-out and the finish party wait 5 s after
   the strip starts; greetings and cheers are dropped while it is hidden or
@@ -792,6 +806,9 @@ The rest of the look:
   cheered (one skip each).
 - Clicking a creature shows its agent; Creatures off hides the strip and its
   gap.
+- The creature of the pane you are in shows the accent pointer above its
+  head in every state, never cut off at the top of a hop, and draws above the
+  other creatures.
 - Each Agents list row shows the same creature as the strip,
   standing, sharp at 16 px; its tooltip names the harness;
   clicking the icon of an agent with helpers still folds or shows them, and

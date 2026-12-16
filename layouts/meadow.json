@@ -209,7 +209,7 @@
               "id": "pasture",
               "type": "block",
               "size": {
-                "px": 46
+                "px": 58
               },
               "content": {
                 "mod": "pasture"

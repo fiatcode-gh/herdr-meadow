@@ -1,6 +1,8 @@
 // Pasture: a strip of small pixel creatures, one per agent. A creature's pose
 // says what its agent is doing, by shape rather than colour:
-//   working  walks its own stretch of its lane, at its own pace, now and then a small skip
+//   working  roams the strip right of the needs-you line, on its own stretch at its
+//            own pace, passing the others, now and then a small skip; it sets off
+//            from its own spot and, when its agent stops, walks back there
 //   blocked  stands still, facing front, with a "!" bubble, hopping every few seconds;
 //            until you look at it (go to its pane or click it) it walks to the left
 //            end of the strip, lines up there with others waiting, and waves, and
@@ -9,7 +11,9 @@
 //   done     sits with a check-mark bubble, hopping now and then
 //   idle     sleeps, eyes closed, with a floating "z"
 // Each agent keeps one species for as long as it keeps its address. Click a
-// creature to focus its agent; hover for its name and space. A new agent's
+// creature to focus its agent; hover for its name and space. The creature of
+// the pane you are in has a small accent pointer above its head and draws
+// above the others, below creatures walking off and the line-up. A new agent's
 // creature walks in from the nearer edge of the strip; an ended agent's waves
 // once and walks off the nearer edge. Neither happens while the strip starts
 // or comes back: then creatures simply appear and go.
@@ -32,9 +36,9 @@
 import { View, div, image, PathBuilder, Background } from "gpui-kit";
 import { agents, focused, spaces, run, theme, settings, checking, layoutOptions, readTextFile, appHome, setShared, window as appWindow } from "herdr";
 import { hash } from "./hash.js";
-import { walkRungs, walkSwing, WALK_EASING } from "./walk.js";
+import { walkRungs, walkSwing, WALK_EASING, JOIN_SPEED, STEP_LEAD, PHASE_W, ownSpot, roamRange, clockShift, meet, stepTarget, walkAt } from "./walk.js";
 import { hopSlots, airFrames, AIR_TEXT, AIR_LINES, FRAME_MS, ROUND_TEXT, ROUND_MS, ROUNDS, TAKE_OFF, cheerSlot, beat, queueCheers, finishesIn } from "./hops.js";
-import { statusChanges, withFocus, stripLive, trackNeeds, lookAt, blinks, lineUp, homeSlots, SLOT, tripFor, leaveTrip, stillSliding, tripNext, tripMs, pose, walksIn, nearerEdge } from "./reactions.js";
+import { statusChanges, withFocus, stripLive, trackNeeds, lookAt, blinks, lineUp, homeSlots, SLOT, tripFor, leaveTrip, stillSliding, tripNext, tripMs, pose, walksIn, nearerEdge, homeTrip, TRIP_SPEED } from "./reactions.js";
 
 const ART = "mods/pasture/art";
 const SKY_ART = `${ART}/sky`;
@@ -47,12 +51,14 @@ const Z = 7 * PX;             // the big "z", 7x7 art
 const Z_SMALL = 6 * PX;       // the small "z", 6x6 art
 const BUBBLE_X = 15 * PX;     // bubbles start at the creature's last column, so its tail touches the head without covering it
 const BOX_W = BUBBLE_X + BUBBLE;
-const BOX_H = 42;             // a 44 px block less its border
+const BOX_H = 42;             // a creature's box, on the strip's bottom edge; the strip (a 58 px block less its border, 54 px) keeps 12 px above it for the focus pointer at the top of a hop
 const BODY_Y = BOX_H - BODY - 1;
+const POINTER = [6, 4, 2];    // the focus pointer's rows, widest first, in art px: a downward triangle centred over the body, in a 1-art-px outline
+const POINTER_Y = -(POINTER.length + 2) * PX; // its fill's top from the body's top: two art rows between the fill and row 0 (the tallest heads' top row), one of them clear of the outline too
 const CHIP_W = 44;            // room kept for the "+N" chip
-const JOIN_SPEED = 28;        // px per second while stepping onto its walk
 const STEP_MS = 560;          // one full trot cycle (two frames)
 const PROBE_PAD = 1;          // keeps a walk probe wider than nothing
+const HALF_TEXT = [" ", " \n "]; // the half probe's two frames: one line, two lines
 const SPARK_W = 20 * PX;      // the finish sparkle, 20x12 art
 const SPARK_H = 12 * PX;
 const SPARK_X = Math.round((BODY - SPARK_W) / 2);  // centred on the body
@@ -132,6 +138,7 @@ function agentName(a) {
   return a.pane_name || a.title || a.program?.name || a.app || a.address;
 }
 
+const linear = (ms) => ({ duration: ms, easing: "linear" });
 const sprite = (file, w, h) => image(`${ART}/${file}.svg`).absolute().w(w).h(h);
 const skySprite = (file, w, h) => image(`${SKY_ART}/${file}.svg`).absolute().w(w).h(h);
 const zoom = () => Number(settings()?.zoom) || 1;
@@ -143,9 +150,9 @@ export default class Pasture extends View {
     this.prev = new Map();   // address -> last status seen
     this.airs = new Map();   // frames for a creature's hops, by their slots (see hopFrames)
     this.species = this.savedPairs("species", (s) => SPECIES.includes(s));
-    this.rests = this.savedPairs("rests", (f) => Number.isFinite(f) && f >= 0 && f <= 1); // address -> where its creature last stopped, 0..1 along its lane
     this.walks = new Map();  // address -> the walk its creature is on (see walkFor)
-    this.still = new Set();  // addresses whose creature has just stopped: drawn there at once
+    this.walkN = 0;          // the last walk's number, so each walk's probes have their own ids
+    this.still = new Set();  // addresses set down at once this render: a walk ended or started over, or it came back while leaving
     this.placed = new Set(); // addresses whose creature was on screen last render
     this.minutes = this.clockMinutes();
     this.clock = null;
@@ -162,10 +169,12 @@ export default class Pasture extends View {
     this.needs = new Map();  // address -> { at, seen } while its agent needs you (reactions.js trackNeeds)
     this.trips = new Map();  // address -> the trip its creature is on: walk-in, to the line-up or back (see creature)
     this.tripN = 0;          // the last trip's number, so each trip's probes have their own ids
-    this.leaving = new Map(); // address -> { trip, species, status, x, slotW, left }: creatures walking off after their agent ended
-    this.spots = new Map();  // address -> { x, slotW, left }: its slot and lane left last render (what a leaver starts from)
+    this.leaving = new Map(); // address -> { trip, species, status, left }: creatures walking off after their agent ended
+    this.spots = new Map();  // address -> its lane's left last render (where a leaver starts from)
     this.born = Date.now();
     if (checking()) return;
+    // Resting spots saved by earlier versions; creatures now rest at their own spot.
+    localStorage.removeItem("rests");
     // Notifications (meadow-toast) and the Agents list (meadow-sidebar) show an agent's creature;
     // they read the species from here.
     setShared("pasture.species", Object.fromEntries(this.species));
@@ -265,16 +274,6 @@ export default class Pasture extends View {
   }
 
   /**
-   * Remembers each agent's last status and says what changed (reactions.js
-   * `statusChanges`); an agent that has gone is forgotten with its resting spot.
-   */
-  track(list) {
-    const changes = statusChanges(this.prev, list);
-    for (const address of changes.gone.keys()) this.rests.delete(address);
-    return changes;
-  }
-
-  /**
    * Greetings, cheers and finish jumps: a newcomer's awake neighbours each hop
    * once, a finisher jumps once and its awake neighbours, when it is done, each
    * do a small skip (hops.js `queueCheers`). They wait in `this.cheers` until
@@ -363,7 +362,7 @@ export default class Pasture extends View {
     // You are in an agent's pane only when Herdr's focused() names it:
     // AgentInfo.focused is true for each tab's own focused pane, shown or not.
     const list = withFocus(agents(), focused());
-    const { arrived, turned, finished, gone } = this.track(list);
+    const { arrived, turned, finished, gone } = statusChanges(this.prev, list);
     trackNeeds(this.needs, list, Date.now());
     this.assignSpecies(list);
 
@@ -400,13 +399,21 @@ export default class Pasture extends View {
     const strip = { measured, drawn, wasReady, placed: this.placed.size, now: Date.now(), born: this.born };
     const live = stripLive(strip);
     // An ended agent's creature on screen waves and walks off (see leavers); one that comes back while leaving stays.
+    const now = Date.now();
     for (const [id, status] of gone) {
+      const walk = this.walks.get(id);
+      // A walker stops where it is (walk.js walkAt); any other creature starts from where its lane was heading.
+      const left = walk ? walkAt(walk, now, this.spots.get(id)) : this.spots.get(id);
+      if (walk) {
+        this.walks.delete(id);
+        this.still.add(id);
+      }
       if (live && this.placed.has(id)) {
         this.leaving.set(id, {
-          trip: leaveTrip(this.trips.get(id), ++this.tripN, Date.now()),
+          trip: leaveTrip(this.trips.get(id), ++this.tripN, now),
           species: this.species.get(id) ?? SPECIES[hash(id) % SPECIES.length],
           status,
-          ...this.spots.get(id),
+          left,
         });
       }
       this.trips.delete(id);
@@ -438,15 +445,15 @@ export default class Pasture extends View {
           cx.notify();
         }
       })
-      .child(this.sky(width, phase, kind))
+      .child(this.sky(width, this.height, phase, kind))
       .child(this.clouds(width, phase, kind))
       .when(kind !== null, (el) => el.child(this.weatherLayer(width, kind)))
       .child(this.ground(width))
       .when(measured, (el) => {
-        const { home, forward } = shown.length
-          ? this.creatures(shown, usable, top, spaceNames, cx, !wasReady, arrived, strip)
-          : { home: [this.empty(width, top)], forward: [] };
-        return el.children([...home, ...this.leavers(top, cx), ...forward]).when(hidden.length > 0, (el) => el.child(this.chip(hidden, t, top)));
+        const { home, focusedEls, forward } = shown.length
+          ? this.creatures(shown, usable, top, spaceNames, cx, !wasReady, arrived, strip, t.accent, t.background)
+          : { home: [this.empty(width, top)], focusedEls: [], forward: [] };
+        return el.children([...home, ...focusedEls, ...this.leavers(top, cx), ...forward]).when(hidden.length > 0, (el) => el.child(this.chip(hidden, t, top)));
       })
       .when(this.cheers.length > 0, (el) => el.child(this.roundProbe()))
       .when(drawn && blinks(this.needs), (el) =>
@@ -458,14 +465,17 @@ export default class Pasture extends View {
   }
 
   /**
-   * The creatures on screen, as `home` (drawn first) and `forward` (the
-   * line-up, drawn above the others and above leavers), sharing `usable` px;
+   * The creatures on screen, as `home` (the others, drawn first), `focusedEls`
+   * (the creature whose pane you are in, with its focus pointer, drawn above
+   * them) and `forward` (the line-up, drawn above everything, leavers
+   * included; leavers are drawn between `focusedEls` and it), sharing `usable` px;
    * a walk or a trip is forgotten once its creature is off screen and not
    * leaving. Creatures that need you and have not been looked at go to the
    * line-up at the left end (reactions.js `lineUp`), and while anyone waits
    * there every creature's home slot starts after the line (reactions.js
-   * `homeSlots`): the others slide over as when an agent joins or leaves,
-   * walkers keep walking in their new lanes. One that comes on screen, or a
+   * `homeSlots`): the others slide over as when an agent joins or leaves;
+   * walkers roam the range right of the line (walk.js `roamRange`), and when
+   * it changes, each steps onto its new walk from where it is. One that comes on screen, or a
    * strip that only now shows (`snap`), puts it there at once, and one no
    * longer in line simply stands at home (reactions.js `tripFor`). No trip is
    * kept while the strip is not drawn. A new agent's creature (`arrived`)
@@ -473,29 +483,39 @@ export default class Pasture extends View {
    * reactions.js `walksIn` says so for `strip`; one whose agent came back
    * while it was leaving stays where it is.
    */
-  creatures(shown, usable, top, spaceNames, cx, snap, arrived, strip) {
+  creatures(shown, usable, top, spaceNames, cx, snap, arrived, strip, accent, outline) {
     const placed = new Set(shown.map((a) => a.address));
     const line = lineUp(this.needs, placed);
     const { start, slot } = homeSlots(usable, shown.length, line.length, BOX_W);
+    const range = roamRange(start, usable, BOX_W);
+    const now = Date.now();
     const rungs = walkRungs(shown.map((a) => a.address), this.rungs);
     const hops = hopSlots(shown.map((a) => ({ id: a.address, status: a.status })));
     const airs = new Map();
     const home = [];
+    const focusedEls = [];
     const forward = [];
     shown.forEach((a, i) => {
       const id = a.address;
       const fresh = !this.placed.has(id);
       const k = line.indexOf(id);
       const x = Math.round(start + i * slot);
+      const spot = ownSpot(id, x, slot, BOX_W);
       let trip = null;
       // `still` here: it came back while leaving (see render), so it stays put.
       if (arrived.has(id) && fresh && !this.still.has(id) && walksIn(strip, a.since)) {
-        const { rest } = this.spotOf(id, x, slot);
-        trip = { side: k >= 0 ? "forward" : "home", stage: "set", via: nearerEdge(rest, BOX_W, this.width), n: ++this.tripN };
+        trip = { side: k >= 0 ? "forward" : "home", stage: "set", via: nearerEdge(spot, BOX_W, this.width), n: ++this.tripN };
       } else if (strip.drawn) {
         const old = this.trips.get(id) ?? null;
         trip = tripFor(old, k >= 0, this.tripN + 1, fresh || snap);
         if (trip && trip !== old) this.tripN++;
+      }
+      // A working creature with no trip roams the range; one whose walk ends sets off from where it stopped.
+      const swing = a.status === "working" && !trip && range.len >= 4 ? walkSwing(id, range.x, range.len, rungs.get(id)) : null;
+      const there = this.walkFor(id, swing, spot, fresh, now);
+      if (there !== null) {
+        if (trip) trip.via = there;
+        else if (strip.drawn && !snap && Math.abs(there - spot) >= 1) trip = homeTrip(there, ++this.tripN);
       }
       if (trip) this.trips.set(id, trip);
       else this.trips.delete(id);
@@ -505,33 +525,33 @@ export default class Pasture extends View {
         ...this.cheers.filter((c) => c.id === id && c.round !== null).map((c) => ({ slot: cheerSlot(c.round), arc: c.arc })),
       ].sort((p, q) => p.slot - q.slot);
       const el = this.creature(a, {
-        x,
-        slotW: slot,
+        spot,
         top,
         spaceNames,
-        fresh,
-        rung: rungs.get(id),
         frames: this.hopFrames(events, airs),
         trip,
         lineX: k >= 0 ? k * SLOT : null,
         snap,
+        accent,
+        outline,
         cx,
       });
       if (trip?.side === "forward") forward[k] = el;
+      else if (a.focused) focusedEls.push(el);
       else home.push(el);
     });
-    for (const map of [this.walks, this.still]) for (const address of [...map.keys()]) if (!placed.has(address) && !this.leaving.has(address)) map.delete(address);
-    for (const map of [this.trips, this.spots]) for (const address of [...map.keys()]) if (!placed.has(address)) map.delete(address);
+    for (const address of [...this.still]) if (!placed.has(address) && !this.leaving.has(address)) this.still.delete(address);
+    for (const map of [this.walks, this.trips, this.spots]) for (const address of [...map.keys()]) if (!placed.has(address)) map.delete(address);
     this.placed = placed;
     this.rungs = rungs;
     this.airs = airs;
-    return { home, forward: forward.filter(Boolean) };
+    return { home, focusedEls, forward: forward.filter(Boolean) };
   }
 
   /** The creatures walking off after their agent ended, from where they last stood (see creature). */
   leavers(top, cx) {
     return [...this.leaving].map(([id, rec]) =>
-      this.creature({ address: id, status: rec.status }, { x: rec.x, slotW: rec.slotW, top, fresh: false, frames: null, trip: rec.trip, leaving: rec, cx }),
+      this.creature({ address: id, status: rec.status }, { spot: rec.left, top, frames: null, trip: rec.trip, leaving: rec, cx }),
     );
   }
 
@@ -545,79 +565,180 @@ export default class Pasture extends View {
   }
 
   /**
-   * The walk an agent's creature is on, moved on for this render. A native
-   * loop follows one clock shared by every loop, not the moment it was added,
-   * and nothing reads where it has got to. So a hidden probe loops its width
-   * the same way and reports it: at the start, to step the creature from where
-   * it stands onto the moving loop; at the stop, to leave it where it is. A
-   * transition only eases changes made after it is set, so the offset back to
-   * where the creature stood is put in place first, then given its slide.
-   *   measure  standing still, probing where the loop is
-   *   snap     looping, held back by that offset, set at once
-   *   hold     looping, held back, the offset's slide now set
-   *   walk     looping, the offset sliding to nothing
-   *   stop     still looping, probing where it has got to (`before`: the stage it left)
-   * The loop's shape (its stretch of the lane, its pace, its way round) comes from `walk.js`.
+   * Moves `id`'s walk on for this render, `swing` ({ from, to, period }, walk.js
+   * `walkSwing`) the loop it should be on (null: none). Returns where it stands
+   * if its walk ended this render, else null. A walker is on one native loop
+   * on its lane, in stages:
+   *   measure  standing where it set off, the phase probes in
+   *   set      still there, the step-on's pace set; a probe reports it laid out
+   *   go       walking (linear, about JOIN_SPEED, never over TRIP_SPEED; a move rendered later than that is planned again, see walkLane)
+   *            to where the loop will be when it gets there
+   *   walk     on the loop
+   * A loop has no phase of its own and nothing reads where it is, so its phase
+   * is read once (phaseProbes) and its place computed from then on (walk.js
+   * `swingAt`). The creature walks to the loop rather than sliding an offset
+   * over it, which would make its place the sum of two moving elements. Any
+   * change of `{ from, to, period }` (the range or the rung) or a stop ends the
+   * walk where it stands (walk.js `walkAt`).
    */
-  walkFor(id, walking, x, lane, rest, rung, fresh) {
-    let walk = this.walks.get(id);
-    if (!walking) {
-      if (walk?.stage === "measure") this.walks.delete(id);
-      else if (walk && walk.stage !== "stop") {
-        walk.before = walk.stage;
-        walk.stage = "stop";
-      }
-      return this.walks.get(id);
-    }
-    if (!walk) {
-      // A creature that only now comes on screen has nowhere to step from.
-      walk = { stage: fresh ? "walk" : "measure", rest, offset: 0 };
-      this.walks.set(id, walk);
-    } else if (walk.stage === "stop") {
-      walk.stage = walk.before;
-    }
-    ({ from: walk.from, to: walk.to, period: walk.period } = walkSwing(id, x, lane, rung));
-    walk.x = x;
-    walk.lane = lane;
-    return walk;
-  }
-
-  /** The probe's report: where `id`'s walk loop is now. */
-  probed(id, at, cx) {
+  walkFor(id, swing, spot, fresh, now) {
     const walk = this.walks.get(id);
-    // Reports from a frame drawn before the last change are stale.
-    if (!walk || walk.shown !== walk.stage) return;
-    if (walk.stage === "measure") {
-      walk.offset = walk.rest - at;
-      walk.join = Math.max(200, Math.round((Math.abs(walk.offset) / JOIN_SPEED) * 1000));
-      walk.stage = "snap";
-    } else if (walk.stage === "snap") {
-      walk.stage = "hold";
-    } else if (walk.stage === "hold") {
-      walk.joinAt = Date.now();
-      walk.stage = "walk";
-    } else if (walk.stage === "stop") {
-      // The part of the offset not yet slid away (the slide is linear) stays in the resting spot.
-      const slid = walk.before === "walk" && walk.joinAt ? Math.min(1, (Date.now() - walk.joinAt) / walk.join) : 0;
-      const there = at + walk.offset * (1 - slid);
-      const leaving = this.leaving.get(id);
-      if (leaving) {
-        // A leaver waves and walks off from here; its agent is gone, so nothing is saved.
-        leaving.left = Math.round(Math.min(walk.x + walk.lane, Math.max(walk.x, there)));
-      } else {
-        this.rests.set(id, walk.lane ? Math.min(1, Math.max(0, (there - walk.x) / walk.lane)) : 0);
-        localStorage.setItem("rests", JSON.stringify([...this.rests].filter(([address]) => this.prev.has(address))));
-      }
+    if (walk && swing && walk.from === swing.from && walk.to === swing.to && walk.period === swing.period) return null;
+    let there = null;
+    if (walk) {
+      there = walkAt(walk, now, spot);
       this.walks.delete(id);
       this.still.add(id);
-    } else {
-      return;
     }
+    if (!swing) return there;
+    const stand = there ?? spot;
+    // A creature that only now comes on screen appears walking; any other steps on from where it stands.
+    this.walks.set(id, { ...swing, n: ++this.walkN, stage: fresh ? "walk" : "measure", start: stand, target: stand, shift: null, sets: 0 });
+    return null;
+  }
+
+  /**
+   * Plans `walk`'s step-on from where it set off, decided at `now`: its
+   * duration (walk.js `meet`, the move rendered STEP_LEAD later), and a new set
+   * stage with its own probe (`sets`, see walkProbe).
+   */
+  stepOn(walk, now) {
+    const t0 = now + STEP_LEAD;
+    walk.ms = Math.round(meet(walk, walk.shift, walk.start, t0, JOIN_SPEED).at - t0);
+    walk.stage = "set";
+    walk.sets++;
+  }
+
+  /**
+   * A phase probe's report for `walk`: `kind` "tri" or "half" (see phaseProbes).
+   * Once both are in, the loop's clock is known; a walk still measuring gets
+   * its step-on's duration (walk.js `meet`) and moves to `set`.
+   */
+  phased(id, walk, kind, value, cx) {
+    if (this.walks.get(id) !== walk || walk.shift !== null) return; // stale or already known
+    walk[kind] = value;
+    if (kind === "tri") walk.triAt = Date.now();
+    if (walk.tri === undefined || walk.half === undefined) return;
+    walk.shift = clockShift(walk.tri, walk.half, walk.period, walk.triAt);
+    if (walk.stage === "measure") this.stepOn(walk, Date.now());
     cx.notify();
   }
 
+  /**
+   * Two invisible elements, new for each walk, that read its loop's phase: a
+   * width looping linearly on the walk's period, PROBE_PAD wider (a loop
+   * starting at 0 would lay it out with no width), says how far through its
+   * swing the loop is; text frames show one line in the first half of the
+   * period (going `from` → `to`) and two in the second (coming back). Loops
+   * and frames share one clock (docs/decisions/pasture-walk.md, Traps).
+   */
+  phaseProbes(id, walk) {
+    return [
+      div()
+        .id(`phase-${id}-${walk.n}`)
+        .absolute()
+        .left(0)
+        .top(0)
+        .h(1)
+        .w(PROBE_PAD)
+        .loop("width", { from: PROBE_PAD, to: PROBE_PAD + PHASE_W, period: walk.period, easing: "linear" })
+        .on_size_change((size, cx) => this.phased(id, walk, "tri", Math.min(1, Math.max(0, (size.width / zoom() - PROBE_PAD) / PHASE_W)), cx)),
+      div()
+        .id(`half-${id}-${walk.n}`)
+        .absolute()
+        .left(0)
+        .top(0)
+        .w(1)
+        .text_size(1)
+        .line_height(PX)
+        .frames(HALF_TEXT, walk.period / 2)
+        .on_size_change((size, cx) => this.phased(id, walk, "half", Math.round(size.height / zoom() / PX) > 1 ? 1 : 0, cx)),
+    ];
+  }
+
+  /**
+   * An invisible dot for `walk`'s set stage, new for each plan (`sets`; an
+   * older plan's report is stale) and for whether the render that put it in
+   * was `bare` (see walkLane): once laid out, with the pace set, the lane may
+   * move (go). While the last set render was bare (`walk.bare`) it only asks
+   * for another render, which then carries the pace and a new probe. A bare
+   * one while the strip is not drawn (`this.ready`, set before the creatures
+   * are built) has its own id, so the strip showing lays out a new one that
+   * reports. A report from a bare one on a drawn strip (`bare`) moves `sets`
+   * on, so the probe that follows never reuses an id; a hidden one's does not,
+   * so a hidden strip never cycles through new probes.
+   */
+  walkProbe(id, walk, bare) {
+    const { sets } = walk;
+    const how = !bare ? "paced" : this.ready ? "bare" : "hidden";
+    return div()
+      .id(`walk-${id}-${walk.n}-set-${sets}-${how}`)
+      .absolute()
+      .left(0)
+      .top(0)
+      .w(1)
+      .h(1)
+      .on_size_change((_, cx) => {
+        if (this.walks.get(id) !== walk || walk.stage !== "set" || walk.sets !== sets) return;
+        if (!walk.bare) walk.stage = "go";
+        // A bare report moves the plan on, so the next probe is always new and reports (an id seen before may not).
+        else if (how === "bare") walk.sets++;
+        cx.notify();
+      });
+  }
+
+  /**
+   * Where `id`'s lane stands this render on `walk`, its transition, whether it
+   * loops, and its probes; `bare` when this render sets no transition on the
+   * lane (the strip only now shows, or the creature is set down at once: see
+   * creature):
+   *   measure  where it set off, no transition, the phase probes in
+   *   set      still there, the step-on's pace set (linear, `walk.ms`); its probe in.
+   *            Herdr needs the transition a render before the move, so only a
+   *            set render that carried it lets the walk go: a bare one is
+   *            recorded (`walk.bare`) and its probe only asks for another render
+   *   go       at where the loop will be at `goAt + ms`; a timer then hands it to the loop.
+   *            A move rendered so late (a stalled frame, the strip hidden in
+   *            between) that it would go faster than TRIP_SPEED does not go:
+   *            the step-on is planned again from where it stands, from now,
+   *            and this render is set again, its new pace set before any move;
+   *            so is a first move on a bare render
+   *   walk     on the loop (the phase probes stay in until the phase is known)
+   */
+  walkLane(id, walk, bare, cx) {
+    const probes = walk.shift === null ? this.phaseProbes(id, walk) : [];
+    switch (walk.stage) {
+      case "measure":
+        return { left: walk.start, policy: null, loop: false, probes };
+      case "set":
+        walk.bare = bare;
+        return { left: walk.start, policy: linear(walk.ms), loop: false, probes: [this.walkProbe(id, walk, bare)] };
+      case "go":
+        if (walk.goAt === undefined) {
+          const now = Date.now();
+          const target = stepTarget(walk, walk.shift, walk.start, walk.ms, now, TRIP_SPEED);
+          // A first move with no transition this render (bare) would jump: plan again, as for a late one.
+          if (bare || target === null) {
+            this.stepOn(walk, now);
+            return this.walkLane(id, walk, bare, cx);
+          }
+          // Heading for where the loop will be when it gets there: a timer then hands it to the loop.
+          walk.goAt = now;
+          walk.target = target;
+          cx.timer.after(walk.ms, (cx) => {
+            if (this.walks.get(id) !== walk || walk.stage !== "go") return;
+            walk.stage = "walk";
+            cx.notify();
+          });
+        }
+        return { left: walk.target, policy: linear(walk.ms), loop: false, probes: [] };
+      default:
+        return { left: walk.target, policy: null, loop: true, probes };
+    }
+  }
+
   /** The time of day: a tinted gradient, the sun or the moon on its arc, stars at night. */
-  sky(width, phase, kind) {
+  sky(width, height, phase, kind) {
     const grey = kind !== null && kind !== "clear";
     const [from, to] = (grey ? GREY_SKY : SKY)[phase];
     const layer = div()
@@ -630,7 +751,8 @@ export default class Pasture extends View {
     const veiled = !grey ? 1 : kind === "overcast" || kind === "fog" ? 0.4 : 0.2;
     const arc = (f, size) => ({
       left: Math.round(f * (width - size)),
-      top: Math.round(24 - 20 * Math.sin(Math.PI * f)),
+      // Lowest 18 px above the bottom (the 9x9 sun sits on it), highest 4 px under the top (24 - 20 sin on a 42 px strip, as before).
+      top: Math.round(height - 18 - (height - 22) * Math.sin(Math.PI * f)),
     });
     const sun = through(this.minutes, SUN);
     if (sun !== null) {
@@ -723,7 +845,9 @@ export default class Pasture extends View {
    * again, so the sheet of drops is moved by native text frames instead: a
    * spacer above it grows one `step`-high line per frame. The sheet repeats
    * every `CYCLE` px, so jumping back to the first frame looks like one more
-   * step down.
+   * step down. The sheet is three cycles tall, so every frame reaches the
+   * bottom of the 54 px strip (with two, its bottom rows were bare for a
+   * frame or two each cycle).
    */
   falling(id, width, { gap, art, w, h, small, step, ms, opacity }) {
     const CYCLE = 48;
@@ -735,7 +859,7 @@ export default class Pasture extends View {
       const tiny = small && r & 2;
       const dw = (tiny ? 1 : w) * PX;
       const dh = (tiny ? 1 : h) * PX;
-      for (const shift of [0, CYCLE]) drops.push(skySprite(tiny ? small : art, dw, dh).left(x).top(y + shift));
+      for (const shift of [0, CYCLE, 2 * CYCLE]) drops.push(skySprite(tiny ? small : art, dw, dh).left(x).top(y + shift));
     }
     const lines = Array.from({ length: CYCLE / step }, (_, k) => "\n".repeat(k));
     return div()
@@ -747,7 +871,7 @@ export default class Pasture extends View {
       .flex_col()
       .opacity(opacity)
       .child(div().id(`${id}-fall`).text_size(1).line_height(step).frames(lines, ms))
-      .child(div().relative().w_full().h(2 * CYCLE).children(drops));
+      .child(div().relative().w_full().h(3 * CYCLE).children(drops));
   }
 
   /** A soft band of mist across the middle of the strip, breathing slowly, and low clouds. */
@@ -802,27 +926,21 @@ export default class Pasture extends View {
       .children(tufts);
   }
 
-  /** Where `id`'s creature lives in a slot `slotW` wide starting at `x`: its `lane` (how far it may walk) and its resting spot `rest`. */
-  spotOf(id, x, slotW) {
-    const lane = Math.max(0, Math.floor(slotW - BOX_W - 4));
-    const rest = x + (this.rests.has(id) ? lane * this.rests.get(id) : Math.floor((lane * ((hash(id) >>> 8) % 100)) / 100));
-    return { lane, rest };
-  }
-
   /**
-   * One agent's creature, in a slot `slotW` wide starting at `x`; `fresh` if
-   * it was not on screen last render; `rung` its walk's rung; `frames` its
+   * One agent's creature, resting at `spot` (its own spot in its home slot,
+   * walk.js `ownSpot`); `frames` its
    * hops, if any; `trip` the trip it is on (or null) and `lineX` its place in
    * the line-up (or null); `snap` when the strip only now shows, so nothing
-   * slides; `cx` for a trip's timer. `leaving` is a leaver's record (see
-   * render): it starts from where it last stood, heads for the nearer edge,
-   * and has no click, tooltip, marks or sparkle.
+   * slides; `accent` and `outline` the colours of the focus pointer and its
+   * outline; `cx` for a walk's or a trip's timer.
+   * `leaving` is a leaver's record (see render): it starts from where it last
+   * stood, heads for the nearer edge, and has no click, tooltip, marks,
+   * focus pointer or sparkle.
    */
-  creature(a, { x, slotW, top, spaceNames, fresh, rung, frames, trip, lineX, snap, leaving, cx }) {
+  creature(a, { spot, top, spaceNames, frames, trip, lineX, snap, leaving, accent, outline, cx }) {
     const id = a.address;
     const species = leaving?.species ?? this.species.get(id) ?? SPECIES[hash(id) % SPECIES.length];
-    const { lane, rest } = leaving ? { lane: 0, rest: leaving.left } : this.spotOf(id, x, slotW);
-    const walk = this.walkFor(id, !leaving && a.status === "working" && lane >= 4 && !trip, x, lane, rest, rung, fresh);
+    const walk = leaving ? undefined : this.walks.get(id);
 
     let box = div().id(`creature-${id}`).relative().w(BOX_W).h(BOX_H);
     if (!leaving) {
@@ -833,44 +951,35 @@ export default class Pasture extends View {
         .tooltip(label)
         .accessibility_label(label)
         .on_click((_, cx) => {
+          // A click on overlapping creatures stops at the top one (front to back).
+          cx.stop_propagation();
           lookAt(this.needs, id);
           run("agent.focus", { terminal: id });
           cx.notify();
         })
         .when(this.sparkles.has(id), (el) => el.child(sprite(`sparkle-${this.sparkles.get(id).frame}`, SPARK_W, SPARK_H).left(SPARK_X).top(SPARK_Y)));
     }
-    box = box.child(this.bodyColumn(id, pose(a.status, trip), species, frames)).children(leaving ? [] : this.marks(a.status, id, trip));
+    box = box.child(this.bodyColumn(id, pose(a.status, trip), species, frames, a.focused ? { accent, outline } : null)).children(leaving ? [] : this.marks(a.status, id, trip));
 
-    // A working creature wanders its lane on a native loop. It sets off from
-    // where it stands, stepping onto the loop, and stops where it is: there it
-    // sits (hopping now and then when done or needing you), stands or sleeps
-    // until it walks again. Otherwise, as the lane moves, it slides to the
-    // same place along it.
+    // A working creature roams the range on one native loop on its lane (see
+    // walkFor). It steps on by walking (linear, about JOIN_SPEED, never over
+    // TRIP_SPEED) to where its loop will be, then the loop takes over; when it
+    // stops it is set down where it is and walks home on a trip (or to the
+    // line-up, or off the strip). Otherwise, as the strip changes, it slides
+    // to its own spot.
     //
-    // A trip (walk-in, to the line-up or back) is one native `left`
-    // transition on the lane, linear at the trip's pace (see tripLane). As
-    // with the walk's hold stage, the transition is set a render before the
-    // value moves: a probe reports each of those renders laid out, then the
-    // lane is given its target, and a timer says when it should be there. No
-    // walk runs on a trip (a walker stops first), so the lane is the only
-    // thing moving sideways. A walk-in starts at an edge; a leaver stops if
-    // walking, or lets its old trip end, waves, then walks off the edge
-    // nearer to where it stood.
-    const still = this.still.delete(id);
-    const go = this.tripLane(id, trip, rest, leaving ? nearerEdge(leaving.left, BOX_W, this.width) : lineX ?? rest, cx);
-    if (!leaving) this.spots.set(id, { x, slotW, left: go.left });
-    const stage = walk?.stage === "stop" ? walk.before : walk?.stage;
-    const step = div()
-      .id(`step-${id}`)
-      .absolute()
-      .left(stage === "snap" || stage === "hold" ? walk.offset : 0)
-      .top(0)
-      .w(BOX_W)
-      .h(BOX_H)
-      .when(!still && stage !== "snap", (el) => el.transition("left", { duration: walk?.join ?? 200, easing: "linear" }))
-      .child(box);
-    if (walk) walk.shown = walk.stage;
-    const looping = walk && walk.stage !== "measure";
+    // A trip (walk-in, to the line-up or back, or home from a walk) is one
+    // native `left` transition on the lane, linear at the trip's pace (see
+    // tripLane). The transition is set a render before the value moves: a
+    // probe reports each of those renders laid out, then the lane is given
+    // its target, and a timer says when it should be there. No walk runs on a
+    // trip (a walker stops first). A walk-in starts at an edge; a leaver stops
+    // if walking, or lets its old trip end, waves, then walks off the edge
+    // nearer to where it stood. The lane is the only thing that moves sideways.
+    // Set down at once (`still`) or on a strip that only now shows (`snap`), the lane gets no transition.
+    const bare = this.still.delete(id) || snap;
+    const go = walk ? this.walkLane(id, walk, bare, cx) : this.tripLane(id, trip, spot, leaving ? nearerEdge(leaving.left, BOX_W, this.width) : lineX ?? spot, cx);
+    if (!leaving) this.spots.set(id, go.left);
     return div()
       .id(`lane-${id}`)
       .absolute()
@@ -878,35 +987,34 @@ export default class Pasture extends View {
       .left(go.left)
       .w(BOX_W)
       .h(BOX_H)
-      .when(looping, (el) => el.loop("left", { from: walk.from, to: walk.to, period: walk.period, easing: WALK_EASING }))
-      .when(!still && !snap, (el) => el.transition("left", go.policy))
-      .child(step)
-      .when(walk && walk.stage !== "walk", (el) => el.child(this.probe(id, walk)))
+      .when(go.loop, (el) => el.loop("left", { from: walk.from, to: walk.to, period: walk.period, easing: WALK_EASING }))
+      .when(!bare && go.policy, (el) => el.transition("left", go.policy))
+      .child(box)
+      .children(go.probes ?? [])
       .when(go.probe, (el) => el.child(this.tripProbe(id, trip)));
   }
 
   /**
    * Where `id`'s lane stands this render, the transition it is given, and
    * whether the trip's probe goes in, for `trip` heading to `target`:
-   *   none   at its resting spot, sliding there when the strip changes
-   *   wait   where the last trip was heading (or home), the new pace set; probed once no walk is stopping
+   *   none   at its own spot, sliding there when the strip changes
+   *   wait   where the last trip was heading (or home), the new pace set; its probe in
    *          (a leaver's report waits for its old trip's end, see advance)
    *   wave   a leaver, still there, waving until its timer (see advance)
-   *   set    still there (a walk-in: at its edge), the pace for the way to `target` set; probed
+   *   set    still there (a walk-in: at its edge), the pace for the way to `target` set; its probe in
    *   go     at `target`; a new target restarts the slide, and its timer
    *   there  at its place in line, moving up one place at a time
    */
-  tripLane(id, trip, rest, target, cx) {
-    const linear = (ms) => ({ duration: ms, easing: "linear" });
+  tripLane(id, trip, spot, target, cx) {
     switch (trip?.stage) {
       case "wait":
-        trip.from = trip.via ?? rest;
-        return { left: trip.from, policy: trip.ms ? linear(trip.ms) : LANE_EASE, probe: !this.walks.has(id) };
+        trip.from = trip.via ?? spot;
+        return { left: trip.from, policy: trip.ms ? linear(trip.ms) : LANE_EASE, probe: true };
       case "wave":
-        trip.from = trip.via ?? rest;
+        trip.from = trip.via ?? spot;
         return { left: trip.from, policy: trip.ms ? linear(trip.ms) : LANE_EASE, probe: false };
       case "set":
-        trip.from = trip.via ?? rest;
+        trip.from = trip.via ?? spot;
         trip.ms = tripMs(trip.from, target);
         return { left: trip.from, policy: linear(trip.ms), probe: true };
       case "go":
@@ -921,7 +1029,7 @@ export default class Pasture extends View {
         trip.to = target;
         return { left: target, policy: linear(SHUFFLE_MS), probe: false };
       default:
-        return { left: rest, policy: LANE_EASE, probe: false };
+        return { left: spot, policy: LANE_EASE, probe: false };
     }
   }
 
@@ -968,27 +1076,6 @@ export default class Pasture extends View {
     this.setTrip(id, next);
     if (next?.stage === "wave") cx.timer.after(OUT_WAVE_MS, (cx) => this.advance(id, next, "waved", cx));
     cx.notify();
-  }
-
-  /**
-   * An invisible line, new for each stage of `walk`, so it reports as soon as
-   * it is first laid out (a loop's width can sit still for a second at either
-   * end). While measuring or stopping, its width loops as the walk does, PROBE_PAD
-   * wider (a loop starting at 0 would lay it out with no width), so the report
-   * says where the walk has got to.
-   */
-  probe(id, walk) {
-    const probe = div()
-      .id(`probe-${id}-${walk.stage}`)
-      .absolute()
-      .left(0)
-      .top(0)
-      .h(1)
-      .on_size_change((size, cx) => this.probed(id, size.width / zoom() - PROBE_PAD, cx));
-    if (walk.stage !== "measure" && walk.stage !== "stop") return probe.w(1);
-    return probe
-      .w(walk.from + PROBE_PAD)
-      .loop("width", { from: walk.from + PROBE_PAD, to: walk.to + PROBE_PAD, period: walk.period, easing: WALK_EASING });
   }
 
   /**
@@ -1045,7 +1132,7 @@ export default class Pasture extends View {
   /**
    * What shows beside the body for one state, in the BOX_W x BOX_H box: a
    * bubble, or the "z"s. It never hops. The "!" shows on any trip; a sleeper
-   * walking (on a trip, in set or go) has no "z".
+   * walking (on a trip in set or go, or walking home) has no "z".
    */
   marks(status, id, trip) {
     const bubble = (kind) => sprite(`bubble-${kind}`, BUBBLE, BUBBLE).left(BUBBLE_X).top(0);
@@ -1058,17 +1145,18 @@ export default class Pasture extends View {
       case "done":
         return [bubble("check")];
       default:
-        return trip?.stage === "set" || trip?.stage === "go" ? [] : this.snore(id);
+        return pose(status, trip) === "walk" ? [] : this.snore(id);
     }
   }
 
   /**
    * The body standing on a spacer of blank lines, at BODY_Y when on the
    * ground. A hop is native frames that shorten the spacer (hops.js), so only
-   * the body leaves the ground: a bubble touches the strip's top and would be
-   * cut off. Every creature has the spacer, hopping or not.
+   * the body leaves the ground, with the focus pointer (`pointer`, its
+   * `{ accent, outline }` colours, or null) above it; bubbles and `z`s stay put by the head. Every
+   * creature has the spacer, hopping or not.
    */
-  bodyColumn(id, look, species, frames) {
+  bodyColumn(id, look, species, frames, pointer) {
     const spacer = div().id(`jump-${id}`).w(BODY).text_size(1).line_height(PX);
     return div()
       .id(`air-${id}`)
@@ -1079,7 +1167,7 @@ export default class Pasture extends View {
       .flex()
       .flex_col()
       .child(frames ? spacer.frames(frames, FRAME_MS) : spacer.child(AIR_TEXT[0]))
-      .child(div().relative().w(BODY).h(BODY).children(this.bodies(look, species, id)));
+      .child(div().relative().w(BODY).h(BODY).children(this.bodies(look, species, id)).when(pointer !== null, (el) => el.child(this.focusPointer(pointer.accent, pointer.outline))));
   }
 
   snore(id) {
@@ -1087,6 +1175,29 @@ export default class Pasture extends View {
       sprite("z", Z, Z).id(`z1-${id}`).left(BUBBLE_X).top(10).loop("top", { from: 12, to: 8, period: 2600 }).opacity(0.9),
       sprite("z-small", Z_SMALL, Z_SMALL).id(`z2-${id}`).left(BUBBLE_X + Z).top(1).loop("top", { from: 0, to: 3, period: 2600 }).loop("opacity", { from: 0.3, to: 0.8, period: 2600 }),
     ];
+  }
+
+  /**
+   * The "you are here" pointer: a downward triangle (POINTER) in `accent`,
+   * centred over the body, inside a 1-art-px outline in `outline` (the theme
+   * background) so brightness, not hue, sets it apart from clouds and sky. Its
+   * fill is two art rows above the tallest heads, the outline one; in the
+   * body's box so it hops with the body. At the top of a hop its outline is on
+   * the 54 px strip's row 1. The wrapper starts one art row above the fill, at
+   * the outline's top.
+   */
+  focusPointer(accent, outline) {
+    const left = (w) => ((BODY / PX - w) / 2) * PX;
+    return div()
+      .absolute()
+      .left(0)
+      .top(POINTER_Y - PX)
+      .w(BODY)
+      .h((POINTER.length + 2) * PX)
+      .children([
+        ...POINTER.map((w, r) => div().absolute().left(left(w) - PX).top(r * PX).w((w + 2) * PX).h(3 * PX).bg(outline)),
+        ...POINTER.map((w, r) => div().absolute().left(left(w)).top((r + 1) * PX).w(w * PX).h(PX).bg(accent)),
+      ]);
   }
 
   /** No agents: one puff dozing in the middle, nothing else. */
