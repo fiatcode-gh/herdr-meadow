@@ -33,8 +33,9 @@ names in `mods/pasture/species.js`; proof: `build.py --check`,
 ## Traps
 
 - The species list lives twice: `SPECIES` in `species.js` (the pick) and
-  `SPECIES` in `sprites.py` (what `build.py` generates). Nothing compares
-  them yet; batch 2 adds that check.
+  `SPECIES` in `sprites.py` (what `build.py` generates). Since batch 2,
+  `scripts/species-check.js` fails when they differ in names or order, so a
+  new species goes into both.
 - The "!" bubble covers a standing creature's top right, as it does Puff's
   horn: Pinch's right claw and Bumble's right wing.
 

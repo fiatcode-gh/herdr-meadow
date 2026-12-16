@@ -3,10 +3,13 @@
 // strip has (agents given one earlier in the same pass count as taken), from all
 // species once every one is taken, and never tied to the agent's address; a
 // species already given is kept. Randomness is injected, so every run here is
-// the same.
+// the same. Also checks that `SPECIES` there and `SPECIES` in
+// `mods/pasture/art-src/sprites.py` (what build.py draws) name the same species
+// in the same order.
 //
 // Run: node scripts/species-check.js   (exit 0 and PASS when every check holds)
 
+import { readFileSync } from "node:fs";
 import { SPECIES, pickSpecies, addSpecies } from "../mods/pasture/species.js";
 
 const failures = [];
@@ -98,6 +101,14 @@ const addresses = (n) => Array.from({ length: n }, (_, i) => `t${i + 1}`);
   const gone = new Map([["t9", SPECIES[3]]]);
   addSpecies(gone, ["t1"], () => 0.5);
   expect("an agent no longer on the strip keeps its species", gone.get("t9"), SPECIES[3]);
+}
+
+// The pick and the art list the same species, in the same order.
+{
+  const sprites = readFileSync(new URL("../mods/pasture/art-src/sprites.py", import.meta.url), "utf8");
+  const block = /^SPECIES = \{\n([\s\S]*?)^\}/m.exec(sprites);
+  const art = block ? [...block[1].matchAll(/^\s*"([^"]+)":/gm)].map((m) => m[1]) : [];
+  expect("species in species.js against sprites.py", SPECIES.join(" "), art.join(" "));
 }
 
 if (failures.length) {

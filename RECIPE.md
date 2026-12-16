@@ -115,7 +115,7 @@ The rest of the look:
   1-art-px outline in the theme background, its fill two rows above the
   tallest heads, one clear row between the outline and the heads) that hops
   with it, and draws above the other
-  creatures, below creatures walking off and the line-up. Fifteen
+  creatures, below creatures walking off and the line-up. Twenty-three
   fictional species, each with one fixed palette from the theme and its own
   outline: Puff (woolly, curly-horned), Capling (mushroom on stilts), Noodle
   (long and low), Wisp (a small ghost), Nook (a house on legs, its window is
@@ -124,7 +124,12 @@ The rest of the look:
   cactus, arms bent up, a flower on top), Wick (a candle in its dish, the
   flame out when it sleeps), Plod (a turtle under a domed shell), Bristle (a
   hedgehog, a dome of quills), Bumble (a striped bee with wings), Cairn (three
-  stacked stones, pebble hands). A new agent's species is
+  stacked stones, pebble hands), Ember (a fox kit, a brush tail curled up its
+  side), Hoot (an owl, ear tufts and a hooked beak), Bolt (a small robot, an
+  antenna and a panel), Ribbit (a squat frog, eyes in bumps on top), Lop (a
+  bunny, one tall ear and one folded), Brew (a teapot on legs, spout and
+  handle), Twinkle (a five-pointed star on little feet), Gill (an axolotl,
+  gill fronds on each side). A new agent's species is
   picked at random from those no agent on the strip has yet (any of them once
   every species is taken), and it keeps that species as long as it keeps its
   address.
@@ -679,7 +684,8 @@ The rest of the look:
   with `Math.random` from the species no agent on the strip has, counting
   those given earlier in the same render, and from all of them once every
   species is taken; a kept species never changes. `scripts/species-check.js`
-  checks it with a seeded random source.
+  checks it with a seeded random source, and checks that `SPECIES` there and
+  in `art-src/sprites.py` name the same species in the same order.
 
 ## Watch out
 
