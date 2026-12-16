@@ -128,7 +128,8 @@ def to_svg(grid):
     )
 
 
-def creature(species, pose):
+def painted(species, pose):
+    """One pose's grid with its face, before the outline."""
     poses = sprites.SPECIES[species]
     if pose == "walk-b" and "walk-b" not in poses:
         rows = mirror(expand_rows(poses["walk-a"], CANVAS))
@@ -140,7 +141,22 @@ def creature(species, pose):
         raise ValueError(f"{species}-{pose}: {len(rows)} rows, want {CANVAS}")
     grid = [list(r) for r in rows]
     paint_face(grid, face)
-    return outline(grid, f"{species}-{pose}")
+    return grid
+
+
+def creature(species, pose):
+    return outline(painted(species, pose), f"{species}-{pose}")
+
+
+FEET_ROW = 14
+
+
+def validate_ground(species, pose):
+    """Every pose stands on the ground: its lowest drawn row is the feet row."""
+    grid = painted(species, pose)
+    lowest = max(y for y, row in enumerate(grid) if any(c != "." for c in row))
+    if lowest != FEET_ROW:
+        raise ValueError(f"{species}-{pose}: lowest drawn row is {lowest}, want {FEET_ROW} (feet on the ground)")
 
 
 def validate_wave(species):
@@ -158,6 +174,7 @@ def texts():
     for species in sprites.SPECIES:
         validate_wave(species)
         for pose in sprites.POSES:
+            validate_ground(species, pose)
             out[ART / f"{species}-{pose}.svg"] = to_svg(creature(species, pose))
     for name, (w, rows) in sprites.EXTRAS.items():
         out[ART / f"{name}.svg"] = to_svg(outline(expand(expand_rows(rows, w), w), name))

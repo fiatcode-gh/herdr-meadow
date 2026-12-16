@@ -1730,7 +1730,7 @@ LOP = {
     "sit": rows(E, E, *LOP_EARS, *LOP_HEAD[:6], "..gWWWWWWWWWgWW.", E),
     # both ears laid back down its sides
     "sleep": rows(
-        E, E, E, E, E, E,
+        E, E, E, E, E, E, E,
         "....WWWWWWWW....",
         "..WWWWWWWWWWWW..",
         ".WpWWWWWWWWWWpW.",
@@ -1739,7 +1739,6 @@ LOP = {
         ".WWWWWWWWWWWgWW.",
         "..gWWWWWWWWWgW..",
         "...gggggggggg...",
-        E,
         E,
     ),
     # the tall ear bends out and back
@@ -2098,7 +2097,7 @@ FACES = {
         "walk-a": {"eyes": ("open", 4, 8), "mouth": ("dot", 12)},
         "stand": {"eyes": ("wide", 4, 8), "mouth": ("o", 12)},
         "sit": {"eyes": ("happy", 4, 10), "mouth": ("smile", 13)},
-        "sleep": {"eyes": ("shut", 4, 10), "mouth": ("dot", 12)},
+        "sleep": {"eyes": ("shut", 4, 11), "mouth": ("dot", 13)},
     },
     "brew": {
         "walk-a": {"eyes": ("open", 4, 6), "mouth": ("dot", 10)},

@@ -106,7 +106,7 @@ const addresses = (n) => Array.from({ length: n }, (_, i) => `t${i + 1}`);
 // The pick and the art list the same species, in the same order.
 {
   const sprites = readFileSync(new URL("../mods/pasture/art-src/sprites.py", import.meta.url), "utf8");
-  const block = /^SPECIES = \{\n([\s\S]*?)^\}/m.exec(sprites);
+  const block = /^SPECIES = \{[^\n]*\n([\s\S]*?)^\}/m.exec(sprites);
   const art = block ? [...block[1].matchAll(/^\s*"([^"]+)":/gm)].map((m) => m[1]) : [];
   expect("species in species.js against sprites.py", SPECIES.join(" "), art.join(" "));
 }

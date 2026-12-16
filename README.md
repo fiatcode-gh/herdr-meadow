@@ -53,7 +53,7 @@ the same with red-green colour blindness.
 | `scripts/files-check.js` | checks the Files panel's tab rules: a preview replaced by the next one and kept by a double-click, no file open twice, at most 8 tabs with the least recently used closing first, closing picks the last tab used, a dragged tab taking the place of the one it is dropped on with nothing but the order changing, the tab menu closing the right tabs and showing the right-clicked one when the shown one closes; each place keeps its tabs and open folders, at most 64 places with the least recently visited dropped, saved places read back with anything unreadable ignored, a folder under a known repository top placed in that repository; the word at the caret or the selection on one line picked for a search (one over several lines refused), definitions recognised in JS/TS, Dart, PHP, Python, Go, Rust and Kotlin (and calls and imports not taken for them), matches grouped by file with definitions first and cut at 200, rg's arguments with and without ignored files, its lines read back and its failures named, and each place's back and forward history with its 50-step limit, and the find box's rules: every match case-insensitive, overlapping ones and non-ASCII text included, the first at or after the caret, stepping with wrap both ways and from the editor's selection, the "N of M" label, and find steps 10 lines or more apart joining the history while nearer ones replace the spot; the tree's change marks and ignored paths read from Git's status, ignored entries not counted toward the 5,000 marks, a folder whose own `.gitignore` is ignored counted as ignored, and which rows dim, checked against real Git (`node scripts/files-check.js`) |
 | `scripts/sidebar-check.js` | checks the space colours: the six presets, hex typed as `#rrggbb` or `#rgb` (with or without `#`, any case) read and anything else refused, old theme colours moved to their preset once and nothing written when nothing changed, new spaces given the least-used preset with custom colours not counted, the custom swatch, and a letter on every preset at 4.5:1 or more; and the Recent rules: one entry per machine, folder and name, newest first, at most 8, a reopened or matching new space taking the saved colour and icon, which pictures stay and which go, and nothing recorded while a machine is not ready (`node scripts/sidebar-check.js`) |
 | `scripts/toast-check.js` | checks which picture a notification gets: an agent's creature in the pose of its state, and that picture exists (`node scripts/toast-check.js`) |
-| `scripts/species-check.js` | checks which species a new creature gets: picked at random, never one another agent on the strip has while one is free, any once all are taken, and a kept species never changing (`node scripts/species-check.js`) |
+| `scripts/species-check.js` | checks which species a new creature gets: picked at random, never one another agent on the strip has while one is free, any once all are taken, and a kept species never changing; and that its `SPECIES` names the same species in the same order as `art-src/sprites.py` (`node scripts/species-check.js`) |
 | `RECIPE.md` | the brief to build Meadow from scratch |
 
 What the mods reach outside Herdr:
@@ -202,7 +202,8 @@ checkout, `install.sh` copies only tracked files, so `git add` a new sprite
 before you install it.
 
 `python3 mods/pasture/art-src/build.py --check` (no Pillow needed) fails when
-a generated SVG is out of date.
+a generated SVG is out of date, or when a creature pose does not reach the
+ground (its lowest drawn row must be row 14).
 
 Meadow's pixel icons and marks are generated from
 `mods/meadow-pixel/art-src/icons.py`:
