@@ -119,8 +119,10 @@ The rest of the look:
   fictional species, each with one fixed palette from the theme: Puff
   (woolly, curly-horned), Capling (mushroom on stilts), Noodle (long and low),
   Wisp (a small ghost), Nook (a house on legs, its window is the face), Sprig
-  (a walking seed), Flap (tiny, big leaf ears). An agent keeps its species as
-  long as it keeps its address.
+  (a walking seed), Flap (tiny, big leaf ears). A new agent's species is
+  picked at random from those no agent on the strip has yet (any of them once
+  every species is taken), and it keeps that species as long as it keeps its
+  address.
 - With no agents: one Puff dozing in the middle at 60% opacity.
 
 ## How it behaves
@@ -668,6 +670,11 @@ The rest of the look:
   after it starts; on an empty one, a walk-in only for an agent whose state
   changed after that start), and as the strip starts or comes back an
   unseen creature appears in its place in line, no walk.
+- Pasture species: `mods/pasture/species.js`. A new agent's species is drawn
+  with `Math.random` from the species no agent on the strip has, counting
+  those given earlier in the same render, and from all of them once every
+  species is taken; a kept species never changes. `scripts/species-check.js`
+  checks it with a seeded random source.
 
 ## Watch out
 
@@ -725,6 +732,7 @@ The rest of the look:
 - `node scripts/pasture-check.js` prints PASS, and
   `python3 mods/pasture/art-src/build.py --check` exits 0.
 - `node scripts/toast-check.js` prints PASS.
+- `node scripts/species-check.js` prints PASS.
 - `node scripts/files-check.js` prints PASS.
 - `node scripts/sidebar-check.js` prints PASS.
 - Closing a space with `ctrl-d` shows its row under Recent

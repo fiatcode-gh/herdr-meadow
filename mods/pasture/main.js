@@ -10,7 +10,8 @@
 //            room for the line
 //   done     sits with a check-mark bubble, hopping now and then
 //   idle     sleeps, eyes closed, with a floating "z"
-// Each agent keeps one species for as long as it keeps its address. Click a
+// A new agent's species is picked at random from those no creature on the
+// strip has yet (species.js), kept while it keeps its address. Click a
 // creature to focus its agent; hover for its name and space. The creature of
 // the pane you are in has a small accent pointer above its head and draws
 // above the others, below creatures walking off and the line-up. A new agent's
@@ -36,13 +37,13 @@
 import { View, div, image, PathBuilder, Background } from "gpui-kit";
 import { agents, focused, spaces, run, theme, settings, checking, layoutOptions, readTextFile, appHome, setShared, window as appWindow } from "herdr";
 import { hash } from "./hash.js";
+import { SPECIES, addSpecies } from "./species.js";
 import { walkRungs, walkSwing, WALK_EASING, JOIN_SPEED, STEP_LEAD, PHASE_W, ownSpot, roamRange, clockShift, meet, stepTarget, walkAt } from "./walk.js";
 import { hopSlots, airFrames, AIR_TEXT, AIR_LINES, FRAME_MS, ROUND_TEXT, ROUND_MS, ROUNDS, TAKE_OFF, cheerSlot, beat, queueCheers, finishesIn } from "./hops.js";
 import { statusChanges, withFocus, stripLive, trackNeeds, lookAt, blinks, lineUp, homeSlots, SLOT, tripFor, leaveTrip, stillSliding, tripNext, tripMs, pose, walksIn, nearerEdge, homeTrip, TRIP_SPEED } from "./reactions.js";
 
 const ART = "mods/pasture/art";
 const SKY_ART = `${ART}/sky`;
-const SPECIES = ["puff", "capling", "noodle", "wisp", "nook", "sprig", "flap"];
 
 const PX = 2;                 // screen px per art pixel
 const BODY = 16 * PX;         // a creature, 16x16 art
@@ -319,29 +320,12 @@ export default class Pasture extends View {
   }
 
   /**
-   * Gives each new agent a species: the one its address hashes to, or the next
-   * one no agent on screen has yet, so a few agents rarely look alike. Kept,
-   * so an agent never changes species while it has its address.
+   * Gives each new agent a species, picked at random from those no agent on
+   * screen has yet (species.js), so a few agents rarely look alike. Kept, so an
+   * agent never changes species while it has its address.
    */
   assignSpecies(list) {
-    const taken = new Set(list.map((a) => this.species.get(a.address)).filter(Boolean));
-    let added = false;
-    for (const a of list) {
-      if (this.species.has(a.address)) continue;
-      const h = hash(a.address);
-      let pick = SPECIES[h % SPECIES.length];
-      for (let i = 0; i < SPECIES.length; i++) {
-        const s = SPECIES[(h + i) % SPECIES.length];
-        if (!taken.has(s)) {
-          pick = s;
-          break;
-        }
-      }
-      this.species.set(a.address, pick);
-      taken.add(pick);
-      added = true;
-    }
-    if (!added || checking()) return;
+    if (!addSpecies(this.species, list.map((a) => a.address)) || checking()) return;
     if (this.species.size > 64) {
       const here = new Set(list.map((a) => a.address));
       for (const address of [...this.species.keys()]) if (!here.has(address)) this.species.delete(address);
