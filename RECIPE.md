@@ -115,11 +115,16 @@ The rest of the look:
   1-art-px outline in the theme background, its fill two rows above the
   tallest heads, one clear row between the outline and the heads) that hops
   with it, and draws above the other
-  creatures, below creatures walking off and the line-up. Seven
-  fictional species, each with one fixed palette from the theme: Puff
-  (woolly, curly-horned), Capling (mushroom on stilts), Noodle (long and low),
-  Wisp (a small ghost), Nook (a house on legs, its window is the face), Sprig
-  (a walking seed), Flap (tiny, big leaf ears). A new agent's species is
+  creatures, below creatures walking off and the line-up. Fifteen
+  fictional species, each with one fixed palette from the theme and its own
+  outline: Puff (woolly, curly-horned), Capling (mushroom on stilts), Noodle
+  (long and low), Wisp (a small ghost), Nook (a house on legs, its window is
+  the face), Sprig (a walking seed), Flap (tiny, big leaf ears), Peep (a round
+  chick, beak and stub wings), Pinch (a crab, claws held up), Prickle (a
+  cactus, arms bent up, a flower on top), Wick (a candle in its dish, the
+  flame out when it sleeps), Plod (a turtle under a domed shell), Bristle (a
+  hedgehog, a dome of quills), Bumble (a striped bee with wings), Cairn (three
+  stacked stones, pebble hands). A new agent's species is
   picked at random from those no agent on the strip has yet (any of them once
   every species is taken), and it keeps that species as long as it keeps its
   address.

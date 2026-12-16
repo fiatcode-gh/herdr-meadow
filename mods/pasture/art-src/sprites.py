@@ -62,6 +62,14 @@ NAMES = {
     "nook": "Nook",
     "sprig": "Sprig",
     "flap": "Flap",
+    "peep": "Peep",
+    "pinch": "Pinch",
+    "prickle": "Prickle",
+    "wick": "Wick",
+    "plod": "Plod",
+    "bristle": "Bristle",
+    "bumble": "Bumble",
+    "cairn": "Cairn",
 }
 TAGLINES = {
     "puff": "woolly, curly-horned, unbothered",
@@ -71,6 +79,14 @@ TAGLINES = {
     "nook": "careful; carries its house",
     "sprig": "a seed that got up and left",
     "flap": "tiny; hears everything",
+    "peep": "small, loud, sure of itself",
+    "pinch": "walks sideways, means well",
+    "prickle": "keeps to itself, blooms anyway",
+    "wick": "burns the midnight oil",
+    "plod": "slow, steady, never late",
+    "bristle": "prickly outside, soft inside",
+    "bumble": "busy, always humming",
+    "cairn": "patient; has seen it all",
 }
 
 # ------------------------------------------------------------------ Puff
@@ -835,6 +851,569 @@ FLAP = {
 """,
 }
 
+# ------------------------------------------------------------------ Peep
+# A round chick: a feather tuft, stub wings, a beak for a mouth, stick legs.
+PEEP_BODY = [
+    "........y.......",
+    ".......yy.......",
+    ".....yyyyyy.....",
+    "....yyyyyyyy....",
+    "...yyyyyyyyyy...",
+    "...yyyyyyyyyy...",
+    "..yyyyyyyyyyyy..",
+    "..yyyyyyyyyyyy..",
+    ".yOyyyooooyyyOy.",
+    ".yOyyyyooyyyyOy.",
+    "..yOyyyyyyyyOy..",
+    "...yyyyyyyyyy...",
+]
+PEEP_LEGS = [".....o....o.....", "....oo....oo...."]
+# waving: the left wing is off its usual place
+PEEP_WAVE_REST = [
+    "..yyyyyyyyyyyy..",
+    "..yyyyyyyyyyyy..",
+    "..yyyyooooyyyOy.",
+    "..yyyyyooyyyyOy.",
+    "..yyyyyyyyyyOy..",
+    "...yyyyyyyyyy...",
+    *PEEP_LEGS,
+    E,
+]
+PEEP = {
+    "walk-a": rows(E, *PEEP_BODY, ".....o....oo....", "....oo..........", E),
+    "stand": rows(E, *PEEP_BODY, *PEEP_LEGS, E),
+    "sit": rows(
+        E, E, E,
+        *PEEP_BODY[:5],
+        *PEEP_BODY[6:8],
+        *PEEP_BODY[8:11],
+        "..yyyyyyyyyyyy..",
+        "...oo......oo...",
+        E,
+    ),
+    "sleep": rows(
+        E, E, E, E, E, E, E,
+        ".........y......",
+        ".......yy.......",
+        ".....yyyyyy.....",
+        "...yyyyyyyyyy...",
+        "..yyyyyyyyyyyy..",
+        ".yOyyyooooyyyOy.",
+        ".yOyyyyooyyyyOy.",
+        "..yyyyyyyyyyyy..",
+        E,
+    ),
+    "wave-a": rows(
+        E,
+        "........y.......",
+        ".yy....yy.......",
+        ".yOy.yyyyyy.....",
+        "..yOyyyyyyyy....",
+        *PEEP_BODY[4:6],
+        *PEEP_WAVE_REST,
+    ),
+    "wave-b": rows(
+        E,
+        *PEEP_BODY[:5],
+        ".yOyyyyyyyyyy...",
+        ".yOyyyyyyyyyyy..",
+        *PEEP_WAVE_REST[1:],
+    ),
+}
+
+# ----------------------------------------------------------------- Pinch
+# A crab: a wide shell, two open claws held up, legs that lean as it scuttles.
+PINCH_SHELL = [
+    "...vvvvvvvvvv...",
+    "..vvvvvvvvvvvv..",
+    ".vvvvvvvvvvvvvv.",
+    ".vvvvvvvvvvvvvv.",
+    ".vvvvvvvvvvvvvv.",
+    ".vvvvvvvvvvvvvv.",
+    "..vvvvvvvvvvvv..",
+]
+PINCH_CLAWS = [
+    ".v.v........v.v.",
+    ".v.v........v.v.",
+    ".vvv........vvv.",
+    "..vv........vv..",
+    "...v........v...",
+]
+PINCH_LEGS = ["..v.v......v.v..", ".v.v........v.v."]
+PINCH = {
+    "walk-a": rows(
+        E,
+        *PINCH_CLAWS,
+        *PINCH_SHELL,
+        "..v.v.....v.v...",
+        ".v.v.....v.v....",
+        E,
+    ),
+    "stand": rows(E, *PINCH_CLAWS, *PINCH_SHELL, *PINCH_LEGS, E),
+    "sit": rows(
+        E, E, E,
+        *PINCH_CLAWS,
+        *PINCH_SHELL[1:],
+        ".vv.v......v.vv.",
+        E,
+    ),
+    # claws let down beside a shell flat on the ground
+    "sleep": rows(
+        E, E, E, E, E, E, E, E, E,
+        ".v.v........v.v.",
+        ".vvv.vvvvvv.vvv.",
+        "..vvvvvvvvvvvv..",
+        ".vvvvvvvvvvvvvv.",
+        ".vvvvvvvvvvvvvv.",
+        "..v.v......v.v..",
+        E,
+    ),
+    # the left claw snaps shut and opens again
+    "wave-a": rows(E, *PINCH_CLAWS, *PINCH_SHELL, *PINCH_LEGS, E),
+    "wave-b": rows(
+        E,
+        "............v.v.",
+        ".vv.........v.v.",
+        *PINCH_CLAWS[2:],
+        *PINCH_SHELL,
+        *PINCH_LEGS,
+        E,
+    ),
+}
+
+# --------------------------------------------------------------- Prickle
+# A cactus: a ribbed column, an arm bent up on each side, a flower on top.
+# The face sits low on the trunk, below the arms.
+PRICKLE_TOP = [
+    ".......pp.......",
+    "......pyyp......",
+    ".....tTttTt.....",
+    ".tt.tTttttTt....",
+    ".tt.tTttttTt.tt.",
+    ".tt.tTttttTt.tt.",
+    ".tttttttttTt.tt.",
+    "..ttttttttttttt.",
+]
+PRICKLE_TRUNK = [
+    "...tttttttttt...",
+    "...tttttttttt...",
+    "...tttttttttt...",
+    "...tttttttttt...",
+]
+PRICKLE_WALK = rows(
+    E,
+    *PRICKLE_TOP,
+    *PRICKLE_TRUNK,
+    "....TT....TT....",
+    "....TT..........",
+    E,
+)
+PRICKLE_FEET = ["....TT....TT....", "....TT....TT...."]
+PRICKLE = {
+    "walk-a": PRICKLE_WALK,
+    "walk-b": mirror_rows(PRICKLE_WALK, {13, 14}),
+    "stand": rows(E, *PRICKLE_TOP, *PRICKLE_TRUNK, *PRICKLE_FEET, E),
+    # done: the flower opens
+    "sit": rows(
+        E,
+        ".......pp.......",
+        "......pyyp......",
+        ".......pp.......",
+        ".....tTttTt.....",
+        ".tt.tTttttTt.tt.",
+        ".tt.tTttttTt.tt.",
+        ".tttttttttTtttt.",
+        "..ttttttttttttt.",
+        "...tttttttttt...",
+        "...tttttttttt...",
+        "...tttttttttt...",
+        "...tttttttttt...",
+        "...tttttttttt...",
+        "..TT........TT..",
+        E,
+    ),
+    # idle: arms down, the flower shut and nodding
+    "sleep": rows(
+        E, E, E, E, E,
+        "........pp......",
+        ".......pp.......",
+        ".....tTttTt.....",
+        "....tTttttTt....",
+        "..ttttttttttttt.",
+        ".tt.tttttttt.tt.",
+        ".tt.tttttttt.tt.",
+        "...tttttttttt...",
+        "...tttttttttt...",
+        "...TTTTTTTTTT...",
+        E,
+    ),
+    "wave-a": rows(
+        E,
+        ".tt....pp.......",
+        ".tt...pyyp......",
+        ".tt..tTttTt.....",
+        ".tt.tTttttTt....",
+        ".tt.tTttttTt.tt.",
+        ".tt.tTttttTt.tt.",
+        *PRICKLE_TOP[6:],
+        *PRICKLE_TRUNK,
+        *PRICKLE_FEET,
+        E,
+    ),
+    "wave-b": rows(
+        E,
+        ".......pp.......",
+        "......pyyp......",
+        ".....tTttTt.....",
+        "....tTttttTt....",
+        "....tTttttTt.tt.",
+        ".tt.tTttttTt.tt.",
+        ".tttttttttTt.tt.",
+        ".tt.ttttttttttt.",
+        *PRICKLE_TRUNK,
+        *PRICKLE_FEET,
+        E,
+    ),
+}
+
+# ------------------------------------------------------------------ Wick
+# A candle in its dish, a flame on top that is out when it sleeps.
+WICK_FLAME = [
+    "........y.......",
+    ".......yy.......",
+    "......yyoy......",
+    "......yooy......",
+    ".......oo.......",
+]
+# Wax with a drip down the shaded side and two small arms, in a dish.
+WICK_BODY = [
+    "....WWWWWWWW....",
+    "...WWWWWWWWWgW..",
+    "...WWWWWWWWWgW..",
+    "...WWWWWWWWWg...",
+    ".WWWWWWWWWWWgWW.",
+    "...WWWWWWWWWg...",
+    "...WWWWWWWWWg...",
+]
+WICK_DISH = "..GGGGGGGGGGGG.."
+WICK_FEET = "....gg....gg...."
+WICK_WALK = rows(
+    E,
+    ".........y......",
+    "........yy......",
+    ".......yyoy.....",
+    "......yooy......",
+    ".......oo.......",
+    *WICK_BODY,
+    WICK_DISH,
+    "....gg..........",
+    E,
+)
+WICK = {
+    # the flame flickers from side to side with each step
+    "walk-a": WICK_WALK,
+    "walk-b": mirror_rows(WICK_WALK, {1, 2, 3, 4, 14}),
+    "stand": rows(E, *WICK_FLAME, *WICK_BODY, WICK_DISH, WICK_FEET, E),
+    "sit": rows(E, E, *WICK_FLAME, *WICK_BODY[:4], *WICK_BODY[5:], WICK_DISH, "..gg........gg..", E),
+    # the flame is out: a curl of smoke from the wick; sunk into its dish
+    "sleep": rows(
+        E, E, E,
+        "........g.......",
+        ".......g........",
+        "........g.......",
+        ".......GG.......",
+        *WICK_BODY,
+        WICK_DISH,
+        E,
+    ),
+    "wave-a": rows(
+        E,
+        *WICK_FLAME,
+        WICK_BODY[0],
+        ".W.WWWWWWWWWgW..",
+        ".W.WWWWWWWWWgW..",
+        ".W.WWWWWWWWWg...",
+        *WICK_BODY[4:],
+        WICK_DISH,
+        WICK_FEET,
+        E,
+    ),
+    "wave-b": rows(
+        E,
+        *WICK_FLAME,
+        *WICK_BODY[:3],
+        ".W.WWWWWWWWWg...",
+        "..WWWWWWWWWWgWW.",
+        *WICK_BODY[5:],
+        WICK_DISH,
+        WICK_FEET,
+        E,
+    ),
+}
+
+# ------------------------------------------------------------------ Plod
+# A turtle: a patterned dome of shell, its head out under the front of it,
+# four stubby legs. Asleep it pulls its head in.
+PLOD_DOME = [
+    ".....TTTTTT.....",
+    "...TTTttttTTT...",
+    "..TTTtTTTTtTTT..",
+    ".TttTTttttTTttT.",
+    ".TtTkkkkkkkkTtT.",
+]
+PLOD_HEAD = [
+    ".TTkttttttttkTT.",
+    ".TTttttttttttTT.",
+    ".TTttttttttttTT.",
+    ".TTttttttttttTT.",
+    ".TTttttttttttTT.",
+    ".TTttttttttttTT.",
+    ".TTTttttttttTTT.",
+]
+PLOD_LEGS = ".tt.tt....tt.tt."
+# diagonal pairs of legs step together
+PLOD_WALK = rows(E, *PLOD_DOME, *PLOD_HEAD, PLOD_LEGS, ".tt.......tt....", E)
+# waving: the left front leg is up
+PLOD_WAVE_LEGS = "....tt....tt.tt."
+PLOD = {
+    "walk-a": PLOD_WALK,
+    "walk-b": mirror_rows(PLOD_WALK, {14}),
+    "stand": rows(E, *PLOD_DOME, *PLOD_HEAD, PLOD_LEGS, PLOD_LEGS, E),
+    "sit": rows(E, E, E, *PLOD_DOME, *PLOD_HEAD[:3], *PLOD_HEAD[4:], ".ttt........ttt.", E),
+    # head pulled in: only the top of it shows, eyes shut
+    "sleep": rows(
+        E, E, E, E, E, E,
+        *PLOD_DOME,
+        PLOD_HEAD[0],
+        PLOD_HEAD[6],
+        ".TTTTTTTTTTTTTT.",
+        "..tt........tt..",
+        E,
+    ),
+    "wave-a": rows(
+        E,
+        ".tt..TTTTTT.....",
+        ".t.TTTttttTTT...",
+        ".tTTTtTTTTtTTT..",
+        *PLOD_DOME[3:],
+        *PLOD_HEAD,
+        PLOD_WAVE_LEGS,
+        PLOD_WAVE_LEGS,
+        E,
+    ),
+    "wave-b": rows(
+        E,
+        "...t.TTTTTT.....",
+        "..tTTTttttTTT...",
+        ".tTTTtTTTTtTTT..",
+        *PLOD_DOME[3:],
+        *PLOD_HEAD,
+        PLOD_WAVE_LEGS,
+        PLOD_WAVE_LEGS,
+        E,
+    ),
+}
+
+# --------------------------------------------------------------- Bristle
+# A hedgehog: a dome of light-tipped quills round a pale face, an orange
+# snout with a dark nose, tiny feet.
+BRISTLE_BODY = [
+    "....W..WW..W....",
+    "..W.GW.GG.WG.W..",
+    ".WGGGGWGGWGGGGW.",
+    "..GGWGGGGGGWGG..",
+    ".WGGggggggggGGW.",
+    "..GggggggggggG..",
+    ".WGggggggggggGW.",
+    "..GggggggggggG..",
+    ".WGgoookkooogGW.",
+    "..GGGgoooogGGG..",
+    "...GGGGGGGGGG...",
+]
+BRISTLE_FEET = "....GG....GG...."
+BRISTLE = {
+    "walk-a": rows(E, E, *BRISTLE_BODY, BRISTLE_FEET, "....GG..........", E),
+    "stand": rows(E, E, *BRISTLE_BODY, BRISTLE_FEET, BRISTLE_FEET, E),
+    "sit": rows(E, E, E, *BRISTLE_BODY, "..GG........GG..", E),
+    # curled into a ball of quills, only the face showing
+    "sleep": rows(
+        E, E, E, E, E, E,
+        ".....W.WW.W.....",
+        "...W.GWGGWG.W...",
+        "..WGGGGGGGGGGW..",
+        ".WGGWGGGGGGWGGW.",
+        "..GGGggggggGGG..",
+        ".WGGggggggggGGW.",
+        "..GGGookkooGGG..",
+        ".WGGGGGGGGGGGGW.",
+        "..GGGGGGGGGGGG..",
+        E,
+    ),
+    # the left front paw comes up beside the quills
+    "wave-a": rows(
+        E, E,
+        ".oo.W..WW..W....",
+        ".oo.GW.GG.WG.W..",
+        *BRISTLE_BODY[2:],
+        BRISTLE_FEET,
+        BRISTLE_FEET,
+        E,
+    ),
+    "wave-b": rows(
+        E, E,
+        *BRISTLE_BODY[:7],
+        ".ooGggggggggGG..",
+        ".ooGoookkooogGW.",
+        *BRISTLE_BODY[9:],
+        BRISTLE_FEET,
+        BRISTLE_FEET,
+        E,
+    ),
+}
+
+# ---------------------------------------------------------------- Bumble
+# A bee: a round striped body, pale wings up top, antennae, short legs.
+BUMBLE_BODY = [
+    ".WWW..G..G..WWW.",
+    ".WlWW.G..G.WWlW.",
+    ".WWWWyyyyyyWWWW.",
+    "..WWyyyyyyyyWW..",
+    "...yyyyyyyyyy...",
+    "..yyyyyyyyyyyy..",
+    "..yyyyyyyyyyyy..",
+    "..yyyyyyyyyyyy..",
+    "..yyyyyyyyyyyy..",
+    "..kkkkkkkkkkkk..",
+    "..yyyyyyyyyyyy..",
+    "...kkkkkkkkkk...",
+    "....yyyyyyyy....",
+]
+BUMBLE_LEGS = "....G.G..G.G...."
+BUMBLE_WALK = rows(E, *BUMBLE_BODY, "....G.G...G.G...", E)
+BUMBLE = {
+    "walk-a": BUMBLE_WALK,
+    "walk-b": mirror_rows(BUMBLE_WALK, {14}),
+    "stand": rows(E, *BUMBLE_BODY, BUMBLE_LEGS, E),
+    "sit": rows(E, E, *BUMBLE_BODY[:-1], "..GG.yyyyyy.GG..", E),
+    # wings folded flat, lying low
+    "sleep": rows(
+        E, E, E, E, E, E, E,
+        "..WWW......WWW..",
+        ".WlWWWyyyyWWWlW.",
+        "..WWyyyyyyyyWW..",
+        "..yyyyyyyyyyyy..",
+        ".yyyyyyyyyyyyyy.",
+        ".kkkkkkkkkkkkkk.",
+        ".yyyyyyyyyyyyyy.",
+        "..kkkkkkkkkkkk..",
+        E,
+    ),
+    # one leg up, then down, at the left side
+    "wave-a": rows(
+        E,
+        *BUMBLE_BODY[:4],
+        ".G.yyyyyyyyyy...",
+        ".Gyyyyyyyyyyyy..",
+        *BUMBLE_BODY[6:],
+        BUMBLE_LEGS,
+        E,
+    ),
+    "wave-b": rows(
+        E,
+        *BUMBLE_BODY[:8],
+        ".Gyyyyyyyyyyyy..",
+        ".Gkkkkkkkkkkkk..",
+        *BUMBLE_BODY[10:],
+        BUMBLE_LEGS,
+        E,
+    ),
+}
+
+# ----------------------------------------------------------------- Cairn
+# Three flat stones stacked, the face on the top one, two floating pebbles
+# for hands, pebble feet.
+CAIRN_TOP = [
+    ".....Wggggg.....",
+    "....gggggggg....",
+    "..gggggggggggg..",
+    "..ggggggggggGg..",
+    "..gggggggggggg..",
+    "..gggggggggggg..",
+    "...gggggggggG...",
+]
+CAIRN_MIDDLE = [
+    ".WW..GGGGGG..WW.",
+    ".WW.GGGGGGGG.WW.",
+    ".....GGGGGG.....",
+]
+CAIRN_BOTTOM = [
+    "...gWgggggggg...",
+    "..gggggggGgggg..",
+    "...gggggggggG...",
+]
+CAIRN_FEET = "....GG....GG...."
+# the pebble hands swing and the feet shuffle as it steps
+CAIRN_WALK = rows(
+    E,
+    *CAIRN_TOP,
+    ".WW..GGGGGG.....",
+    ".WW.GGGGGGGG.WW.",
+    ".....GGGGGG..WW.",
+    *CAIRN_BOTTOM,
+    "...GG.....GG....",
+    E,
+)
+# waving: the left pebble is off its usual place
+CAIRN_WAVE_REST = [
+    ".....GGGGGG..WW.",
+    "....GGGGGGGG.WW.",
+    CAIRN_MIDDLE[2],
+    *CAIRN_BOTTOM,
+    CAIRN_FEET,
+    E,
+]
+CAIRN = {
+    "walk-a": CAIRN_WALK,
+    "walk-b": mirror_rows(CAIRN_WALK, {8, 9, 10, 14}),
+    "stand": rows(E, *CAIRN_TOP, *CAIRN_MIDDLE, *CAIRN_BOTTOM, CAIRN_FEET, E),
+    # done: both pebbles up, the stack settled on the ground
+    "sit": rows(
+        E, E,
+        ".WW..........WW.",
+        ".WW..Wggggg..WW.",
+        *CAIRN_TOP[1:],
+        "....GGGGGGGG....",
+        CAIRN_MIDDLE[2],
+        *CAIRN_BOTTOM,
+        E,
+    ),
+    # idle: the top stone sunk low, the pebbles put down
+    "sleep": rows(
+        E, E, E, E, E, E,
+        *CAIRN_TOP[:2],
+        CAIRN_TOP[3],
+        CAIRN_TOP[6],
+        *CAIRN_MIDDLE[:2],
+        *CAIRN_BOTTOM,
+        E,
+    ),
+    "wave-a": rows(
+        E,
+        ".WW..Wggggg.....",
+        ".WW.gggggggg....",
+        *CAIRN_TOP[2:],
+        *CAIRN_WAVE_REST,
+    ),
+    "wave-b": rows(
+        E,
+        *CAIRN_TOP[:3],
+        ".WWggggggggggg..",
+        ".WWggggggggggg..",
+        *CAIRN_TOP[5:],
+        *CAIRN_WAVE_REST,
+    ),
+}
+
 SPECIES = {
     "puff": PUFF,
     "capling": CAPLING,
@@ -843,6 +1422,14 @@ SPECIES = {
     "nook": NOOK,
     "sprig": SPRIG,
     "flap": FLAP,
+    "peep": PEEP,
+    "pinch": PINCH,
+    "prickle": PRICKLE,
+    "wick": WICK,
+    "plod": PLOD,
+    "bristle": BRISTLE,
+    "bumble": BUMBLE,
+    "cairn": CAIRN,
 }
 
 # Per pose: eyes (kind, left-eye x, y[, right-eye x]), mouth (kind, y[, x]),
@@ -889,6 +1476,56 @@ FACES = {
         "stand": {"eyes": ("wide", 4, 8), "mouth": ("o", 12)},
         "sit": {"eyes": ("happy", 4, 10), "mouth": ("smile", 12)},
         "sleep": {"eyes": ("shut", 4, 12)},
+    },
+    # the beak is its mouth
+    "peep": {
+        "walk-a": {"eyes": ("open", 4, 5)},
+        "stand": {"eyes": ("wide", 4, 5)},
+        "sit": {"eyes": ("happy", 4, 8)},
+        "sleep": {"eyes": ("shut", 4, 11)},
+    },
+    "pinch": {
+        "walk-a": {"eyes": ("open", 4, 7), "mouth": ("dot", 11)},
+        "stand": {"eyes": ("wide", 4, 7), "mouth": ("o", 11)},
+        "sit": {"eyes": ("happy", 4, 9), "mouth": ("smile", 11)},
+        "sleep": {"eyes": ("shut", 4, 11)},
+    },
+    "prickle": {
+        "walk-a": {"eyes": ("open", 4, 7), "mouth": ("dot", 11)},
+        "stand": {"eyes": ("wide", 4, 7), "mouth": ("o", 11)},
+        "sit": {"eyes": ("happy", 4, 9), "mouth": ("smile", 11)},
+        "sleep": {"eyes": ("shut", 4, 12)},
+    },
+    "wick": {
+        "walk-a": {"eyes": ("open", 4, 7), "mouth": ("dot", 11)},
+        "stand": {"eyes": ("wide", 4, 7), "mouth": ("o", 11)},
+        "sit": {"eyes": ("happy", 4, 8), "mouth": ("smile", 10)},
+        "sleep": {"eyes": ("shut", 4, 10)},
+    },
+    "plod": {
+        "walk-a": {"eyes": ("open", 4, 7), "mouth": ("dot", 11)},
+        "stand": {"eyes": ("wide", 4, 7), "mouth": ("o", 11)},
+        "sit": {"eyes": ("happy", 4, 9), "mouth": ("smile", 11)},
+        "sleep": {"eyes": ("shut", 4, 12)},
+    },
+    # the snout is its mouth
+    "bristle": {
+        "walk-a": {"eyes": ("open", 4, 6)},
+        "stand": {"eyes": ("wide", 4, 6)},
+        "sit": {"eyes": ("happy", 4, 7)},
+        "sleep": {"eyes": ("shut", 4, 11)},
+    },
+    "bumble": {
+        "walk-a": {"eyes": ("open", 4, 4), "mouth": ("dot", 8)},
+        "stand": {"eyes": ("wide", 4, 4), "mouth": ("o", 8)},
+        "sit": {"eyes": ("happy", 4, 6), "mouth": ("smile", 9)},
+        "sleep": {"eyes": ("shut", 4, 10)},
+    },
+    "cairn": {
+        "walk-a": {"eyes": ("open", 4, 2), "mouth": ("dot", 6)},
+        "stand": {"eyes": ("wide", 4, 2), "mouth": ("o", 6)},
+        "sit": {"eyes": ("happy", 4, 5), "mouth": ("smile", 7)},
+        "sleep": {"eyes": ("shut", 4, 8)},
     },
 }
 # Waving is standing (needs you) with one part raised: same face.

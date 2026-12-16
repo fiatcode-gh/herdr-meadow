@@ -11,6 +11,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { creatureArt } from "../mods/meadow-toast/creature.js";
+import { SPECIES } from "../mods/pasture/species.js";
 
 const SHARP = 128;
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -32,7 +33,7 @@ expect("no species published yet", creatureArt(focus("t1"), undefined, list), nu
 expect("notification without an action", creatureArt(undefined, species, list), null);
 expect("action that is not about an agent", creatureArt({ name: "space.new", args: { terminal: "t1" } }, species, list), null);
 
-for (const kind of ["puff", "capling", "noodle", "wisp", "nook", "sprig", "flap"]) {
+for (const kind of SPECIES) {
   for (const status of ["working", "blocked", "done", "idle", "unknown"]) {
     const art = creatureArt(focus("t9"), { t9: kind }, [agent("t9", status)]);
     if (!existsSync(`${root}${art}`)) {

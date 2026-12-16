@@ -25,6 +25,7 @@ import {
   PALETTE, DEFAULT_COLOR, LEGACY, parseHex, fillOf, migrateColors, assignColors, swatchesFor, contrast, letterColor,
 } from "../mods/meadow-sidebar/colors.js";
 import { creatureArt } from "../mods/meadow-sidebar/creature.js";
+import { SPECIES } from "../mods/pasture/species.js";
 import {
   RECENT_MAX, MATCH_MS, recentKey, everyMachineReady, readRecent, record, adopt, settle, forget, picturesInUse,
 } from "../mods/meadow-sidebar/recent.js";
@@ -121,7 +122,7 @@ expect("no species published yet", creatureArt(undefined, "t1", true), null);
 expect("species that is no name", creatureArt({ t1: 5 }, "t1", true), null);
 expect("prototype name as address", creatureArt(species, "constructor", true), null);
 const root = fileURLToPath(new URL("..", import.meta.url));
-for (const kind of ["puff", "capling", "noodle", "wisp", "nook", "sprig", "flap"]) {
+for (const kind of SPECIES) {
   const art = creatureArt({ t9: kind }, "t9", true);
   if (!existsSync(`${root}${art}`)) failures.push(`${kind}: ${art} does not exist`);
 }
