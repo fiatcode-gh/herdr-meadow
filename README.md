@@ -24,6 +24,12 @@ three pixel dots that light in turn and go out again.
 
 ![Meadow](preview.png)
 
+There are 32 creatures, each with its own outline, so you can tell them apart
+without colour. A new agent gets one at random that no other agent on the
+strip has yet, and keeps it for as long as it lives.
+
+![The 32 pasture creatures](preview-creatures.png)
+
 Status never relies on colour alone, and each state has its own shape:
 "needs you" is a pixel `!` tile, "done" a pixel check, "working" a ring with
 a filled core that fades in and out, and "idle" a hollow ring. The creatures
