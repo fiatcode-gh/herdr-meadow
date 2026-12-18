@@ -138,8 +138,10 @@ The rest of the look:
   moon tipped back on little legs), Ding (a bell, the clapper between its
   feet). A new agent's species is
   picked at random from those no agent on the strip has yet (any of them once
-  every species is taken), and it keeps that species as long as it keeps its
-  address.
+  every species is taken), and it keeps that species while it lives. Once it
+  ends and its creature has walked off, the species is forgotten, so the next
+  agent on that address (the same shell, or `t1` again after the core
+  restarts) gets a new pick.
 - With no agents: one Puff dozing in the middle at 60% opacity.
 
 ## How it behaves
@@ -690,7 +692,10 @@ The rest of the look:
 - Pasture species: `mods/pasture/species.js`. A new agent's species is drawn
   with `Math.random` from the species no agent on the strip has, counting
   those given earlier in the same render, and from all of them once every
-  species is taken; a kept species never changes. `scripts/species-check.js`
+  species is taken; a kept species never changes. `assignSpecies` in
+  `main.js` forgets an ended agent's species once its creature is gone, and
+  drops a saved one whose terminal's `created_ms` (from `terminals()`) is not
+  the one it was given to. `scripts/species-check.js`
   checks it with a seeded random source, and checks that `SPECIES` there and
   in `art-src/sprites.py` name the same species in the same order.
 

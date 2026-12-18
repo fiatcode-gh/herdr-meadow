@@ -11,7 +11,7 @@
 //   done     sits with a check-mark bubble, hopping now and then
 //   idle     sleeps, eyes closed, with a floating "z"
 // A new agent's species is picked at random from those no creature on the
-// strip has yet (species.js), kept while it keeps its address. Click a
+// strip has yet (species.js), kept while it lives (see assignSpecies). Click a
 // creature to focus its agent; hover for its name and space. The creature of
 // the pane you are in has a small accent pointer above its head and draws
 // above the others, below creatures walking off and the line-up. A new agent's
@@ -35,7 +35,7 @@
 // weather; it stops while the window is hidden or the strip is switched off.
 
 import { View, div, image, PathBuilder, Background } from "gpui-kit";
-import { agents, focused, spaces, run, theme, settings, checking, layoutOptions, readTextFile, appHome, setShared, window as appWindow } from "herdr";
+import { agents, focused, spaces, terminals, run, theme, settings, checking, layoutOptions, readTextFile, appHome, setShared, window as appWindow } from "herdr";
 import { hash } from "./hash.js";
 import { SPECIES, addSpecies } from "./species.js";
 import { walkRungs, walkSwing, WALK_EASING, JOIN_SPEED, STEP_LEAD, PHASE_W, ownSpot, roamRange, clockShift, meet, stepTarget, walkAt } from "./walk.js";
@@ -151,6 +151,9 @@ export default class Pasture extends View {
     this.prev = new Map();   // address -> last status seen
     this.airs = new Map();   // frames for a creature's hops, by their slots (see hopFrames)
     this.species = this.savedPairs("species", (s) => SPECIES.includes(s));
+    // address -> its terminal's created_ms when it got its species; null when saved before this was kept
+    this.created = new Map(this.species.size ? this.load("species").map((e) => [e[0], e[2] ?? null]) : []);
+    this.ended = new Set(); // addresses whose agent ended this session, until their species is forgotten
     this.walks = new Map();  // address -> the walk its creature is on (see walkFor)
     this.walkN = 0;          // the last walk's number, so each walk's probes have their own ids
     this.still = new Set();  // addresses set down at once this render: a walk ended or started over, or it came back while leaving
@@ -321,17 +324,34 @@ export default class Pasture extends View {
 
   /**
    * Gives each new agent a species, picked at random from those no agent on
-   * screen has yet (species.js), so a few agents rarely look alike. Kept, so an
-   * agent never changes species while it has its address.
+   * screen has yet (species.js), so a few agents rarely look alike. Kept while
+   * the agent lives, so it never changes species. Addresses come back (a shell
+   * runs one agent after another; `t1` again after the core restarts), so a
+   * species is forgotten once its agent ended and its creature is gone, and a
+   * saved one is dropped when its address now names a terminal created at
+   * another time: either way the next agent there gets a new pick.
    */
-  assignSpecies(list) {
-    if (!addSpecies(this.species, list.map((a) => a.address)) || checking()) return;
-    if (this.species.size > 64) {
-      // A creature still walking off keeps its entry, so its agent coming back gets the same species.
-      const here = new Set(list.map((a) => a.address));
-      for (const address of [...this.species.keys()]) if (!here.has(address) && !this.leaving.has(address)) this.species.delete(address);
+  assignSpecies(list, arrived) {
+    if (checking()) return void addSpecies(this.species, list.map((a) => a.address));
+    const here = new Set(list.map((a) => a.address));
+    const forget = (id) => (this.created.delete(id), this.species.delete(id));
+    let changed = false;
+    // An agent back while its creature was still walking off keeps its species.
+    for (const id of this.ended) {
+      if (this.leaving.has(id)) continue;
+      this.ended.delete(id);
+      if (!here.has(id)) changed = forget(id) || changed;
     }
-    localStorage.setItem("species", JSON.stringify([...this.species]));
+    const created = arrived.size ? new Map(terminals().map((t) => [t.address, t.created_ms ?? null])) : null;
+    for (const id of arrived) if (this.species.has(id) && (this.created.get(id) ?? null) !== (created.get(id) ?? null)) changed = forget(id) || changed;
+    if (addSpecies(this.species, list.map((a) => a.address))) changed = true;
+    for (const id of arrived) this.created.set(id, created.get(id) ?? null);
+    if (!changed) return;
+    if (this.species.size > 64) {
+      // Saved from earlier sessions and never seen again. A creature still walking off keeps its entry.
+      for (const address of [...this.species.keys()]) if (!here.has(address) && !this.leaving.has(address)) forget(address);
+    }
+    localStorage.setItem("species", JSON.stringify([...this.species].map(([a, s]) => [a, s, this.created.get(a) ?? null])));
     setShared("pasture.species", Object.fromEntries(this.species));
   }
 
@@ -402,9 +422,10 @@ export default class Pasture extends View {
       }
       this.trips.delete(id);
       this.spots.delete(id);
+      this.ended.add(id);
     }
-    // After the leavers took their species: a newcomer's pick can prune ended agents from the saved list.
-    this.assignSpecies(list);
+    // After the leavers took their species: this forgets ended agents' species.
+    this.assignSpecies(list, arrived);
     for (const id of arrived) {
       if (!this.leaving.has(id)) continue;
       this.leaving.delete(id);

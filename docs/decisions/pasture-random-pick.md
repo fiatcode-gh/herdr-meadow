@@ -23,6 +23,15 @@ proof: `node scripts/species-check.js`. Work: `c441067`, `6d8f6c6`, `6b8238f`.
   `SPECIES[hash(id) % …]` fallbacks were removed rather than kept as a second
   rule that would now disagree with the pick.
 
+- **A species lives as long as its agent** (user, 2026-12-18). Keeping it per
+  address forever meant one pick per address: a shell running one agent after
+  another, and `t1` after each core restart, always showed the same creature.
+  An ended agent's species is forgotten once its creature has walked off. A
+  saved species also stores its terminal's `created_ms` (`terminals()`; not
+  in `AgentInfo`) and is dropped when the address now names a terminal
+  created at another time, which covers agents that ended while Pasture was
+  not running. Entries saved before this have no time and get one new pick.
+
 ## Rejected
 
 - **Fully random**, ignoring what is on the strip: two creatures could match
