@@ -545,6 +545,10 @@ WISP = {
 """,
 }
 
+# Only the tentacle tips swing as it walks: a mirrored walk-a would also move
+# the highlight from side to side, and it would flicker.
+WISP["walk-b"] = mirror_rows(WISP["walk-a"], {12})
+
 # ------------------------------------------------------------------ Nook
 # A house on legs. The window is its face; a chimney smokes when it is done.
 E = "................"
@@ -1172,17 +1176,8 @@ WICK = {
         WICK_FEET,
         E,
     ),
-    "wave-b": rows(
-        E,
-        *WICK_FLAME,
-        *WICK_BODY[:3],
-        ".W.WWWWWWWWWg...",
-        "..WWWWWWWWWWgWW.",
-        *WICK_BODY[5:],
-        WICK_DISH,
-        WICK_FEET,
-        E,
-    ),
+    # the left arm goes up, then back out to its side
+    "wave-b": rows(E, *WICK_FLAME, *WICK_BODY, WICK_DISH, WICK_FEET, E),
 }
 
 # ------------------------------------------------------------------ Plod
@@ -1495,10 +1490,11 @@ EMBER = {
         "..WWoooooooOO...",
         E,
     ),
-    # a front paw comes up beside the muzzle
+    # a front paw comes up against its cheek, then straight out
     "wave-a": rows(
         E,
-        *EMBER_HEAD[:9],
+        *EMBER_HEAD[:8],
+        ".OkWooooooWW.oo.",
         ".O.WWWkkWWW.ooO.",
         ".ooooooooo..ooO.",
         *EMBER_BODY[1:],
@@ -1625,9 +1621,12 @@ BOLT = {
         "....GGGGGGGG....",
         E,
     ),
+    # the left arm goes up beside its bolt ear, then out low
     "wave-a": rows(
         E,
-        *BOLT_HEAD[:6],
+        *BOLT_HEAD[:4],
+        ".gGggggggggggG..",
+        ".gGggggggggggG..",
         ".g.gggggggggg...",
         ".g.gggggggggg...",
         ".g....GGGG......",
@@ -1635,10 +1634,11 @@ BOLT = {
     ),
     "wave-b": rows(
         E,
-        *BOLT_HEAD[:7],
-        ".g.gggggggggg...",
-        ".g....GGGG......",
-        *BOLT_WAVE_BODY,
+        *BOLT_HEAD,
+        BOLT_BODY[0],
+        ".gggGGGGGGGGgg..",
+        ".g..GGssssGG.g..",
+        *BOLT_WAVE_BODY[2:],
     ),
 }
 
@@ -1710,12 +1710,12 @@ RIBBIT = {
         *RIBBIT_TOP[6:],
         *RIBBIT_WAVE_LEGS,
     ),
+    # the front foot goes up, then straight out at mouth level
     "wave-b": rows(
         E, E, E,
-        *RIBBIT_TOP[:4],
-        ".t.tttttttttt...",
-        ".tttkttttttkt...",
-        *RIBBIT_TOP[6:],
+        *RIBBIT_TOP[:6],
+        ".ttttkkkkkktt...",
+        RIBBIT_TOP[7],
         *RIBBIT_WAVE_LEGS,
     ),
 }
@@ -1953,10 +1953,11 @@ GILL = {
         "...PPppppppP....",
         *GILL_WAVE_REST,
     ),
+    # the left arm goes up, then straight out
     "wave-b": rows(
         E, E,
         *GILL_HEAD,
-        "...P.pppppp.....",
+        ".PPP.pppppp.....",
         "...PPppppppP....",
         *GILL_WAVE_REST,
     ),
@@ -2100,7 +2101,7 @@ FLIT = {
         ".....GG..GG.....",
         E,
     ),
-    # the left wing goes up, high then half way
+    # the left wing goes up high, then droops below its ear
     "wave-a": rows(
         E,
         ".G.G........G...",
@@ -2112,9 +2113,9 @@ FLIT = {
     ),
     "wave-b": rows(
         E,
-        *FLIT_EARS[:2],
-        ".G.GpG....GpG...",
-        *FLIT_BODY,
+        *FLIT_EARS,
+        *[down[:8] + out[8:] for down, out in zip(FLIT_WINGS_DOWN, FLIT_BODY)],
+        *FLIT_BODY[8:],
         FLIT_FEET,
         E,
     ),
@@ -2214,10 +2215,13 @@ BRAMBLE = {
         "..OOOOOOOOOOOO..",
         E,
     ),
-    # a paw comes up beside its chin, high then half way
+    # a paw comes up against its cheek, pad out, then out low
     "wave-a": rows(
         E,
-        *BRAMBLE_HEAD[:9],
+        *BRAMBLE_HEAD[:6],
+        ".kOOOOooooOOOOO.",
+        ".okOOooooooOOO..",
+        ".okOOooooooOOO..",
         ".O.OOOooooOOO...",
         ".O...OOOOOO.....",
         ".OOOOOooooOOOO..",
@@ -2228,7 +2232,7 @@ BRAMBLE = {
     "wave-b": rows(
         E,
         *BRAMBLE_HEAD[:10],
-        ".OO..OOOOOO.....",
+        ".Oo..OOOOOO.....",
         ".OOOOOooooOOOO..",
         BRAMBLE_BODY[1],
         BRAMBLE_FEET,
