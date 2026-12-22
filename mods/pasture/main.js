@@ -19,6 +19,9 @@
 // once and walks off the nearer edge. Neither happens while the strip starts
 // or comes back: then creatures simply appear and go.
 //
+// On the ground behind them grow the day's flowers: each finished run plants one
+// where its creature stood, or grows one there, until dawn (flowers.js).
+//
 // Behind them, the sky follows the local clock (dawn, day, dusk, night: a sun
 // or moon crossing the strip, stars at night) with clouds drifting by, and the
 // weather from Open-Meteo where the user is: `pasture.json` in the app's
@@ -40,7 +43,8 @@ import { hash } from "./hash.js";
 import { SPECIES, addSpecies } from "./species.js";
 import { walkRungs, walkSwing, WALK_EASING, JOIN_SPEED, STEP_LEAD, PHASE_W, ownSpot, roamRange, clockShift, meet, stepTarget, walkAt } from "./walk.js";
 import { hopSlots, airFrames, AIR_TEXT, AIR_LINES, FRAME_MS, ROUND_TEXT, ROUND_MS, ROUNDS, TAKE_OFF, cheerSlot, beat, queueCheers, finishesIn } from "./hops.js";
-import { statusChanges, withFocus, stripLive, trackNeeds, lookAt, blinks, lineUp, homeSlots, SLOT, tripFor, leaveTrip, stillSliding, tripNext, tripMs, pose, walksIn, nearerEdge, homeTrip, TRIP_SPEED } from "./reactions.js";
+import { DAWN, FLOWER, dayOf, placesIn, placeLeft, plant, readFlowers, writeFlowers } from "./flowers.js";
+import { statusChanges, withFocus, stripLive, trackNeeds, lookAt, blinks, lineUp, homeSlots, SLOT, tripFor, leaveTrip, stillSliding, tripNext, slideTo, slideAt, tripMs, pose, walksIn, nearerEdge, homeTrip, TRIP_SPEED } from "./reactions.js";
 
 const ART = "mods/pasture/art";
 const SKY_ART = `${ART}/sky`;
@@ -78,12 +82,13 @@ const RANK = { blocked: 0, done: 1, working: 2, idle: 3 };
 const WORD = { working: "working", blocked: "needs you", done: "done", idle: "idle" };
 
 const GRASS = "#1fb58a";
+const FLOWER_OPACITY = 0.85;  // a little dim, so creatures and their marks stand out
 const MINUTE = 60_000;
 const WEATHER_EVERY = 30 * MINUTE;
 
 // Minutes into the day where each part of it starts, and when the sun and the
-// moon are up. Near the equator these hardly move through the year.
-const DAWN = 4 * 60 + 45;
+// moon are up. Near the equator these hardly move through the year. DAWN is in
+// flowers.js: the meadow clears then.
 const DAY = 6 * 60 + 15;
 const DUSK = 17 * 60 + 30;
 const NIGHT = 19 * 60;
@@ -175,6 +180,9 @@ export default class Pasture extends View {
     this.tripN = 0;          // the last trip's number, so each trip's probes have their own ids
     this.leaving = new Map(); // address -> { trip, species, status, left }: creatures walking off after their agent ended
     this.spots = new Map();  // address -> its lane's left last render (where a leaver starts from)
+    this.slides = new Map(); // address -> its lane's slide (reactions.js slideTo): where it is on the way to its spot
+    this.day = dayOf(new Date()); // the day the flowers are from
+    this.flowers = readFlowers(localStorage.getItem("flowers"), this.day); // place -> { kind, stage } (flowers.js)
     this.born = Date.now();
     if (checking()) return;
     // Resting spots saved by earlier versions; creatures now rest at their own spot.
@@ -355,6 +363,31 @@ export default class Pasture extends View {
     setShared("pasture.species", Object.fromEntries(this.species));
   }
 
+  /**
+   * Clears the meadow on a new day, then plants or grows a flower for each of
+   * `finished` (flowers.js `plant`): nearest to its creature's middle where
+   * that stands at `now` (`onStrip`: the strip shows and did last render), or
+   * anywhere for one not on screen. Saved only when a flower changed: a saved
+   * day that is over is ignored when read.
+   */
+  plantFinished(finished, onStrip, width, now) {
+    const day = dayOf(new Date(now));
+    if (day !== this.day) {
+      this.day = day;
+      this.flowers.clear();
+    }
+    let changed = false;
+    for (const id of finished) {
+      let x = null;
+      if (onStrip && this.placed.has(id)) {
+        const walk = this.walks.get(id);
+        x = (walk ? walkAt(walk, now, this.spots.get(id)) : slideAt(this.slides.get(id), now)) + BODY / 2;
+      }
+      if (plant(this.flowers, x, width)) changed = true;
+    }
+    if (changed && !checking()) localStorage.setItem("flowers", writeFlowers(this.flowers, this.day));
+  }
+
   render(cx) {
     const drawn = this.drawn();
     const weatherOn = this.weatherOn();
@@ -404,6 +437,8 @@ export default class Pasture extends View {
     const live = stripLive(strip);
     // An ended agent's creature on screen waves and walks off (see leavers); one that comes back while leaving stays.
     const now = Date.now();
+    // Before the walks move on: a finisher's flower goes where it stands now.
+    this.plantFinished(finished, drawn && wasReady, width, now);
     for (const [id, status] of gone) {
       const walk = this.walks.get(id);
       // A walker stops where it is (walk.js walkAt); any other creature starts from where its lane was heading.
@@ -422,6 +457,7 @@ export default class Pasture extends View {
       }
       this.trips.delete(id);
       this.spots.delete(id);
+      this.slides.delete(id);
       this.ended.add(id);
     }
     // After the leavers took their species: this forgets ended agents' species.
@@ -456,6 +492,7 @@ export default class Pasture extends View {
       .child(this.clouds(width, phase, kind))
       .when(kind !== null, (el) => el.child(this.weatherLayer(width, kind)))
       .child(this.ground(width))
+      .child(this.meadow(width))
       .when(measured, (el) => {
         const { home, focusedEls, forward } = shown.length
           ? this.creatures(shown, usable, top, spaceNames, cx, !wasReady, arrived, strip, t.accent, t.background)
@@ -548,7 +585,7 @@ export default class Pasture extends View {
       else home.push(el);
     });
     for (const address of [...this.still]) if (!placed.has(address) && !this.leaving.has(address)) this.still.delete(address);
-    for (const map of [this.walks, this.trips, this.spots]) for (const address of [...map.keys()]) if (!placed.has(address)) map.delete(address);
+    for (const map of [this.walks, this.trips, this.spots, this.slides]) for (const address of [...map.keys()]) if (!placed.has(address)) map.delete(address);
     this.placed = placed;
     this.rungs = rungs;
     this.airs = airs;
@@ -933,6 +970,16 @@ export default class Pasture extends View {
       .children(tufts);
   }
 
+  /** The day's flowers, still, behind every creature; those past the right end wait for a wider strip. */
+  meadow(width) {
+    const count = placesIn(width);
+    const layer = div().absolute().left(0).bottom(0).w_full().h(FLOWER + 1);
+    for (const [i, { kind, stage }] of this.flowers) {
+      if (i < count) layer.child(sprite(`flower-${kind}-${stage}`, FLOWER, FLOWER).left(placeLeft(i)).bottom(1).opacity(FLOWER_OPACITY));
+    }
+    return layer;
+  }
+
   /**
    * One agent's creature, resting at `spot` (its own spot in its home slot,
    * walk.js `ownSpot`); `frames` its
@@ -986,7 +1033,10 @@ export default class Pasture extends View {
     // Set down at once (`still`) or on a strip that only now shows (`snap`), the lane gets no transition.
     const bare = this.still.delete(id) || snap;
     const go = walk ? this.walkLane(id, walk, bare, cx) : this.tripLane(id, trip, spot, leaving ? nearerEdge(leaving.left, BOX_W, this.width) : lineX ?? spot, cx);
-    if (!leaving) this.spots.set(id, go.left);
+    if (!leaving) {
+      this.spots.set(id, go.left);
+      this.slides.set(id, slideTo(this.slides.get(id), go.left, bare || !go.policy ? 0 : go.policy.duration, Date.now()));
+    }
     return div()
       .id(`lane-${id}`)
       .absolute()

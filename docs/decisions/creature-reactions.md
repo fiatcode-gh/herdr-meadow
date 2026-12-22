@@ -91,6 +91,8 @@ a small sparkle, and creatures walk in and walk out. Code:
   trip it had.
 - Nothing reads where a sliding lane has got to, so a leaver starts from
   where its trip was heading and waits for that trip's end before waving.
+  Flowers compute it (`slideAt`, `pasture-flowers.md`), closely enough for a
+  place on the ground, not to set a lane down there.
   A walker's place is not read either: it is computed from its loop's
   phase (`walkAt` in `walk.js`).
 - `install.sh` copies only tracked files: `git add` the new art and

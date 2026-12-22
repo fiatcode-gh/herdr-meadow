@@ -51,8 +51,14 @@
 // and whether you have looked, the line-up and the room the others make for
 // it, the blink, trips) are checked case by case.
 //
+// Flowers (`mods/pasture/flowers.js`): one change for each finish, at the
+// nearest place still open, or any for a creature off screen; none on a full
+// strip; the day turning at dawn; saved ones read back; and their art, each
+// kind with its own outline.
+//
 // Run: node scripts/pasture-check.js   (exit 0 and PASS when every check holds)
 
+import { existsSync, readFileSync } from "node:fs";
 import {
   walkRungs,
   walkSwing,
@@ -96,7 +102,8 @@ import {
   finishesIn,
   TAKE_OFF,
 } from "../mods/pasture/hops.js";
-import { statusChanges, withFocus, stripLive, SETTLE_MS, trackNeeds, lookAt, blinks, lineUp, homeSlots, SLOT, steer, tripFor, leaveTrip, stillSliding, tripNext, tripMs, pose, walksIn, nearerEdge, homeTrip, TRIP_SPEED } from "../mods/pasture/reactions.js";
+import { DAWN, FLOWER, PLACE_W, KINDS, FULL, dayOf, placesIn, placeLeft, plant, readFlowers, writeFlowers } from "../mods/pasture/flowers.js";
+import { statusChanges, withFocus, stripLive, SETTLE_MS, trackNeeds, lookAt, blinks, lineUp, homeSlots, SLOT, steer, tripFor, leaveTrip, stillSliding, tripNext, slideTo, slideAt, tripMs, pose, walksIn, nearerEdge, homeTrip, TRIP_SPEED } from "../mods/pasture/reactions.js";
 
 const EASE = {
   linear: (t) => t,
@@ -1339,6 +1346,157 @@ function trips() {
   if (run(homeTrip(100, 9), ["laid", "laid", "arrived"]) !== null) fail("reactions", `walk home laid+laid+arrived: ${show(run(homeTrip(100, 9), ["laid", "laid", "arrived"]))}`);
 }
 
+// Flowers -------------------------------------------------------------------
+
+function flowers() {
+  const show = (m) => [...m].sort((a, b) => a[0] - b[0]).map(([i, f]) => `${i}:${f.kind}:${f.stage}`).join(" ");
+  const want = (what, got, w) => {
+    if (got !== w) fail("flowers", `${what}: ${JSON.stringify(got)}, want ${JSON.stringify(w)}`);
+  };
+  const first = () => 0; // random: always the first kind, the first open place
+  const mid = (i) => placeLeft(i) + FLOWER / 2;
+  const W = 600;
+
+  // Places: apart, inside the strip, one more only once it fits whole.
+  want("a flower fits its place", FLOWER < PLACE_W, true);
+  want("places in 600 px", placesIn(W), 25);
+  for (let w = 0; w <= 2000; w++) {
+    const n = placesIn(w);
+    if ((n > 0 && placeLeft(n - 1) + FLOWER > w) || placeLeft(n) + FLOWER <= w) fail("flowers", `placesIn(${w}) = ${n}`);
+  }
+
+  // One finish, one change, however often the strip renders; working -> done -> idle is one finish.
+  let m = new Map();
+  const prev = new Map([["a", "working"], ["b", "working"]]);
+  const see = (a, b) => {
+    let n = 0;
+    for (const id of statusChanges(prev, [{ address: "a", status: a, onScreen: true }, { address: "b", status: b, onScreen: true }]).finished) if (plant(m, id === "a" ? mid(3) : mid(9), W, first)) n++;
+    return n;
+  };
+  want("a finish changes one flower", see("done", "working"), 1);
+  want("the same list again", see("done", "working"), 0);
+  want("done, then idle", see("idle", "working"), 0);
+  want("one finish", show(m), "3:daisy:1");
+  see("working", "working");
+  want("two finishes in one render", see("idle", "done"), 2);
+  want("two finishes: one grew, one planted", show(m), "3:daisy:2 9:daisy:1");
+  // The strip starting: nothing was seen working, so nothing is planted.
+  want("finishes on start", statusChanges(new Map(), [{ address: "a", status: "done", onScreen: true }]).finished.size, 0);
+
+  // Plant, grow with its kind kept, then the nearest open place, left first of two as near.
+  m = new Map();
+  const last = () => 0.999;
+  plant(m, mid(5), W, last);
+  want("planted", show(m), `5:${KINDS[KINDS.length - 1]}:1`);
+  plant(m, mid(5) + 11, W, first);
+  plant(m, mid(5) - 11, W, first);
+  want("grown, kind kept", show(m), `5:${KINDS[KINDS.length - 1]}:${FULL}`);
+  plant(m, mid(5), W, first);
+  want("full: the left neighbour", m.get(4)?.stage, 1);
+  m.set(4, { kind: "daisy", stage: FULL });
+  plant(m, mid(5), W, first);
+  want("left one full too: the right neighbour", m.get(6)?.stage, 1);
+  m = new Map();
+  plant(m, mid(5) + PLACE_W / 2, W, first);
+  want("half-way between two", show(m), "5:daisy:1");
+  m = new Map();
+  plant(m, -38, W, first);
+  plant(m, W + 16, W, first);
+  want("past either end", show(m), "0:daisy:1 24:daisy:1");
+
+  // A full strip: 3 finishes a place, then nothing changes.
+  m = new Map();
+  for (let i = 0; i < 25 * FULL; i++) if (!plant(m, 300, W, rand)) fail("flowers", `finish ${i} changed nothing on an open strip`);
+  const full = show(m);
+  want("full strip, at a place", plant(m, 300, W, rand), false);
+  want("full strip, off screen", plant(m, null, W, rand), false);
+  want("full strip unchanged", show(m), full);
+  want("no room for a place", plant(new Map(), 5, 21, rand), false);
+
+  // Off screen: every visible place gets some, none past the end, and full ones are passed over.
+  m = new Map([[0, { kind: "bell", stage: FULL }]]);
+  const hit = new Set();
+  for (let i = 0; i < 1000; i++) {
+    const one = new Map([...m].map(([k, f]) => [k, { ...f }]));
+    plant(one, null, W, rand);
+    for (const [k, f] of one) if (k !== 0) hit.add(k);
+    if (one.size !== 2) fail("flowers", `off screen: ${show(one)}`);
+  }
+  want("off-screen places used", [...hit].sort((a, b) => a - b).join(" "), Array.from({ length: 24 }, (_, i) => i + 1).join(" "));
+
+  // Narrow, then wide: hidden ones are kept, and a narrow strip plants only where it shows.
+  m = new Map([[20, { kind: "tulip", stage: 2 }]]);
+  plant(m, mid(20), 240, first);
+  want("narrow: at its last place", show(m), `${placesIn(240) - 1}:daisy:1 20:tulip:2`);
+  want("wide again: 20 shows", 20 < placesIn(W), true);
+  plant(m, mid(20), W, first);
+  want("wide again: 20 grows", m.get(20).stage, FULL);
+
+  // The day turns at dawn, not midnight, in calendar days.
+  want("dawn", DAWN, 285);
+  const zone = process.env.TZ;
+  for (const [tz, y, mo, d, h, mi, day] of [
+    ["UTC", 2026, 12, 22, 4, 44, "2026-12-21"],
+    ["UTC", 2026, 12, 22, 4, 45, "2026-12-22"],
+    ["UTC", 2026, 12, 22, 23, 59, "2026-12-22"],
+    ["UTC", 2026, 12, 23, 0, 0, "2026-12-22"],
+    ["UTC", 2027, 1, 1, 0, 30, "2026-12-31"],
+    ["UTC", 2028, 3, 1, 4, 44, "2028-02-29"],
+    ["Europe/Lisbon", 2026, 3, 29, 4, 44, "2026-03-28"], // clocks go forward at 01:00
+    ["Europe/Lisbon", 2026, 3, 29, 4, 45, "2026-03-29"],
+    ["Europe/Lisbon", 2026, 10, 25, 4, 44, "2026-10-24"], // and back at 02:00
+    ["Europe/Lisbon", 2026, 10, 25, 4, 45, "2026-10-25"],
+  ]) {
+    process.env.TZ = tz;
+    want(`day at ${y}-${mo}-${d} ${h}:${mi} ${tz}`, dayOf(new Date(y, mo - 1, d, h, mi)), day);
+  }
+  if (zone === undefined) delete process.env.TZ;
+  else process.env.TZ = zone;
+
+  // Saved and read back; another day's, or anything unreadable, is a bare meadow.
+  const day = "2026-12-22";
+  m = new Map([[3, { kind: "tulip", stage: 2 }], [40, { kind: "bell", stage: FULL }]]);
+  want("read back", show(readFlowers(writeFlowers(m, day), day)), show(m));
+  want("read back the next day", readFlowers(writeFlowers(m, day), "2026-12-23").size, 0);
+  const entry = (e) => JSON.stringify({ day, flowers: [[1, "daisy", 1], e] });
+  const bad = [null, "", "{", "null", "[]", "7", JSON.stringify({ day }), JSON.stringify({ day, flowers: {} }), entry(null), entry([1.5, "daisy", 1]), entry([-1, "daisy", 1]), entry(["2", "daisy", 1]), entry([2, "rose", 1]), entry([2, "daisy", 0]), entry([2, "daisy", FULL + 1]), entry([2, "daisy", 1.5])];
+  for (const text of bad) want(`bad data ${text}`, readFlowers(text, day).size, 0);
+
+  // Where a sliding lane is: part way, there, turned round part way, and set down at once.
+  let s = slideTo(undefined, 900, 360, 1000);
+  want("a new lane stands at its left", slideAt(s, 1000), 900);
+  s = slideTo(s, 60, 20_000, 2000);
+  want("setting off", slideAt(s, 2000), 900);
+  want("half-way", slideAt(s, 12_000), 480);
+  want("same target: same slide", slideTo(s, 60, 5000, 12_000), s);
+  const back = slideTo(s, 900, 20_000, 12_000);
+  want("turned round: from where it was", slideAt(back, 12_000), 480);
+  want("turned round: half-way back", slideAt(back, 22_000), 690);
+  want("arrived", slideAt(back, 99_000), 900);
+  want("set down at once", slideAt(slideTo(s, 300, 0, 12_000), 12_000), 300);
+  want("set down at its target", slideAt(slideTo(s, 60, 0, 12_000), 12_000), 60);
+
+  // Every kind has its art, and at each stage no two have the same outline.
+  for (let stage = 1; stage <= FULL; stage++) {
+    const outlines = new Map();
+    for (const kind of KINDS) {
+      const file = new URL(`../mods/pasture/art/flower-${kind}-${stage}.svg`, import.meta.url);
+      if (!existsSync(file)) {
+        fail("flowers", `no art for ${kind} stage ${stage}`);
+        continue;
+      }
+      const cells = [];
+      for (const [, x, y, w, fill] of readFileSync(file, "utf8").matchAll(/x="(\d+)" y="(\d+)" width="(\d+)" height="1" fill="(#\w+)"/g)) {
+        if (fill !== "#14161b") for (let i = 0; i < +w; i++) cells.push(`${+x + i},${y}`);
+      }
+      const outline = cells.sort().join(" ");
+      if (outlines.has(outline)) fail("flowers", `${kind} and ${outlines.get(outline)} look alike at stage ${stage}`);
+      outlines.set(outline, kind);
+      if (!cells.some((c) => c.endsWith(",7")) || cells.some((c) => c.endsWith(",8"))) fail("flowers", `${kind} stage ${stage} does not stand on row 7`);
+    }
+  }
+}
+
 // Report --------------------------------------------------------------------
 
 walk();
@@ -1346,6 +1504,7 @@ roam();
 hops();
 cheers();
 reactions();
+flowers();
 
 if (failures.size === 0) {
   console.log("PASS");
