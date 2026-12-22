@@ -48,8 +48,9 @@ proof: `node scripts/species-check.js`. Work: `c441067`, `6d8f6c6`, `6b8238f`.
   With the old hash pick a lost entry mostly came back the same; with a
   random pick it would not.
 - Neither rule has a Node check: both live in `main.js`, which needs Herdr.
-
-## Open
-
-- Not checked live: the two prune cases above (they need more than 64 saved
-  species).
+  Both were checked live on 2026-12-22 with 66 to 69 agents (up to 67 test
+  terminals): a creature walking off kept its species while a new agent's
+  arrival ran the prune, and an agent that came back while its creature was
+  walking off kept its species through a prune too. To make an agent leave
+  and come back at the same address, run the scratch agent inside a shell:
+  Ctrl+C ends it, and running it again brings it back.
