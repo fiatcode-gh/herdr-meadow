@@ -26,13 +26,13 @@ The pasture grows from 23 to 32 species: Inky (octopus), Flit (bat), Gourd
   wide enough for the shared eyes.
 - **Glow's light goes out when it sleeps**, like Wick's flame; Frost's
   cherry rolls off.
+- **Flit is the light grey** (`g`), not the dark one (`G`): the dark grey
+  was hard to see on the dark strip, worst as the 16 px Agents list icon.
+  Its sleeping wing folds swap to the dark grey so they still show. It now
+  shares its body colour with Cairn and Bolt; their shapes set them apart.
 
 ## Traps
 
 - Coil, like Gill, has no `walk-b` grid; `build.py` mirrors `walk-a`.
 - Coil's `wave-a` is its standing pose; the wave shows only in `wave-b`
   (as with Lop and Pinch).
-
-## Open
-
-- Flit's dark grey is low in contrast on the dark strip at 16 px.
