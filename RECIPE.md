@@ -711,7 +711,9 @@ The rest of the look:
   meadow. `plantFinished` in `main.js` runs each render before any walk moves on:
   it clears on a new day, with no timer of its own, and finds where a finisher
   stands from `walkAt` on a walk, else `slideAt` (`reactions.js`), which follows
-  each lane's native transition. `scripts/pasture-check.js` checks it.
+  each lane's native transition. `scripts/pasture-check.js` checks `flowers.js`
+  and the slides (`slideTo`, `slideAt`); nothing checks `plantFinished` or the
+  drawing in `main.js`, so look at them in the app after a change there.
 - Pasture species: `mods/pasture/species.js`. A new agent's species is drawn
   with `Math.random` from the species no agent on the strip has, counting
   those given earlier in the same render, and from all of them once every
