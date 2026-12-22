@@ -197,6 +197,21 @@ export function homeTrip(there, n) {
   return { side: "home", stage: "wait", via: there, from: there, n, walked: true };
 }
 
+/**
+ * A lane's slide for this render, from its last one `old` (or undefined): the lane's left is `left`, its
+ * transition takes `ms` (0: none, it stands there at once). Unchanged while it keeps its target; on a new
+ * one the native transition starts over from where the lane has got to.
+ */
+export function slideTo(old, left, ms, now) {
+  if (old && old.to === left && ms > 0) return old;
+  return { from: old && ms > 0 ? slideAt(old, now) : left, to: left, at: now, ms };
+}
+
+/** Where a lane on `slide` is at `now`, taken as linear (trips are; the 360 ms lane ease is close enough). */
+export function slideAt({ from, to, at, ms }, now) {
+  return now - at >= ms ? to : from + ((to - from) * (now - at)) / ms;
+}
+
 /** How long a trip from `from` to `to` (px) takes at TRIP_SPEED, at least TRIP_MIN_MS. */
 export function tripMs(from, to) {
   return Math.max(TRIP_MIN_MS, Math.ceil((Math.abs(to - from) * 1000) / TRIP_SPEED));
