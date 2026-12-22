@@ -50,7 +50,9 @@
 // The reaction rules (status changes, when the strip is live, who needs you
 // and whether you have looked, the line-up and the room the others make for
 // it, the blink, trips) are checked case by case; so is a long wait: when it
-// starts, and that a creature you looked at comes back for it once.
+// starts, that a creature you looked at comes back for it once, and its pose.
+// The bubbles tell "needs you", a long wait and done apart by drawing: checked in
+// the pictures' own rects.
 //
 // Flowers (`mods/pasture/flowers.js`): one change for each finish, at the
 // nearest place still open, or any for a creature off screen; none on a full
@@ -1087,6 +1089,7 @@ function reactions() {
 
   needs();
   longWaits();
+  bubbles();
   focus();
   trips();
   room();
@@ -1342,6 +1345,27 @@ function longWaits() {
   want(m, "0 0", "another waiter when one turns long", "mid");
 }
 
+/** The three bubbles' drawings: each pair differs in at least 12 of a bubble's 144 art pixels between ink and fill, so not by colour alone. */
+function bubbles() {
+  const ink = (kind) => {
+    const file = new URL(`../mods/pasture/art/bubble-${kind}.svg`, import.meta.url);
+    if (!existsSync(file)) return void fail("long", `no art/bubble-${kind}.svg`);
+    const px = new Set();
+    for (const [, x, y, w] of readFileSync(file, "utf8").matchAll(/<rect x="(\d+)" y="(\d+)" width="(\d+)" height="1" fill="#14161b"\/>/g)) {
+      for (let i = 0; i < +w; i++) px.add(`${+x + i} ${y}`);
+    }
+    return px;
+  };
+  const kinds = ["alert", "hourglass", "check"].map((k) => [k, ink(k)]);
+  for (const [i, [a, p]] of kinds.entries()) {
+    for (const [b, q] of kinds.slice(i + 1)) {
+      if (!p || !q) continue;
+      const apart = [...p].filter((c) => !q.has(c)).length + [...q].filter((c) => !p.has(c)).length;
+      if (apart < 12) fail("long", `bubble-${a} and bubble-${b} differ in ${apart} art pixels, want 12 or more`);
+    }
+  }
+}
+
 /** Trips: which one a creature is on, its stages, its time, and the pose. */
 function trips() {
   const show = (t) => JSON.stringify(t);
@@ -1433,6 +1457,13 @@ function trips() {
   for (const [stage, status, p] of [["wait", "blocked", "stand"], ["wait", "working", "walk"], ["set", "blocked", "walk"], ["go", "idle", "walk"], ["there", "blocked", "wave"], ["wave", "idle", "wave"]]) {
     const got = pose(status, { side: "forward", stage, n: 1 });
     if (got !== p) fail("reactions", `pose ${status} in ${stage}: ${got}, want ${p}`);
+  }
+
+  // A long wait sits, at home, in the line and as a trip starts; it trots on the way. A leaver's wave stays.
+  if (pose("blocked", null, true) !== "sit") fail("reactions", `pose of a long wait at home: ${pose("blocked", null, true)}, want sit`);
+  for (const [side, stage, p] of [["forward", "wait", "sit"], ["forward", "set", "walk"], ["forward", "go", "walk"], ["forward", "there", "sit"], ["home", "wait", "sit"], ["home", "set", "walk"], ["home", "go", "walk"], ["out", "wave", "wave"]]) {
+    const got = pose("blocked", { side, stage, n: 1 }, true);
+    if (got !== p) fail("reactions", `pose of a long wait, ${side} ${stage}: ${got}, want ${p}`);
   }
 
   // Walk home: a walker whose walk ended at 100 walks to its own spot, in the walk pose throughout.

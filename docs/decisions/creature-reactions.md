@@ -17,7 +17,8 @@ a small sparkle, and creatures walk in and walk out. Code:
   terminal, or it is the agent an agent block shows) or you clicked its
   creature, at any time from the moment it starts needing you. An agent you
   are already in when it starts needing you is seen at once. Needing you
-  again later starts unseen. Not remembered across a restart: after one,
+  again later starts unseen, and a wait that reaches 10 minutes makes it unseen
+  once more (`pasture-long-wait.md`). Not remembered across a restart: after one,
   every agent that needs you is unseen unless you are in its pane.
 - **Line-up order** is when it started needing you (`since`, else the first
   render that saw it), then the address. Places are 60 px apart from the
@@ -45,11 +46,11 @@ a small sparkle, and creatures walk in and walk out. Code:
   off from there; the trot plays on the way. A walker whose agent stops
   walks home to its own spot on a trip at the same pace (`homeTrip`).
 - **On start, coming back, or a swap from `+N`**, an unseen creature simply
-  appears in its place in line, waving; no walk. The blink shows at once.
+  appears in its place in line, waving (sitting, after a long wait); no walk. The blink shows at once.
   No trip is kept or started while the strip is hidden.
 - **Repeated hops pause** on a trip and in the line-up. Their slots stay that
   creature's, so no other creature's hops move. One-offs (greetings, cheers,
-  the finish jump) still play.
+  the finish jump) still play. A creature on a long wait plays neither.
 - **Finish** is working to done, or working to idle while its tab is on
   screen (`focused()` names its tab), whichever pane you are in; Looked at
   stays at pane level. The finisher jumps once in the kept

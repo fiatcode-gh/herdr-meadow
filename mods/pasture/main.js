@@ -7,7 +7,8 @@
 //            until you look at it (go to its pane or click it) it walks to the left
 //            end of the strip, lines up there with others waiting, and waves, and
 //            the strip's top edge blinks; meanwhile the others move over to make
-//            room for the line
+//            room for the line. After 10 minutes it sits with an hourglass bubble
+//            and hops no more; if you had looked, it comes back to the line once
 //   done     sits with a check-mark bubble, hopping now and then
 //   idle     sleeps, eyes closed, with a floating "z"
 // A new agent's species is picked at random from those no creature on the
@@ -563,17 +564,22 @@ export default class Pasture extends View {
       }
       if (trip) this.trips.set(id, trip);
       else this.trips.delete(id);
-      // Its repeated hops (paused on a trip; their slots stay its own) and its placed greetings and cheers, by slot.
-      const events = [
-        ...(trip ? [] : hops.get(id) ?? []),
-        ...this.cheers.filter((c) => c.id === id && c.round !== null).map((c) => ({ slot: cheerSlot(c.round), arc: c.arc })),
-      ].sort((p, q) => p.slot - q.slot);
+      const long = this.needs.get(id)?.long ?? false;
+      // Its repeated hops (paused on a trip) and its placed greetings and cheers, by slot. None on a long wait;
+      // the slots stay its own either way, so no other creature's hops move.
+      const events = long
+        ? []
+        : [
+            ...(trip ? [] : hops.get(id) ?? []),
+            ...this.cheers.filter((c) => c.id === id && c.round !== null).map((c) => ({ slot: cheerSlot(c.round), arc: c.arc })),
+          ].sort((p, q) => p.slot - q.slot);
       const el = this.creature(a, {
         spot,
         top,
         spaceNames,
         frames: this.hopFrames(events, airs),
         trip,
+        long,
         lineX: k >= 0 ? k * SLOT : null,
         snap,
         accent,
@@ -983,7 +989,8 @@ export default class Pasture extends View {
   /**
    * One agent's creature, resting at `spot` (its own spot in its home slot,
    * walk.js `ownSpot`); `frames` its
-   * hops, if any; `trip` the trip it is on (or null) and `lineX` its place in
+   * hops, if any; `trip` the trip it is on (or null), `long` whether its agent
+   * has needed you for long (reactions.js `trackNeeds`) and `lineX` its place in
    * the line-up (or null); `snap` when the strip only now shows, so nothing
    * slides; `accent` and `outline` the colours of the focus pointer and its
    * outline; `cx` for a walk's or a trip's timer.
@@ -991,7 +998,7 @@ export default class Pasture extends View {
    * stood, heads for the nearer edge, and has no click, tooltip, marks,
    * focus pointer or sparkle.
    */
-  creature(a, { spot, top, spaceNames, frames, trip, lineX, snap, leaving, accent, outline, cx }) {
+  creature(a, { spot, top, spaceNames, frames, trip, long, lineX, snap, leaving, accent, outline, cx }) {
     const id = a.address;
     const species = leaving?.species ?? this.species.get(id);
     const walk = leaving ? undefined : this.walks.get(id);
@@ -1013,7 +1020,7 @@ export default class Pasture extends View {
         })
         .when(this.sparkles.has(id), (el) => el.child(sprite(`sparkle-${this.sparkles.get(id).frame}`, SPARK_W, SPARK_H).left(SPARK_X).top(SPARK_Y)));
     }
-    box = box.child(this.bodyColumn(id, pose(a.status, trip), species, frames, a.focused ? { accent, outline } : null)).children(leaving ? [] : this.marks(a.status, id, trip));
+    box = box.child(this.bodyColumn(id, pose(a.status, trip, long), species, frames, a.focused ? { accent, outline } : null)).children(leaving ? [] : this.marks(a.status, id, trip, long));
 
     // A working creature roams the range on one native loop on its lane (see
     // walkFor). It steps on by walking (linear, about JOIN_SPEED, never over
@@ -1188,17 +1195,17 @@ export default class Pasture extends View {
 
   /**
    * What shows beside the body for one state, in the BOX_W x BOX_H box: a
-   * bubble, or the "z"s. It never hops. The "!" shows on any trip; a sleeper
-   * walking (on a trip in set or go, or walking home) has no "z".
+   * bubble, or the "z"s. It never hops. The "!", or the hourglass of a `long`
+   * wait, shows on any trip; a sleeper walking (on a trip in set or go, or walking home) has no "z".
    */
-  marks(status, id, trip) {
+  marks(status, id, trip, long) {
     const bubble = (kind) => sprite(`bubble-${kind}`, BUBBLE, BUBBLE).left(BUBBLE_X).top(0);
     switch (status) {
       case "working":
         return [];
       case "blocked":
-        // A gentle pulse that never fades the "!" below high contrast.
-        return [bubble("alert").id(`alert-${id}`).loop("opacity", { from: 0.85, to: 1, period: 1400 })];
+        // A gentle pulse that never fades the drawing below high contrast.
+        return [bubble(long ? "hourglass" : "alert").id(`alert-${id}`).loop("opacity", { from: 0.85, to: 1, period: 1400 })];
       case "done":
         return [bubble("check")];
       default:

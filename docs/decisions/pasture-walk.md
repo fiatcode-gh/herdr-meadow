@@ -27,6 +27,7 @@ and `main.js`; proof: `node scripts/pasture-check.js`.
   slot, with ground time around each slot, gives "never two in the air" by
   construction. Slots 0-3 of each round hold repeated hops (needs you 12 a
   minute, done 6, walkers 5-8 skips); slot 4 is kept for greetings and cheers.
+  A creature on a long wait keeps its slots and plays none (`pasture-long-wait.md`).
   Too many hoppers: every count steps down together.
 - **Greetings and cheers** are one-offs placed in the next free kept slot by a
   hidden round probe (a `frames` element whose size report says which round

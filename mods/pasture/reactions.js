@@ -243,10 +243,11 @@ export function tripMs(from, to) {
 /**
  * The body's pose: on a trip, "wave" in stage there (or wave), "walk" in set/go (and in a leaver's wait
  * while its old slide goes on, see leaveTrip, or a walk-home trip, `walked`), the status pose in wait;
- * otherwise working "walk", blocked "stand", done "sit", anything else "sleep".
+ * otherwise working "walk", blocked "stand", done "sit", anything else "sleep". A blocked one that has
+ * waited long (`long`, trackNeeds) sits instead of standing, and in stage there instead of waving.
  */
-export function pose(status, trip) {
-  if (trip?.stage === "there" || trip?.stage === "wave") return "wave";
+export function pose(status, trip, long = false) {
+  if (trip?.stage === "wave" || (trip?.stage === "there" && !long)) return "wave";
   if (trip?.stage === "set" || trip?.stage === "go" || trip?.until !== undefined || trip?.walked) return "walk";
-  return status === "working" ? "walk" : status === "blocked" ? "stand" : status === "done" ? "sit" : "sleep";
+  return status === "working" ? "walk" : status === "blocked" ? (long ? "sit" : "stand") : status === "done" ? "sit" : "sleep";
 }
