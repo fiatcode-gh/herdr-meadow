@@ -1329,8 +1329,11 @@ function longWaits() {
   }
   // A start time ahead of this clock (another machine's): not long until 10 minutes after it.
   m = new Map();
-  trackNeeds(m, [ag("a", false, T + 90_000)], T);
-  want(m, "0 0", "a start time ahead of the clock");
+  const ahead = T + 2 * LONG_WAIT_MS;
+  for (const [now, w] of [[T, "0 0"], [ahead, "0 0"], [ahead + LONG_WAIT_MS - 1, "0 0"], [ahead + LONG_WAIT_MS, "1 0"]]) {
+    trackNeeds(m, [ag("a", false, ahead)], now);
+    want(m, w, `a start time ahead of the clock, at ${now - ahead}`);
+  }
 
   // Line order: by when they started, so a long waiter that comes back is in front.
   m = new Map();
