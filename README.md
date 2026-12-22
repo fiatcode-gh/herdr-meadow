@@ -62,6 +62,7 @@ the same with red-green colour blindness.
 | `scripts/sidebar-check.js` | checks the space colours: the six presets, hex typed as `#rrggbb` or `#rgb` (with or without `#`, any case) read and anything else refused, old theme colours moved to their preset once and nothing written when nothing changed, new spaces given the least-used preset with custom colours not counted, the custom swatch, and a letter on every preset at 4.5:1 or more; and the Recent rules: one entry per machine, folder and name, newest first, at most 8, a reopened or matching new space taking the saved colour and icon, which pictures stay and which go, and nothing recorded while a machine is not ready (`node scripts/sidebar-check.js`) |
 | `scripts/toast-check.js` | checks which picture a notification gets: an agent's creature in the pose of its state, and that picture exists (`node scripts/toast-check.js`) |
 | `scripts/species-check.js` | checks which species a new creature gets: picked at random, never one another agent on the strip has while one is free, any once all are taken, and a kept species never changing; and that its `SPECIES` names the same species in the same order as `art-src/sprites.py` (`node scripts/species-check.js`) |
+| `scripts/install-check.js` | checks what `install.sh` does with files an earlier install put there: one still in Meadow is never removed, one Meadow no longer has is, unless you edited it (`node scripts/install-check.js`) |
 | `RECIPE.md` | the brief to build Meadow from scratch |
 
 What the mods reach outside Herdr:

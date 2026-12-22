@@ -158,7 +158,9 @@ done
 # Files an earlier install put there that this version no longer has.
 if [ -f "$manifest" ]; then
   while read -r crc size rel; do
-    printf '%s\n' "$files" | grep -q -x -F "$rel" && continue
+    # Not a pipe: grep -q stops at its match, and under pipefail the writer it
+    # cuts off would make a listed file look gone.
+    grep -q -x -F -- "$rel" <<<"$files" && continue
     dest="$home/$rel"
     [ -e "$dest" ] || continue
     if [ "$force" = 0 ] && [ "$(sum "$dest")" != "$crc $size" ]; then
