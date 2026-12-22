@@ -13,8 +13,8 @@ a small sparkle, and creatures walk in and walk out. Code:
 
 ## Decisions
 
-- **Looked at** means you are in its pane (Herdr's `focused()` names its
-  terminal, or it is the agent an agent block shows) or you clicked its
+- **Looked at** means you are in its pane (Herdr's `focused().terminal` names
+  it) or you clicked its
   creature, at any time from the moment it starts needing you. An agent you
   are already in when it starts needing you is seen at once. Needing you
   again later starts unseen, and a wait that reaches 10 minutes makes it unseen
@@ -106,6 +106,12 @@ a small sparkle, and creatures walk in and walk out. Code:
   it needed you (no blink, no come-forward) and its working to idle counted
   as a finish. Focus comes from `focused()` instead (`withFocus` in
   `reactions.js`), which is null without a window: then nobody is looked at.
+- `focused().agent` is the agent an agent block shows, and falls back to the
+  first agent in navigation order when the focused pane has none. Read as "you are
+  in its pane", an agent at the top of the sidebar counted as looked at while
+  you were in a shell tab: no line-up, no blink, and no return after a long wait
+  (seen live 2026-12-22). In a layout with an agent block, the agent it shows
+  counts only while the block has the keyboard.
 - Herdr turns `done` into `idle` as soon as the agent's tab is on screen,
   focused pane or not. With the idle finish asking for pane focus, a visible
   but unfocused agent went working to idle at once and got no finish party,

@@ -1121,7 +1121,7 @@ function room() {
 
 /**
  * The user's focus is Herdr's focused(), not AgentInfo.focused: that one is true for each tab's own
- * focused pane, shown or not. Only the focused terminal (or the agent an agent block shows) is looked at.
+ * focused pane, shown or not. Only the focused terminal is looked at, never focused().agent.
  * A finish to idle needs only its tab on screen: Herdr turns done into idle once the tab is shown.
  */
 function focus() {
@@ -1150,10 +1150,21 @@ function focus() {
   trackNeeds(m, withFocus([ag("here", "blocked", false), ag("away", "blocked", true)], f), 100);
   if (m.get("here")?.seen !== true || m.get("away")?.seen !== false) fail("reactions", `focused terminal: ${JSON.stringify([...m])}`);
 
-  // The agent an agent block shows is looked at.
-  const block = { ...f, pane: null, terminal: "blockterm", agent: "shown" };
-  const viaAgent = withFocus([ag("shown", "blocked", false), ag("blockterm", "blocked", false), ag("away", "blocked", true)], block);
-  if (lookedAt(viaAgent) !== "shown blockterm") fail("reactions", `focused by agent: ${lookedAt(viaAgent)}`);
+  // In a shell tab, focused().agent names the first agent in the list: it is not looked at, and
+  // still comes back when its wait turns long.
+  const shell = { ...f, terminal: "fish", agent: "first" };
+  const inShell = withFocus([ag("first", "blocked", false), ag("away", "blocked", true)], shell);
+  if (lookedAt(inShell) !== "") fail("reactions", `looked at from a shell tab: ${lookedAt(inShell)}`);
+  m = new Map();
+  trackNeeds(m, withFocus([ag("first", "blocked", false)], { ...f, terminal: "first", agent: "first" }), 100);
+  if (m.get("first")?.seen !== true) fail("reactions", `in its pane, named twice: ${JSON.stringify(m.get("first") ?? null)}`);
+  for (const now of [200, 50 + LONG_WAIT_MS]) trackNeeds(m, withFocus([ag("first", "blocked", false)], shell), now);
+  if (m.get("first")?.seen !== false) fail("reactions", `a long wait seen from a shell tab did not come back: ${JSON.stringify(m.get("first") ?? null)}`);
+
+  // An agent block with the keyboard is the focused terminal: looked at.
+  const block = { ...f, pane: null, terminal: "blockterm", agent: "blockterm" };
+  const viaBlock = withFocus([ag("blockterm", "blocked", false), ag("away", "blocked", true)], block);
+  if (lookedAt(viaBlock) !== "blockterm") fail("reactions", `focused agent block: ${lookedAt(viaBlock)}`);
 
   // No focus at all (no window, a check): nobody is looked at.
   const none = withFocus([ag("a", "blocked", true), ag("b", "working", true)], null);

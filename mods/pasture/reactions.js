@@ -43,15 +43,15 @@ export function statusChanges(prev, list) {
 
 /**
  * `list` (agents()) with `focused` meaning you are in that agent's pane: its address is the focused
- * terminal or the agent an agent block shows (`f`, Herdr's focused(), may be null: then nobody), and
+ * terminal (`f`, Herdr's focused(), may be null: then nobody), and
  * `onScreen` meaning its tab is the shown one (`a.tab === f.tab`; nobody when `f` is null).
- * AgentInfo.focused is not that: it is true for each tab's own focused pane, shown or not.
+ * AgentInfo.focused is not that: it is true for each tab's own focused pane, shown or not. Nor is
+ * `f.agent`: when the focused pane has no agent, it can name the first agent in the list.
  * Returns new entries; Herdr's list is left as it was.
  */
 export function withFocus(list, f) {
   const terminal = f?.terminal ?? null;
-  const agent = f?.agent ?? null;
-  return list.map((a) => ({ ...a, focused: a.address === terminal || a.address === agent, onScreen: !!f && a.tab === f.tab }));
+  return list.map((a) => ({ ...a, focused: a.address === terminal, onScreen: !!f && a.tab === f.tab }));
 }
 
 /** Whether one-offs may play: measured and drawn now and last render, SETTLE_MS after start, creatures already on it. */

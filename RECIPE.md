@@ -697,8 +697,9 @@ The rest of the look:
   line-up. A long waiter plays no hop of either kind; its slots stay its own, so
   no other creature's hops move.
 - Pasture reactions: `mods/pasture/reactions.js`. Looked at: you are in the
-  agent's pane (`focused()` names its terminal or the agent its block shows;
-  not `AgentInfo.focused`, which is true for every tab's own focused pane)
+  agent's pane (`focused().terminal` names it; not `AgentInfo.focused`, which
+  is true for every tab's own focused pane, nor `focused().agent`, which can
+  name the first agent in the list while you are in a shell)
   or its creature clicked while it needs you, never saved. A finish to idle
   needs only its tab on screen (`focused()` names its tab), since Herdr turns
   done into idle once the tab is shown. Line-up: unseen needs-you creatures on screen stand
