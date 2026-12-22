@@ -82,7 +82,7 @@ const RANK = { blocked: 0, done: 1, working: 2, idle: 3 };
 const WORD = { working: "working", blocked: "needs you", done: "done", idle: "idle" };
 
 const GRASS = "#1fb58a";
-const FLOWER_OPACITY = 0.6;   // dim, so creatures and their marks stand out
+const FLOWER_OPACITY = 0.85;  // a little dim, so creatures and their marks stand out
 const MINUTE = 60_000;
 const WEATHER_EVERY = 30 * MINUTE;
 

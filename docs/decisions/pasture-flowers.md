@@ -27,7 +27,8 @@ morning. Code: `mods/pasture/flowers.js`, `slideTo` and `slideAt` in
   saved with the flower. Each has its own outline at every stage, sprouts
   included, so no colour is needed.
 - **Colours** are the grey, pinks and dark grass green of the pasture palette,
-  at 60% opacity. No yellow or orange (needs you), no white (the bubbles), no
+  at 85% opacity (60% was too faint at real size when seen live, 2026-12-22).
+  No yellow or orange (needs you), no white (the bubbles), no
   blue (the focus pointer).
 - **Drawn after the weather and the grass, before every creature.** They have
   no id, tooltip or click.

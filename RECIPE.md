@@ -109,7 +109,7 @@ The rest of the look:
   seconds);
 - a ground line in `#1fb58a44` with grass tufts every ~70 px;
 - the day's flowers on it, in front of the grass and the weather, behind every
-  creature: 9×9 art (18 px) at 60% opacity, places 24 px apart from 4 px in;
+  creature: 9×9 art (18 px) at 85% opacity, places 24 px apart from 4 px in;
   three kinds, each with its own outline (daisy, a ray of petals; tulip, a cup;
   bell, hanging from a bent stem), as a sprout, a small flower or in full bloom
   (at most 7 art px tall); grey, pinks and dark green, never the needs-you or
