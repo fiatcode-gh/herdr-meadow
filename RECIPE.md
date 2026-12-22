@@ -130,7 +130,7 @@ The rest of the look:
   bunny, one tall ear and one folded), Brew (a teapot on legs, spout and
   handle), Twinkle (a five-pointed star on little feet), Gill (an axolotl,
   gill fronds on each side), Inky (an octopus, four tentacles curling out),
-  Flit (a bat, pointed ears and wings held out and down), Gourd (a ribbed
+  Flit (a light grey bat, pointed ears and wings held out and down), Gourd (a ribbed
   pumpkin, a curly stem and one leaf), Bramble (a bear cub, round ears and a
   light muzzle), Coil (a snail from the front, its eyes on stalks beside its
   spiral shell), Glow (a lantern on legs, its lit window is the face), Frost
