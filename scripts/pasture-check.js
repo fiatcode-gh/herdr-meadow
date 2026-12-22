@@ -1161,10 +1161,10 @@ function focus() {
   for (const now of [200, 50 + LONG_WAIT_MS]) trackNeeds(m, withFocus([ag("first", "blocked", false)], shell), now);
   if (m.get("first")?.seen !== false) fail("reactions", `a long wait seen from a shell tab did not come back: ${JSON.stringify(m.get("first") ?? null)}`);
 
-  // An agent block with the keyboard is the focused terminal: looked at.
-  const block = { ...f, pane: null, terminal: "blockterm", agent: "blockterm" };
-  const viaBlock = withFocus([ag("blockterm", "blocked", false), ag("away", "blocked", true)], block);
-  if (lookedAt(viaBlock) !== "blockterm") fail("reactions", `focused agent block: ${lookedAt(viaBlock)}`);
+  // A layout's terminal block, or a terminal in a window, with the keyboard: only that one is looked at.
+  const block = { ...f, pane: null, terminal: "blockterm", agent: "first" };
+  const viaBlock = withFocus([ag("first", "blocked", false), ag("blockterm", "blocked", false), ag("away", "blocked", true)], block);
+  if (lookedAt(viaBlock) !== "blockterm") fail("reactions", `focused terminal block: ${lookedAt(viaBlock)}`);
 
   // No focus at all (no window, a check): nobody is looked at.
   const none = withFocus([ag("a", "blocked", true), ag("b", "working", true)], null);

@@ -14,9 +14,8 @@ a small sparkle, and creatures walk in and walk out. Code:
 ## Decisions
 
 - **Looked at** means you are in its pane (Herdr's `focused().terminal` names
-  it) or you clicked its
-  creature, at any time from the moment it starts needing you. An agent you
-  are already in when it starts needing you is seen at once. Needing you
+  it) or you clicked its creature, at any time from the moment it starts needing
+  you. An agent you are already in when it starts needing you is seen at once. Needing you
   again later starts unseen, and a wait that reaches 10 minutes makes it unseen
   once more (`pasture-long-wait.md`). Not remembered across a restart: after one,
   every agent that needs you is unseen unless you are in its pane.
@@ -110,8 +109,10 @@ a small sparkle, and creatures walk in and walk out. Code:
   first agent in navigation order when the focused pane has none. Read as "you are
   in its pane", an agent at the top of the sidebar counted as looked at while
   you were in a shell tab: no line-up, no blink, and no return after a long wait
-  (seen live 2026-12-22). In a layout with an agent block, the agent it shows
-  counts only while the block has the keyboard.
+  (seen live 2026-12-22). Known limit: in a layout with an agent block, the agent
+  it shows counts only when `focused().terminal` names it too. One it falls back
+  to while the tab's focused pane is a shell does not, even with the keyboard in
+  the block. Meadow's layout has no agent block.
 - Herdr turns `done` into `idle` as soon as the agent's tab is on screen,
   focused pane or not. With the idle finish asking for pane focus, a visible
   but unfocused agent went working to idle at once and got no finish party,

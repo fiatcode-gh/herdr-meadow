@@ -398,7 +398,7 @@ export default class Pasture extends View {
     }
     this.askWeather(cx);
     const t = theme();
-    // You are in an agent's pane only when Herdr's focused() names it:
+    // You are in an agent's pane only when Herdr's focused().terminal names it:
     // AgentInfo.focused is true for each tab's own focused pane, shown or not.
     const list = withFocus(agents(), focused());
     const { arrived, turned, finished, gone } = statusChanges(this.prev, list);
