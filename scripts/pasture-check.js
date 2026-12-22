@@ -49,7 +49,8 @@
 // checked in the same model, where its own jump may add a round to its limit.
 // The reaction rules (status changes, when the strip is live, who needs you
 // and whether you have looked, the line-up and the room the others make for
-// it, the blink, trips) are checked case by case.
+// it, the blink, trips) are checked case by case; so is a long wait: when it
+// starts, and that a creature you looked at comes back for it once.
 //
 // Flowers (`mods/pasture/flowers.js`): one change for each finish, at the
 // nearest place still open, or any for a creature off screen; none on a full
@@ -103,7 +104,7 @@ import {
   TAKE_OFF,
 } from "../mods/pasture/hops.js";
 import { DAWN, FLOWER, PLACE_W, KINDS, FULL, dayOf, placesIn, placeLeft, plant, readFlowers, writeFlowers } from "../mods/pasture/flowers.js";
-import { statusChanges, withFocus, stripLive, SETTLE_MS, trackNeeds, lookAt, blinks, lineUp, homeSlots, SLOT, steer, tripFor, leaveTrip, stillSliding, tripNext, slideTo, slideAt, tripMs, pose, walksIn, nearerEdge, homeTrip, TRIP_SPEED } from "../mods/pasture/reactions.js";
+import { statusChanges, withFocus, stripLive, SETTLE_MS, LONG_WAIT_MS, trackNeeds, lookAt, blinks, lineUp, homeSlots, SLOT, steer, tripFor, leaveTrip, stillSliding, tripNext, slideTo, slideAt, tripMs, pose, walksIn, nearerEdge, homeTrip, TRIP_SPEED } from "../mods/pasture/reactions.js";
 
 const EASE = {
   linear: (t) => t,
@@ -1085,6 +1086,7 @@ function reactions() {
   }
 
   needs();
+  longWaits();
   focus();
   trips();
   room();
@@ -1171,7 +1173,7 @@ function needs() {
   // Looked at by focus, on a later render.
   let m = new Map();
   trackNeeds(m, [ag("a", "blocked", 50)], 100);
-  if (entry(m, "a") !== JSON.stringify({ at: 50, seen: false })) fail("reactions", `blocked unfocused: ${entry(m, "a")}`);
+  if (m.get("a")?.at !== 50 || m.get("a").seen !== false) fail("reactions", `blocked unfocused: ${entry(m, "a")}`);
   trackNeeds(m, [ag("a", "blocked", 50, true)], 200);
   if (m.get("a")?.seen !== true) fail("reactions", `focused later: ${entry(m, "a")}`);
 
@@ -1193,9 +1195,9 @@ function needs() {
   // A click.
   m = new Map();
   trackNeeds(m, [ag("a", "blocked", 50), ag("w", "working", 10)], 100);
-  if (lookAt(m, "a") !== true || m.get("a")?.seen !== true) fail("reactions", `click on unseen: ${entry(m, "a")}`);
-  if (lookAt(m, "a") !== false) fail("reactions", `click on seen changed something`);
-  if (lookAt(m, "w") !== false || m.has("w")) fail("reactions", `click on a working agent: ${entry(m, "w")}`);
+  if (lookAt(m, "a", 100) !== true || m.get("a")?.seen !== true) fail("reactions", `click on unseen: ${entry(m, "a")}`);
+  if (lookAt(m, "a", 100) !== false) fail("reactions", `click on seen changed something`);
+  if (lookAt(m, "w", 100) !== false || m.has("w")) fail("reactions", `click on a working agent: ${entry(m, "w")}`);
 
   // Needing you again starts unseen; the spell's order key is frozen.
   m = new Map();
@@ -1203,7 +1205,7 @@ function needs() {
   trackNeeds(m, [ag("a", "working", 60)], 200);
   if (m.has("a")) fail("reactions", `entry kept after it stopped needing you: ${entry(m, "a")}`);
   trackNeeds(m, [ag("a", "blocked", 70)], 300);
-  if (entry(m, "a") !== JSON.stringify({ at: 70, seen: false })) fail("reactions", `needing you again: ${entry(m, "a")}`);
+  if (m.get("a")?.at !== 70 || m.get("a").seen !== false) fail("reactions", `needing you again: ${entry(m, "a")}`);
   trackNeeds(m, [ag("a", "blocked", 80)], 400);
   if (m.get("a")?.at !== 70) fail("reactions", `since changed inside a spell moved at: ${entry(m, "a")}`);
   m = new Map();
@@ -1233,12 +1235,111 @@ function needs() {
   if (blinks(m)) fail("reactions", `blinks with nobody`);
   trackNeeds(m, [ag("a", "blocked", 10), ag("b", "blocked", 20, true)], 100);
   if (!blinks(m)) fail("reactions", `no blink with one unseen`);
-  lookAt(m, "a");
+  lookAt(m, "a", 100);
   if (blinks(m)) fail("reactions", `blinks with all seen`);
   m = new Map();
   trackNeeds(m, [ag("a", "blocked", 10)], 100);
   trackNeeds(m, [ag("a", "working", 10)], 200);
   if (blinks(m)) fail("reactions", `blinks after the unseen one turned working`);
+}
+
+/** A long wait: when it starts, and that a creature you looked at comes back for it once. */
+function longWaits() {
+  const T = 1_000_000; // when it starts needing you
+  const END = T + LONG_WAIT_MS;
+  const ag = (address, focused = false, since = T, status = "blocked") => ({ address, status, since, focused });
+  // `n` as "long seen", each 0 or 1.
+  const is = (m, a = "a") => (m.has(a) ? `${+m.get(a).long} ${+m.get(a).seen}` : "none");
+  const want = (m, w, what, a) => {
+    if (is(m, a) !== w) fail("long", `${what}: long seen ${is(m, a)}, want ${w}`);
+  };
+  /** A wait's renders: [time, in its pane, click just before it?], from the first. */
+  const run = (...renders) => {
+    const m = new Map();
+    for (const [now, focused, click] of renders) {
+      if (click) lookAt(m, "a", now);
+      trackNeeds(m, [ag("a", focused)], now);
+    }
+    return m;
+  };
+  if (LONG_WAIT_MS !== 600_000) fail("long", `LONG_WAIT_MS ${LONG_WAIT_MS}, want 600000`);
+
+  // Just under and at 10 minutes, not looked at: it stays unseen in line.
+  let m = run([T, false], [END - 1, false]);
+  want(m, "0 0", "just under, not looked at");
+  trackNeeds(m, [ag("a")], END);
+  want(m, "1 0", "at 10 minutes, not looked at");
+  if (lineUp(m, new Set(["a"])).join() !== "a" || !blinks(m)) fail("long", "a long waiter not looked at left the line or stopped the blink");
+
+  // Looked at before (its pane, or a click), then left: back once, home after the next look, and never again.
+  for (const [how, renders] of [["pane", [[T, false], [T + 1000, true], [T + 2000, false]]], ["click", [[T, false], [T + 1000, false, true]]]]) {
+    m = run(...renders, [END - 1, false]);
+    want(m, "0 1", `${how}: just under, looked at`);
+    if (blinks(m)) fail("long", `${how}: blinks before the wait is long`);
+    trackNeeds(m, [ag("a")], END);
+    want(m, "1 0", `${how}: at 10 minutes, looked at`);
+    if (lineUp(m, new Set(["a"])).join() !== "a" || !blinks(m)) fail("long", `${how}: not back in line with the blink`);
+    trackNeeds(m, [ag("a")], END + 60_000);
+    want(m, "1 0", `${how}: not looked at again yet`);
+    if (lookAt(m, "a", END + 61_000) !== true) fail("long", `${how}: the next look changed nothing`);
+    for (const later of [62_000, LONG_WAIT_MS, 5 * LONG_WAIT_MS]) {
+      trackNeeds(m, [ag("a")], END + later);
+      want(m, "1 1", `${how}: ${later} ms after it came back and was looked at`);
+    }
+  }
+
+  // In its pane when it turns long: not back, then or later, also when you leave before the render that sees it.
+  want(run([T, true], [END, true], [END + 1000, false], [END + LONG_WAIT_MS, false]), "1 1", "in its pane at 10 minutes, left later");
+  want(run([T, true], [END + 30_000, false], [END + 60_000, false]), "1 1", "in its pane at 10 minutes, left before the render that sees it");
+  // In its pane earlier only: back.
+  want(run([T, true], [END - 1000, false], [END, false]), "1 0", "left its pane a second before");
+  // A look after the 10 minutes and before the render that sees them is the look it would have come back for.
+  want(run([T, false], [END + 30_000, true], [END + 60_000, false]), "1 1", "entered its pane before the render that sees it");
+  want(run([T, false], [T + 1000, false, true], [END + 30_000, false, true], [END + 60_000, false]), "1 1", "clicked before the render that sees it");
+
+  // A late first render (a restart, a strip hidden): long at once, not looked at, and back no second time.
+  m = run([END + 5 * LONG_WAIT_MS, false]);
+  want(m, "1 0", "first render long after");
+  lookAt(m, "a", END + 5 * LONG_WAIT_MS + 1);
+  trackNeeds(m, [ag("a")], END + 9 * LONG_WAIT_MS);
+  want(m, "1 1", "looked at after a late first render");
+  want(run([END, true], [END + 1000, false]), "1 1", "first render long after, in its pane");
+  want(run([T, false], [T + 1000, true], [T + 2000, false], [END + 5 * LONG_WAIT_MS, false]), "1 0", "renders stopped before it turned long");
+
+  // A wait that ends and starts again counts from the new start, and comes back for it again.
+  m = run([T, true], [END, false]);
+  trackNeeds(m, [ag("a", false, END + 1000, "working")], END + 1000);
+  want(m, "none", "stopped needing you");
+  const again = END + 2000;
+  trackNeeds(m, [ag("a", true, again)], again);
+  trackNeeds(m, [ag("a", false, again)], again + 1000);
+  trackNeeds(m, [ag("a", false, again)], again + LONG_WAIT_MS - 1);
+  want(m, "0 1", "needing you again, just under");
+  trackNeeds(m, [ag("a", false, again)], again + LONG_WAIT_MS);
+  want(m, "1 0", "needing you again, at 10 minutes");
+
+  // No start time: from the first render that saw it.
+  m = new Map();
+  for (const [now, w] of [[T + 5000, "0 0"], [END + 4999, "0 0"], [END + 5000, "1 0"]]) {
+    trackNeeds(m, [ag("a", false, null)], now);
+    want(m, w, `no start time, at ${now - T}`);
+  }
+  // A start time ahead of this clock (another machine's): not long until 10 minutes after it.
+  m = new Map();
+  trackNeeds(m, [ag("a", false, T + 90_000)], T);
+  want(m, "0 0", "a start time ahead of the clock");
+
+  // Line order: by when they started, so a long waiter that comes back is in front.
+  m = new Map();
+  const list = [ag("new", false, T + 60_000), ag("old", true, T), ag("mid", false, T + 30_000)];
+  trackNeeds(m, list, T + 60_000);
+  list[1] = ag("old", false, T);
+  trackNeeds(m, list, T + 61_000);
+  const all = new Set(["new", "old", "mid"]);
+  if (lineUp(m, all).join(" ") !== "mid new") fail("long", `line before: ${lineUp(m, all)}`);
+  trackNeeds(m, list, END);
+  if (lineUp(m, all).join(" ") !== "old mid new") fail("long", `line once old is long: ${lineUp(m, all)}, want old mid new`);
+  want(m, "0 0", "another waiter when one turns long", "mid");
 }
 
 /** Trips: which one a creature is on, its stages, its time, and the pose. */

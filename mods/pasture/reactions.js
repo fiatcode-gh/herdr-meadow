@@ -78,29 +78,52 @@ export function nearerEdge(left, boxW, width) {
 export const TRIP_SPEED = 42;   // px/s, every trip (today's peak walking speed, docs/decisions/pasture-walk.md)
 export const TRIP_MIN_MS = 200; // the shortest trip
 
+export const LONG_WAIT_MS = 10 * 60_000; // how long an agent needs you before its creature shows a long wait
+
+const waitedLong = (n, now) => now - n.at >= LONG_WAIT_MS;
+
 /**
- * Who needs you and whether you have looked: `needs` (Map address -> { at, seen }, changed in place) for
- * this render's `list` ([{ address, status, since, focused }], `focused` from withFocus: you are in its
- * pane). An agent seen blocked with no entry starts a spell: { at: since ?? now, seen: focused }. One
- * still blocked becomes seen once focused. An entry whose agent is not blocked, or gone, is dropped, so
- * needing you again starts unseen.
+ * Who needs you and whether you have looked: `needs` (Map address -> { at, seen, here, long }, changed in
+ * place) for this render's `list` ([{ address, status, since, focused }], `focused` from withFocus: you
+ * are in its pane). An agent seen blocked with no entry starts a spell at `since ?? now`, seen if
+ * focused. One still blocked becomes seen once focused. An entry whose agent is not blocked, or gone, is
+ * dropped, so needing you again starts unseen.
+ * `long`: it has needed you for LONG_WAIT_MS. The first render to find that makes it unseen again, once a
+ * spell, unless you were in its pane: `here`, as of the last render, since you may have left between the
+ * moment and this render. A spell first seen when already long starts long, so it does not come back.
  */
 export function trackNeeds(needs, list, now) {
   const blocked = new Set();
   for (const a of list) {
     if (a.status !== "blocked") continue;
     blocked.add(a.address);
+    const here = !!a.focused;
     const n = needs.get(a.address);
-    if (!n) needs.set(a.address, { at: a.since ?? now, seen: !!a.focused });
-    else if (a.focused) n.seen = true;
+    if (!n) {
+      const at = a.since ?? now;
+      needs.set(a.address, { at, seen: here, here, long: waitedLong({ at }, now) });
+      continue;
+    }
+    if (!n.long && waitedLong(n, now)) {
+      n.long = true;
+      n.seen = n.here;
+    }
+    n.here = here;
+    if (here) n.seen = true;
   }
   for (const address of [...needs.keys()]) if (!blocked.has(address)) needs.delete(address);
 }
 
-/** A click on `address`'s creature: seen, if it needs you. Returns whether that changed anything. */
-export function lookAt(needs, address) {
+/**
+ * A click on `address`'s creature at `now`: seen, if it needs you. When its wait turned long since the last
+ * render, this is already the look it would come back for. Returns whether that changed anything.
+ */
+export function lookAt(needs, address, now) {
   const n = needs.get(address);
-  if (!n || n.seen) return false;
+  if (!n) return false;
+  const turned = !n.long && waitedLong(n, now);
+  if (n.seen && !turned) return false;
+  if (turned) n.long = true;
   n.seen = true;
   return true;
 }

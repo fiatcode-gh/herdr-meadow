@@ -175,7 +175,7 @@ export default class Pasture extends View {
     this.sparkles = new Map(); // address -> { token, frame: "a" | "b" } while its finish sparkle shows
     this.ready = false;      // the last render showed the strip
     this.rungs = new Map();  // address -> its walk's rung last render (see walkRungs)
-    this.needs = new Map();  // address -> { at, seen } while its agent needs you (reactions.js trackNeeds)
+    this.needs = new Map();  // address -> { at, seen, here, long } while its agent needs you (reactions.js trackNeeds)
     this.trips = new Map();  // address -> the trip its creature is on: walk-in, to the line-up or back (see creature)
     this.tripN = 0;          // the last trip's number, so each trip's probes have their own ids
     this.leaving = new Map(); // address -> { trip, species, status, left }: creatures walking off after their agent ended
@@ -1007,7 +1007,7 @@ export default class Pasture extends View {
         .on_click((_, cx) => {
           // A click on overlapping creatures stops at the top one (front to back).
           cx.stop_propagation();
-          lookAt(this.needs, id);
+          lookAt(this.needs, id, Date.now());
           run("agent.focus", { terminal: id });
           cx.notify();
         })
