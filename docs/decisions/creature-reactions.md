@@ -13,11 +13,11 @@ a small sparkle, and creatures walk in and walk out. Code:
 
 ## Decisions
 
-- **Looked at** means you are in its pane (Herdr's `focused()` names its
-  terminal, or it is the agent an agent block shows) or you clicked its
-  creature, at any time from the moment it starts needing you. An agent you
-  are already in when it starts needing you is seen at once. Needing you
-  again later starts unseen. Not remembered across a restart: after one,
+- **Looked at** means you are in its pane (Herdr's `focused().terminal` names
+  it) or you clicked its creature, at any time from the moment it starts needing
+  you. An agent you are already in when it starts needing you is seen at once. Needing you
+  again later starts unseen, and a wait that reaches 10 minutes makes it unseen
+  once more (`pasture-long-wait.md`). Not remembered across a restart: after one,
   every agent that needs you is unseen unless you are in its pane.
 - **Line-up order** is when it started needing you (`since`, else the first
   render that saw it), then the address. Places are 60 px apart from the
@@ -45,11 +45,11 @@ a small sparkle, and creatures walk in and walk out. Code:
   off from there; the trot plays on the way. A walker whose agent stops
   walks home to its own spot on a trip at the same pace (`homeTrip`).
 - **On start, coming back, or a swap from `+N`**, an unseen creature simply
-  appears in its place in line, waving; no walk. The blink shows at once.
+  appears in its place in line, waving (sitting, after a long wait); no walk. The blink shows at once.
   No trip is kept or started while the strip is hidden.
 - **Repeated hops pause** on a trip and in the line-up. Their slots stay that
   creature's, so no other creature's hops move. One-offs (greetings, cheers,
-  the finish jump) still play.
+  the finish jump) still play. A creature on a long wait plays neither.
 - **Finish** is working to done, or working to idle while its tab is on
   screen (`focused()` names its tab), whichever pane you are in; Looked at
   stays at pane level. The finisher jumps once in the kept
@@ -105,6 +105,14 @@ a small sparkle, and creatures walk in and walk out. Code:
   it needed you (no blink, no come-forward) and its working to idle counted
   as a finish. Focus comes from `focused()` instead (`withFocus` in
   `reactions.js`), which is null without a window: then nobody is looked at.
+- `focused().agent` is the agent an agent block shows, and falls back to the
+  first agent in navigation order when the focused pane has none. Read as "you are
+  in its pane", an agent at the top of the sidebar counted as looked at while
+  you were in a shell tab: no line-up, no blink, and no return after a long wait
+  (seen live 2026-12-22). Known limit: in a layout with an agent block, the agent
+  it shows counts only when `focused().terminal` names it too. One it falls back
+  to while the tab's focused pane is a shell does not, even with the keyboard in
+  the block. Meadow's layout has no agent block.
 - Herdr turns `done` into `idle` as soon as the agent's tab is on screen,
   focused pane or not. With the idle finish asking for pane focus, a visible
   but unfocused agent went working to idle at once and got no finish party,

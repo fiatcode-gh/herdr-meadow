@@ -43,15 +43,15 @@ export function statusChanges(prev, list) {
 
 /**
  * `list` (agents()) with `focused` meaning you are in that agent's pane: its address is the focused
- * terminal or the agent an agent block shows (`f`, Herdr's focused(), may be null: then nobody), and
+ * terminal (`f`, Herdr's focused(), may be null: then nobody), and
  * `onScreen` meaning its tab is the shown one (`a.tab === f.tab`; nobody when `f` is null).
- * AgentInfo.focused is not that: it is true for each tab's own focused pane, shown or not.
+ * AgentInfo.focused is not that: it is true for each tab's own focused pane, shown or not. Nor is
+ * `f.agent`: when the focused pane has no agent, it can name the first agent in the list.
  * Returns new entries; Herdr's list is left as it was.
  */
 export function withFocus(list, f) {
   const terminal = f?.terminal ?? null;
-  const agent = f?.agent ?? null;
-  return list.map((a) => ({ ...a, focused: a.address === terminal || a.address === agent, onScreen: !!f && a.tab === f.tab }));
+  return list.map((a) => ({ ...a, focused: a.address === terminal, onScreen: !!f && a.tab === f.tab }));
 }
 
 /** Whether one-offs may play: measured and drawn now and last render, SETTLE_MS after start, creatures already on it. */
@@ -78,29 +78,52 @@ export function nearerEdge(left, boxW, width) {
 export const TRIP_SPEED = 42;   // px/s, every trip (today's peak walking speed, docs/decisions/pasture-walk.md)
 export const TRIP_MIN_MS = 200; // the shortest trip
 
+export const LONG_WAIT_MS = 10 * 60_000; // how long an agent needs you before its creature shows a long wait
+
+const waitedLong = (n, now) => now - n.at >= LONG_WAIT_MS;
+
 /**
- * Who needs you and whether you have looked: `needs` (Map address -> { at, seen }, changed in place) for
- * this render's `list` ([{ address, status, since, focused }], `focused` from withFocus: you are in its
- * pane). An agent seen blocked with no entry starts a spell: { at: since ?? now, seen: focused }. One
- * still blocked becomes seen once focused. An entry whose agent is not blocked, or gone, is dropped, so
- * needing you again starts unseen.
+ * Who needs you and whether you have looked: `needs` (Map address -> { at, seen, here, long }, changed in
+ * place) for this render's `list` ([{ address, status, since, focused }], `focused` from withFocus: you
+ * are in its pane). An agent seen blocked with no entry starts a spell at `since ?? now`, seen if
+ * focused. One still blocked becomes seen once focused. An entry whose agent is not blocked, or gone, is
+ * dropped, so needing you again starts unseen.
+ * `long`: it has needed you for LONG_WAIT_MS. The first render to find that makes it unseen again, once a
+ * spell, unless you were in its pane: `here`, as of the last render, since you may have left between the
+ * moment and this render. A spell first seen when already long starts long, so it does not come back.
  */
 export function trackNeeds(needs, list, now) {
   const blocked = new Set();
   for (const a of list) {
     if (a.status !== "blocked") continue;
     blocked.add(a.address);
+    const here = !!a.focused;
     const n = needs.get(a.address);
-    if (!n) needs.set(a.address, { at: a.since ?? now, seen: !!a.focused });
-    else if (a.focused) n.seen = true;
+    if (!n) {
+      const at = a.since ?? now;
+      needs.set(a.address, { at, seen: here, here, long: waitedLong({ at }, now) });
+      continue;
+    }
+    if (!n.long && waitedLong(n, now)) {
+      n.long = true;
+      n.seen = n.here;
+    }
+    n.here = here;
+    if (here) n.seen = true;
   }
   for (const address of [...needs.keys()]) if (!blocked.has(address)) needs.delete(address);
 }
 
-/** A click on `address`'s creature: seen, if it needs you. Returns whether that changed anything. */
-export function lookAt(needs, address) {
+/**
+ * A click on `address`'s creature at `now`: seen, if it needs you. When its wait turned long since the last
+ * render, this is already the look it would come back for. Returns whether that changed anything.
+ */
+export function lookAt(needs, address, now) {
   const n = needs.get(address);
-  if (!n || n.seen) return false;
+  if (!n) return false;
+  const turned = !n.long && waitedLong(n, now);
+  if (n.seen && !turned) return false;
+  if (turned) n.long = true;
   n.seen = true;
   return true;
 }
@@ -220,10 +243,11 @@ export function tripMs(from, to) {
 /**
  * The body's pose: on a trip, "wave" in stage there (or wave), "walk" in set/go (and in a leaver's wait
  * while its old slide goes on, see leaveTrip, or a walk-home trip, `walked`), the status pose in wait;
- * otherwise working "walk", blocked "stand", done "sit", anything else "sleep".
+ * otherwise working "walk", blocked "stand", done "sit", anything else "sleep". A blocked one that has
+ * waited long (`long`, trackNeeds) sits instead of standing, and in stage there instead of waving.
  */
-export function pose(status, trip) {
-  if (trip?.stage === "there" || trip?.stage === "wave") return "wave";
+export function pose(status, trip, long = false) {
+  if (trip?.stage === "wave" || (trip?.stage === "there" && !long)) return "wave";
   if (trip?.stage === "set" || trip?.stage === "go" || trip?.until !== undefined || trip?.walked) return "walk";
-  return status === "working" ? "walk" : status === "blocked" ? "stand" : status === "done" ? "sit" : "sleep";
+  return status === "working" ? "walk" : status === "blocked" ? (long ? "sit" : "stand") : status === "done" ? "sit" : "sleep";
 }
