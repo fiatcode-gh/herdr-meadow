@@ -1,6 +1,6 @@
-// The sky's visitors: when fireflies and a shooting star show, and where. Pure:
-// runs in Herdr and in Node (`scripts/visitors-check.js` checks it, and how main.js
-// draws them).
+// The sky's visitors: when fireflies, a shooting star and a rainbow show, and
+// where. Pure: runs in Herdr and in Node (`scripts/visitors-check.js` checks it,
+// and how main.js draws them).
 
 import { hash } from "./hash.js";
 
@@ -56,4 +56,30 @@ export const STAR_GONE = 1400;     // ms after it was due: played, with time for
 /** Where along a strip `width` px wide a star starts, its whole flight on the strip when that has the room. */
 export function starStart(width, random = Math.random) {
   return STAR_X + Math.floor(random() * Math.max(0, width - STAR_X - STAR_W));
+}
+
+// Rainbow ---------------------------------------------------------------------
+
+const MINUTE = 60_000;
+export const BOW_W = 164;         // px, 82x24 art
+export const BOW_H = 48;
+export const BOW_OPACITY = 0.45;
+export const BOW_FADE = MINUTE;   // ms to fade in, and out
+export const BOW_STAYS = 13.5 * MINUTE; // ms until it fades out: at the 14 minute tick, so it is gone at about 15
+export const RAIN_AGE = 65 * MINUTE;    // ms from the last wet answer to the dry one at most: two asks, one of them failed
+const PARTLY_CLOUDY = 2;          // Open-Meteo's code; 0 and 1 are clear, 3 is overcast
+
+/** Weather a rainbow can follow, as main.js `weatherKind` names it. */
+export const wet = (kind) => kind === "drizzle" || kind === "rain" || kind === "storm";
+
+/** Open-Meteo `code` is a sky a rainbow can stand in. */
+export const dry = (code) => code <= PARTLY_CLOUDY;
+
+/** Whether the dry answer at `now` comes soon enough after the rain; `rained` is when the answer before it came if that was wet, else null. */
+export const afterRain = (rained, now) => rained !== null && now - rained <= RAIN_AGE;
+
+/** The left of the arch on a strip `width` px wide: in the middle of its right or left half; null when a half is too narrow for the whole arch. */
+export function bowLeft(width, right) {
+  const half = width / 2;
+  return half < BOW_W ? null : Math.round((right ? half : 0) + (half - BOW_W) / 2);
 }

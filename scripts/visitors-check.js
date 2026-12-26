@@ -1,11 +1,12 @@
-// Checks the sky's visitors: fireflies and the shooting star.
+// Checks the sky's visitors: fireflies, the shooting star and the rainbow.
 //   - rules (`mods/pasture/visitors.js`): how many fireflies, where and how they
-//     swing, on every width; where a star starts.
+//     swing, on every width; where a star starts; where the arch stands.
 //   - drawing: `main.js` itself, on stand-ins for Herdr's two modules, a clock
 //     that is set by hand and a made-up weather service: when each shows and when
-//     not (day and night edges, every kind of weather, none, off, hidden),
+//     not (day and night edges, every kind of weather, none, off, hidden, each
+//     step from wet to dry, answers too far apart, a failed one, a narrow strip),
 //     that each is redrawn by itself, eased, over in time and leaves no timer,
-//     how often a star comes, and that both stand behind the creatures with
+//     how often a star comes, and that all three stand behind the creatures with
 //     nothing to click or hover.
 //   - art: their pictures' own rects.
 // The strip here is drawn only when main.js asks for it (`cx.notify`), so a
@@ -15,7 +16,7 @@
 
 import { readFileSync } from "node:fs";
 import { registerHooks } from "node:module";
-import { fireflies, starStart } from "../mods/pasture/visitors.js";
+import { fireflies, starStart, bowLeft } from "../mods/pasture/visitors.js";
 
 const failures = [];
 const expect = (what, got, want) => {
@@ -85,6 +86,14 @@ for (const width of [60, 200, 600, 1228, 2400]) {
   if (width >= 600) hold(`star on ${width} px: anywhere along it`, first < 200 && last > width - 60, [first, last]);
 }
 
+for (const right of [false, true]) {
+  expect(`arch on 327 px, right ${right}`, bowLeft(327, right), null);
+  for (let width = 328; width < 2400; width += 9) {
+    const left = bowLeft(width, right);
+    hold(`arch on ${width} px: whole, on its half`, right ? left >= width / 2 - 1 && left + 164 <= width : left >= 0 && left + 164 <= width / 2 + 1, left);
+  }
+}
+
 // Art -------------------------------------------------------------------------
 
 /** A picture of the sky as rows of [colour, opacity] (null: nothing), one per art pixel. */
@@ -106,6 +115,13 @@ const tail = Array.from({ length: star.w }, (_, x) => star.rows.flatMap((row, y)
 hold("star: a line one pixel thick", tail.every((c) => c.length === 1), tail);
 expect("star: a pale head, a blue tail", tail.map(([c]) => c[0]), tail.map((_, x) => (x < 3 ? "#d4d8e0" : "#8ccdf5")));
 hold("star: fades from the head on, falling to the left", tail.every(([c], x) => x === 0 || (c[1] <= tail[x - 1][0][1] && c[2] <= tail[x - 1][0][2])) && tail[0][0][1] === 1 && tail.at(-1)[0][1] <= 0.1 && tail[0][0][2] === star.h - 1 && tail.at(-1)[0][2] === 0, tail);
+
+const bow = art("rainbow");
+const BANDS = ["#e0703a", "#e69f00", "#f0e442", "#1fb58a", "#56b4e9", "#cc79a7"];
+const bands = (cells) => cells.filter((c, i) => c && c[0] !== cells[i - 1]?.[0]).map((c) => BANDS.indexOf(c[0]));
+expect("rainbow: six bands at its top", bands(bow.rows.map((row) => row[bow.w / 2])), [0, 1, 2, 3, 4, 5]);
+expect("rainbow: six bands in each foot", bands(bow.rows.at(-1)), [0, 1, 2, 3, 4, 5, 5, 4, 3, 2, 1, 0]);
+hold("rainbow: whole and even, its feet at its ends", bow.rows.every((row) => JSON.stringify(row) === JSON.stringify([...row].reverse())) && bow.rows[0].some(Boolean) && bow.rows.at(-1)[0] && bow.rows.at(-1)[bow.w - 1], bow.rows.at(-1));
 
 // Drawing ---------------------------------------------------------------------
 
@@ -220,6 +236,7 @@ async function pass(ms) {
 }
 
 const PLACE = { latitude: 1, longitude: 2 };
+const urlOf = ({ latitude, longitude }) => `https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&current=weather_code&timezone=auto`;
 /** A strip that starts at `now`, 1228 px wide with one sleeping agent, in a place whose weather is `code`; `more` changes that. */
 async function start(now, code, more = {}) {
   Object.assign(world, { now, code, place: PLACE, options: {}, visible: true, width: 1228, saved: {}, asked: [], timers: [], drawings: [], laid: new Set(), random: () => 0.999, agents: [{ address: "t1", status: "idle", since: 0, title: "t1" }] }, more);
@@ -234,6 +251,10 @@ const find = (name) => all(world.strip).filter((el) => ofArt(el, name));
 const NONE = { set: {}, eases: {}, kids: [{ set: {}, eases: {} }] }; // stands for what should have been drawn, so the check goes on
 const flying = () => find("firefly").length > 0;
 const shooting = () => find("shooting-star").length > 0;
+/** The rainbow as it is heading: not in ("none"), or the opacity it eases to. */
+const arch = () => find("rainbow")[0]?.set.opacity ?? "none";
+const bowEl = () => find("rainbow")[0] ?? NONE;
+
 // Fireflies and stars: a clear night, whatever the weather is otherwise.
 for (const [h, m, night] of [[18, 59, false], [19, 0, true], [23, 59, true], [0, 0, true], [4, 44, true], [4, 45, false], [12, 0, false]]) {
   await start(at(h, m), 0);
@@ -331,20 +352,155 @@ for (const [what, more] of [["weather off", { options: { weather: false } }], ["
   hold("stars an hour, on average", stars / 1500 > 1.3 && stars / 1500 < 1.7, stars / 1500);
 }
 
+// The rainbow, answer by answer, half an hour apart.
+/** The strip at `now` after each of `codes` was answered in turn, the last one at `now`. */
+async function answers(now, codes, more) {
+  await start(now - (codes.length - 1) * 30 * MINUTE, codes[0], more);
+  for (const code of codes.slice(1)) {
+    world.code = code;
+    await pass(30 * MINUTE);
+  }
+}
+const WET = [51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82, 95, 96, 99];
+for (const code of WET) for (const next of [0, 1, 2]) {
+  await answers(at(10), [code, next]);
+  expect(`${code} then ${next}`, arch(), 0.45);
+}
+for (const codes of [[0], [0, 0], [61, 61], [61, 3], [61, 45], [61, 71], [61, 4], [3, 0], [2, 0], [45, 0], [71, 0], [77, 0], [85, 0], [86, 1], [4, 0], [61, 3, 0], [61, null], [null, 0], [61, null, null, 0]]) {
+  await answers(at(10), codes);
+  expect(`${codes.join(", ")}: no rainbow`, arch(), 0);
+}
+await answers(at(10), [61, null, 0]);
+expect("a failed answer between the rain and the clear sky", arch(), 0.45);
+await answers(at(10), [0, 61, 0]);
+expect("rain that came and went", arch(), 0.45);
+{
+  // Away for a while: the answers are as far apart as the strip was hidden.
+  for (const [away, up] of [[60, 0.45], [70, 0]]) {
+    await start(at(9), 61);
+    Object.assign(world, { visible: false, dirty: true });
+    await draw();
+    await pass(away * MINUTE);
+    Object.assign(world, { visible: true, dirty: true, code: 0 });
+    await draw();
+    expect(`rain, then clear ${away} minutes later`, [arch(), world.asked.length], [up, 2]);
+  }
+}
+for (const [h, m, up] of [[6, 14, 0], [6, 15, 0.45], [17, 29, 0.45], [17, 30, 0], [22, 0, 0]]) {
+  await answers(at(h, m), [61, 0]);
+  expect(`clear after rain at ${h}:${m}`, arch(), up);
+}
+{
+  await answers(at(6, 14), [61, 0]);
+  await pass(MINUTE);
+  expect("clear after rain a minute before the day: none when it starts", arch(), 0);
+}
+{
+  // Its life.
+  await start(at(9, 30), 61);
+  await pass(MINUTE);
+  const before = bowEl();
+  world.code = 0;
+  await pass(29 * MINUTE);
+  const after = bowEl();
+  const FADE = { opacity: { duration: MINUTE, easing: "linear" } };
+  expect("rainbow: in before it is due, so it fades in", [before.set.opacity, before.eases, before.set.id], [0, FADE, after.set.id]);
+  expect("rainbow: how it is drawn", [after.set.opacity, after.eases, after.set.w, after.set.h, after.set.bottom], [0.45, FADE, bow.w * 2, bow.h * 2, 0]);
+  const life = [];
+  for (let i = 1; i <= 20; i++) {
+    await pass(MINUTE);
+    life.push(arch());
+  }
+  expect("rainbow: fades out from the 14th minute, for one", life, [...Array(13).fill(0.45), ...Array(7).fill(0)]);
+  expect("rainbow: fades out", bowEl().eases, FADE);
+}
+{
+  await answers(at(17, 20), [61, 0]);
+  await pass(9 * MINUTE);
+  expect("rainbow at 17:29", arch(), 0.45);
+  await pass(MINUTE);
+  expect("rainbow at the end of the day", arch(), 0);
+}
+for (const [code, up] of [[61, 0], [3, 0], [71, 0], [0, 0.45], [null, 0.45]]) {
+  // Answers come 30 minutes apart, a rainbow lasts 15: only an early one can meet it.
+  await answers(at(10), [61, 0]);
+  Object.assign(world, { code });
+  world.view.asked = 0;
+  await pass(MINUTE);
+  expect(`rainbow after an early answer ${code}`, arch(), up);
+}
+{
+  await answers(at(10), [61, 0]);
+  Object.assign(world, { options: { weather: false }, dirty: true });
+  await draw();
+  expect("rainbow with the weather switched off", arch(), "none");
+  await pass(60 * MINUTE);
+  expect("requests with the weather switched off", world.asked.length, 2);
+}
+{
+  // Back from being hidden, it is there or gone at once, not fading.
+  await answers(at(10), [61, 0]);
+  Object.assign(world, { visible: false, dirty: true });
+  await draw();
+  await pass(20 * MINUTE);
+  Object.assign(world, { visible: true, dirty: true });
+  await draw();
+  expect("rainbow over while hidden", [arch(), bowEl().eases.opacity?.duration], [0, 0]);
+}
+for (const [width, up] of [[327, "none"], [328, 0.45]]) {
+  await answers(at(10), [61, 0], { width });
+  expect(`rainbow on a ${width} px strip`, arch(), up);
+}
+for (const [h, m, right] of [[7, 0, true], [11, 50, true], [11, 55, false], [16, 0, false]]) {
+  await answers(at(h, m), [61, 0]);
+  const [sun, arc] = [find("sun")[0], bowEl()];
+  expect(`${h}:${m}: rainbow on the right, away from the sun`, [arc.set.left > 614, sun.set.left + 9 < 614], [right, right]);
+  await pass(10 * MINUTE);
+  expect(`${h}:${m}: rainbow stays where it is`, bowEl().set.left, arc.set.left);
+}
+for (const [what, saved, up] of [
+  ["rain 45 minutes ago", { code: 61, url: urlOf(PLACE), ago: 45 }, 0.45],
+  ["rain 70 minutes ago", { code: 61, url: urlOf(PLACE), ago: 70 }, 0],
+  ["clear 45 minutes ago", { code: 0, url: urlOf(PLACE), ago: 45 }, 0],
+  ["rain elsewhere", { code: 61, url: urlOf({ latitude: 3, longitude: 4 }), ago: 45 }, 0],
+]) {
+  const { ago, ...weather } = saved;
+  await start(at(10), 0, { saved: { weather: JSON.stringify({ ...weather, at: at(10) - ago * MINUTE }) } });
+  expect(`started again, saved ${what}`, arch(), up);
+}
+{
+  await start(at(6), 61);
+  await pass(10 * 60 * MINUTE);
+  hold("requests: at most every 30 minutes", world.asked.length <= 21 && world.asked.every(([t], i) => i === 0 || t - world.asked[i - 1][0] >= 30 * MINUTE), world.asked.length);
+}
+
 // Behind every creature and mark, in front of the sky, with nothing to meet.
 for (const agents of [[], [{ address: "t1", status: "blocked", since: 0, title: "t1" }, { address: "t2", status: "done", since: 0, title: "t2" }]]) {
   const layer = (test) => world.strip.kids.findIndex((kid) => all(kid).some(test));
   const front = () => world.strip.kids.findIndex((kid) => /^(lane-|pasture-empty)/.test(kid.set.id));
   const flower = { flowers: JSON.stringify({ day: "2026-11-12", flowers: [[3, "tulip", 3]] }) };
   const what = `${agents.length} agents`;
+  await answers(at(10), [61, 0], { agents, saved: { ...flower } });
+  const day = [layer((el) => ofArt(el, "sun")), layer((el) => el.set.id === "cloud-0"), layer((el) => ofArt(el, "rainbow")), layer((el) => /tuft/.test(el.path)), layer((el) => /flower-/.test(el.path)), front()];
   await start(at(22), 0, { agents, random: () => 0, saved: { ...flower } });
   await pass(MINUTE);
   const night = [layer((el) => ofArt(el, "star")), layer((el) => el.set.id === "cloud-0"), layer((el) => ofArt(el, "shooting-star")), layer((el) => /tuft/.test(el.path)), layer((el) => /flower-/.test(el.path)), layer((el) => ofArt(el, "firefly")), front()];
-  hold(`${what}: back to front`, night[0] >= 0 && night.every((n, i) => i === 0 || n > night[i - 1]), night);
+  for (const order of [day, night]) hold(`${what}: back to front`, order[0] >= 0 && order.every((n, i) => i === 0 || n > order[i - 1]), order);
   expect(`${what}: the strip cuts off what leaves it`, world.strip.set.overflow_hidden, true);
   for (const name of ["firefly", "shooting-star"]) {
     for (const el of all(world.strip.kids[layer((e) => ofArt(e, name))])) for (const call of Object.keys(el.set)) hold(`${what}: ${name} can be met`, !/^(tooltip|accessibility|cursor|on_(?!size_change$))/.test(call), call);
   }
+  await answers(at(10), [61, 0], { agents });
+  for (const call of Object.keys(bowEl().set)) hold(`${what}: rainbow can be met`, !/^(tooltip|accessibility|cursor|on_)/.test(call), call);
+}
+{
+  // Wet weather falls in front of an arch still fading.
+  await answers(at(10), [61, 0]);
+  world.code = 61;
+  world.view.asked = 0;
+  await pass(MINUTE);
+  const kid = (test) => world.strip.kids.findIndex((k) => all(k).some(test));
+  hold("rain in front of the rainbow", kid((el) => ofArt(el, "rainbow")) < kid((el) => ofArt(el, "rain")), 0);
 }
 
 if (failures.length) {
