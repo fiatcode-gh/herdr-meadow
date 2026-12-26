@@ -1,9 +1,10 @@
-// The sky's visitors: when fireflies show, and where. Pure: runs in Herdr
-// and in Node (`scripts/visitors-check.js` checks it, and how main.js draws them).
+// The sky's visitors: when fireflies and a shooting star show, and where. Pure:
+// runs in Herdr and in Node (`scripts/visitors-check.js` checks it, and how main.js
+// draws them).
 
 import { hash } from "./hash.js";
 
-/** A night for fireflies: `phase` and `kind` as the sky has them, no weather known (null) counting as clear. */
+/** A night for fireflies and shooting stars: `phase` and `kind` as the sky has them, no weather known (null) counting as clear. */
 export const clearNight = (phase, kind) => phase === "night" && (kind === null || kind === "clear");
 
 // Fireflies -------------------------------------------------------------------
@@ -36,4 +37,23 @@ export function fireflies(width, height) {
       opacity: swing(...FLY_LIT, i % 2, Math.round(3000 * (1 + ((i * 0.618) % 1)))),
     };
   });
+}
+
+// Shooting star ---------------------------------------------------------------
+
+export const STAR_CHANCE = 1 / 40; // each minute of a clear night: one and a half an hour on average
+export const STAR_W = 34;          // px, 17x6 art, its head at the bottom left
+export const STAR_H = 12;
+export const STAR_X = 150;         // px it flies to the left
+export const STAR_Y = 32;          // and down
+export const STAR_TOP = -6;        // where it starts: its head just in, the end of its tail still over the top
+export const STAR_FLIGHT = 900;    // ms
+export const STAR_IN = 180;        // ms to fade in
+export const STAR_OUT = 405;       // ms to fade out, from STAR_OUT_AT: it ends a little after it stops
+export const STAR_OUT_AT = 720;
+export const STAR_GONE = 1400;     // ms after it was due: played, with time for the render that sends it off
+
+/** Where along a strip `width` px wide a star starts, its whole flight on the strip when that has the room. */
+export function starStart(width, random = Math.random) {
+  return STAR_X + Math.floor(random() * Math.max(0, width - STAR_X - STAR_W));
 }
