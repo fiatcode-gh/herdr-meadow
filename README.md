@@ -14,7 +14,8 @@ agent's creature jumps with a sparkle; creatures walk in and out as agents come
 and go. Each finished run plants a flower where its creature stood, or grows one
 there, so the meadow fills through the day; it starts bare again at dawn
 (04:45). Behind them the sky follows your clock and, if you tell it where you
-are, the weather.
+are, the weather. On clear nights fireflies glow over the grass and, once or twice
+an hour, a star falls; a rainbow can follow rain.
 
 Meadow draws in a pixel style: a pixel font, square edges and pixel icons, all
 on the creatures' 2 px grid. Every Meadow menu is square (space, machines,
@@ -64,6 +65,7 @@ the same with red-green colour blindness.
 | `scripts/sidebar-check.js` | checks the space colours: the six presets, hex typed as `#rrggbb` or `#rgb` (with or without `#`, any case) read and anything else refused, old theme colours moved to their preset once and nothing written when nothing changed, new spaces given the least-used preset with custom colours not counted, the custom swatch, and a letter on every preset at 4.5:1 or more; and the Recent rules: one entry per machine, folder and name, newest first, at most 8, a reopened or matching new space taking the saved colour and icon, which pictures stay and which go, and nothing recorded while a machine is not ready (`node scripts/sidebar-check.js`) |
 | `scripts/toast-check.js` | checks which picture a notification gets: an agent's creature in the pose of its state, and that picture exists (`node scripts/toast-check.js`) |
 | `scripts/species-check.js` | checks which species a new creature gets: picked at random, never one another agent on the strip has while one is free, any once all are taken, and a kept species never changing; and that its `SPECIES` names the same species in the same order as `art-src/sprites.py` (`node scripts/species-check.js`) |
+| `scripts/visitors-check.js` | checks the sky's visitors by running the pasture itself on a clock and weather made up for it: fireflies and a shooting star only on clear nights, a star once or twice an hour, a rainbow only when rain gives way to a clear sky by day and gone after about 15 minutes, all of them behind the creatures and with nothing to click (`node scripts/visitors-check.js`) |
 | `scripts/install-check.js` | checks what `install.sh` does with files an earlier install put there: one still in Meadow is never removed, one Meadow no longer has is, unless you edited it (`node scripts/install-check.js`) |
 | `RECIPE.md` | the brief to build Meadow from scratch |
 
@@ -134,6 +136,11 @@ off again with no requests; "Creatures" hides the strip.
 The sun and moon follow fixed times of day (sunrise about 05:15, sunset about
 18:30) chosen near the equator; they don't shift with the seasons or your
 latitude.
+
+A rainbow needs the weather: it comes by day when rain clears, up to half an
+hour late, and stays about 15 minutes. A strip narrower than 328 px has no room
+for one. Fireflies and shooting stars come on clear nights, and with no weather
+every night is clear.
 
 ### Resize mode
 
