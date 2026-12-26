@@ -27,7 +27,8 @@
 // or moon crossing the strip, stars at night) with clouds drifting by, and the
 // weather from Open-Meteo where the user is: `pasture.json` in the app's
 // folder, the person's own file, never shipped with the mod. Without it there
-// is no weather and no request.
+// is no weather and no request. Fireflies on clear nights are only to look at
+// (visitors.js).
 //
 // Every movement is native (`loop`, `frames`, `transition`). No two creatures
 // are ever in the air at once: their hops take turns on one schedule
@@ -45,6 +46,7 @@ import { SPECIES, addSpecies } from "./species.js";
 import { walkRungs, walkSwing, WALK_EASING, JOIN_SPEED, STEP_LEAD, PHASE_W, ownSpot, roamRange, clockShift, meet, stepTarget, walkAt } from "./walk.js";
 import { hopSlots, airFrames, AIR_TEXT, AIR_LINES, FRAME_MS, ROUND_TEXT, ROUND_MS, ROUNDS, TAKE_OFF, cheerSlot, beat, queueCheers, finishesIn } from "./hops.js";
 import { DAWN, FLOWER, dayOf, placesIn, placeLeft, plant, readFlowers, writeFlowers } from "./flowers.js";
+import { clearNight, fireflies, FLY } from "./visitors.js";
 import { statusChanges, withFocus, stripLive, trackNeeds, lookAt, blinks, lineUp, homeSlots, SLOT, tripFor, leaveTrip, stillSliding, tripNext, slideTo, slideAt, tripMs, pose, walksIn, nearerEdge, homeTrip, TRIP_SPEED } from "./reactions.js";
 
 const ART = "mods/pasture/art";
@@ -237,6 +239,11 @@ export default class Pasture extends View {
     return layoutOptions().weather !== false;
   }
 
+  /** The weather to show, as weatherKind names it; null when it is off or not known. */
+  weatherNow() {
+    return this.weatherOn() && this.weather ? weatherKind(this.weather.code) : null;
+  }
+
   /** The strip is on screen: the window is showing and the Creatures switch is on. */
   drawn() {
     return appWindow()?.visible !== false && layoutOptions().creatures !== false;
@@ -391,7 +398,6 @@ export default class Pasture extends View {
 
   render(cx) {
     const drawn = this.drawn();
-    const weatherOn = this.weatherOn();
     if (!checking() && !this.clock && drawn) {
       this.minutes = this.clockMinutes();
       this.startClock(cx);
@@ -430,7 +436,7 @@ export default class Pasture extends View {
     const top = Math.max(0, this.height - BOX_H);
     const spaceNames = new Map(spaces().map((s) => [s.id, s.name]));
     const phase = phaseAt(this.minutes);
-    const kind = weatherOn && this.weather ? weatherKind(this.weather.code) : null;
+    const kind = this.weatherNow();
 
     // One-offs play only on a strip already showing creatures, not as it starts or comes back.
     const wasReady = this.ready;
@@ -494,6 +500,7 @@ export default class Pasture extends View {
       .when(kind !== null, (el) => el.child(this.weatherLayer(width, kind)))
       .child(this.ground(width))
       .child(this.meadow(width))
+      .when(clearNight(phase, kind), (el) => el.child(this.flies(width)))
       .when(measured, (el) => {
         const { home, focusedEls, forward } = shown.length
           ? this.creatures(shown, usable, top, spaceNames, cx, !wasReady, arrived, strip, t.accent, t.background)
@@ -854,6 +861,20 @@ export default class Pasture extends View {
       );
     }
     return div().absolute().top(0).left(0).size_full().children(clouds);
+  }
+
+  /** The fireflies (visitors.js `fireflies`), each on its own native loops. */
+  flies(width) {
+    return div()
+      .absolute()
+      .top(0)
+      .left(0)
+      .size_full()
+      .children(
+        fireflies(width, this.height).map(({ left, top, opacity }, i) =>
+          skySprite("firefly", FLY, FLY).id(`firefly-${i}`).left(left.from).top(top.from).loop("left", left).loop("top", top).loop("opacity", opacity),
+        ),
+      );
   }
 
   /** Rain, drizzle, snow, fog or a storm, drawn behind the creatures. */
