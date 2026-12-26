@@ -213,7 +213,7 @@ async function draw() {
     world.drawings.push(world.strip);
     for (const el of all(world.strip)) {
       const { id, on_size_change } = el.set;
-      if (id === "pasture") on_size_change({ width: world.width, height: 54 }, cx);
+      if (id === "pasture") on_size_change({ width: world.width, height: world.height }, cx);
       else if (world.visible && id?.startsWith("shooting-star") && on_size_change && !world.laid.has(id)) world.laid.add(id), on_size_change({ width: 34, height: 12 }, cx);
     }
     await settled();
@@ -239,7 +239,7 @@ const PLACE = { latitude: 1, longitude: 2 };
 const urlOf = ({ latitude, longitude }) => `https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&current=weather_code&timezone=auto`;
 /** A strip that starts at `now`, 1228 px wide with one sleeping agent, in a place whose weather is `code`; `more` changes that. */
 async function start(now, code, more = {}) {
-  Object.assign(world, { now, code, place: PLACE, options: {}, visible: true, width: 1228, saved: {}, asked: [], timers: [], drawings: [], laid: new Set(), random: () => 0.999, agents: [{ address: "t1", status: "idle", since: 0, title: "t1" }] }, more);
+  Object.assign(world, { now, code, place: PLACE, options: {}, visible: true, width: 1228, height: 54, saved: {}, asked: [], timers: [], drawings: [], laid: new Set(), random: () => 0.999, agents: [{ address: "t1", status: "idle", since: 0, title: "t1" }] }, more);
   world.view = new Pasture();
   world.view.init({}, cx);
   world.dirty = true;
@@ -276,6 +276,16 @@ for (const [what, more] of [["weather off", { options: { weather: false } }], ["
   expect(`night, ${what}: a star that is due`, shooting(), true);
 }
 {
+  // Rain is known, then the switch goes off: the night is clear again.
+  await start(at(22), 61, { random: () => 0 });
+  expect("night, rain: fireflies, rain", [flying(), find("rain").length > 0], [false, true]);
+  Object.assign(world, { options: { weather: false }, dirty: true });
+  await draw();
+  expect("night, rain switched off: fireflies, rain", [flying(), find("rain").length], [true, 0]);
+  await pass(MINUTE);
+  expect("night, rain switched off: a star that is due", shooting(), true);
+}
+{
   await start(at(18, 58), 0);
   await pass(MINUTE);
   expect("fireflies a minute before night", flying(), false);
@@ -283,6 +293,8 @@ for (const [what, more] of [["weather off", { options: { weather: false } }], ["
   expect("fireflies come with the night, by the clock alone", flying(), true);
   expect("fireflies: how they are drawn", find("firefly").map(({ set, loops }) => [set.w, set.h, loops]), fireflies(1228, 54).map((loops) => [6, 6, loops]));
   expect("fireflies: one id each", new Set(find("firefly").map((el) => el.set.id)).size, 12);
+  await start(at(22), 0, { width: 640, height: 42 });
+  expect("fireflies on a smaller strip", find("firefly").map(({ loops }) => loops), fireflies(640, 42));
 }
 
 // A star, from the tick it is due to its end.
@@ -467,6 +479,13 @@ for (const [what, saved, up] of [
   const { ago, ...weather } = saved;
   await start(at(10), 0, { saved: { weather: JSON.stringify({ ...weather, at: at(10) - ago * MINUTE }) } });
   expect(`started again, saved ${what}`, arch(), up);
+}
+{
+  // Fresh enough to show again: no new request yet, and still the rain before the next answer.
+  await start(at(10), 0, { saved: { weather: JSON.stringify({ code: 61, url: urlOf(PLACE), at: at(10) - 10 * MINUTE }) } });
+  expect("started again, saved rain 10 minutes ago: rainbow, requests", [arch(), world.asked.length], [0, 0]);
+  await pass(20 * MINUTE);
+  expect("clear 20 minutes after that start: rainbow, requests", [arch(), world.asked.length], [0.45, 1]);
 }
 {
   await start(at(6), 61);

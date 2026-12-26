@@ -66,7 +66,7 @@ export const BOW_H = 48;
 export const BOW_OPACITY = 0.45;
 export const BOW_FADE = MINUTE;   // ms to fade in, and out
 export const BOW_STAYS = 13.5 * MINUTE; // ms until it fades out: at the 14 minute tick, so it is gone at about 15
-export const RAIN_AGE = 65 * MINUTE;    // ms from the last wet answer to the dry one at most: two asks, one of them failed
+const RAIN_AGE = 65 * MINUTE;    // ms from the last wet answer to the dry one at most: two asks, one of them failed
 const PARTLY_CLOUDY = 2;          // Open-Meteo's code; 0 and 1 are clear, 3 is overcast
 
 /** Weather a rainbow can follow, as main.js `weatherKind` names it. */
