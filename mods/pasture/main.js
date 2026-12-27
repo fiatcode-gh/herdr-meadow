@@ -27,7 +27,8 @@
 // or moon crossing the strip, stars at night) with clouds drifting by, and the
 // weather from Open-Meteo where the user is: `pasture.json` in the app's
 // folder, the person's own file, never shipped with the mod. Without it there
-// is no weather and no request.
+// is no weather and no request. Fireflies and now and then a shooting star on
+// clear nights, and a rainbow after rain, are only to look at (visitors.js).
 //
 // Every movement is native (`loop`, `frames`, `transition`). No two creatures
 // are ever in the air at once: their hops take turns on one schedule
@@ -35,8 +36,9 @@
 // finishes: one hop or skip each, played once (hops.js). The finisher itself
 // jumps once, with a sparkle behind it at the top (reactions.js says who
 // finished: working to done, or to idle while its tab is on screen). The one
-// timer ticks once a minute for the clock and, every 30 minutes of that, the
-// weather; it stops while the window is hidden or the strip is switched off.
+// timer ticks once a minute for the clock, a shooting star's chance and, every
+// 30 minutes of that, the weather; it stops while the window is hidden or the
+// strip is switched off.
 
 import { View, div, image, PathBuilder, Background } from "gpui-kit";
 import { agents, focused, spaces, terminals, run, theme, settings, checking, layoutOptions, readTextFile, appHome, setShared, window as appWindow } from "herdr";
@@ -45,6 +47,7 @@ import { SPECIES, addSpecies } from "./species.js";
 import { walkRungs, walkSwing, WALK_EASING, JOIN_SPEED, STEP_LEAD, PHASE_W, ownSpot, roamRange, clockShift, meet, stepTarget, walkAt } from "./walk.js";
 import { hopSlots, airFrames, AIR_TEXT, AIR_LINES, FRAME_MS, ROUND_TEXT, ROUND_MS, ROUNDS, TAKE_OFF, cheerSlot, beat, queueCheers, finishesIn } from "./hops.js";
 import { DAWN, FLOWER, dayOf, placesIn, placeLeft, plant, readFlowers, writeFlowers } from "./flowers.js";
+import { clearNight, fireflies, FLY, STAR_CHANCE, STAR_W, STAR_H, STAR_X, STAR_Y, STAR_TOP, STAR_FLIGHT, STAR_IN, STAR_OUT, STAR_OUT_AT, STAR_GONE, starStart, BOW_W, BOW_H, BOW_OPACITY, BOW_FADE, BOW_STAYS, wet, dry, afterRain, bowLeft } from "./visitors.js";
 import { statusChanges, withFocus, stripLive, trackNeeds, lookAt, blinks, lineUp, homeSlots, SLOT, tripFor, leaveTrip, stillSliding, tripNext, slideTo, slideAt, tripMs, pose, walksIn, nearerEdge, homeTrip, TRIP_SPEED } from "./reactions.js";
 
 const ART = "mods/pasture/art";
@@ -169,6 +172,9 @@ export default class Pasture extends View {
     this.place = null;       // { latitude, longitude } from pasture.json
     this.weather = null;     // { at, code, url } from the last answer, null when it failed
     this.asked = 0;          // when the last request went out
+    this.rained = null;      // when the last answer came, if it was drizzle, rain or a storm
+    this.rainbow = { until: 0, right: false }; // when it starts to fade out, and which half of the strip it is on
+    this.star = null;        // { id, x, off } while a shooting star plays: where it starts, and whether it is on its way
     this.rect = PathBuilder.fill().move_to("0%", "0%").line_to("100%", "0%").line_to("100%", "100%").line_to("0%", "100%").close().build();
     this.cheers = [];        // greetings, cheers and finish jumps, waiting or placed: { id, arc, at, from, round, finish?, sparked? } (see cheer)
     this.beats = 0;          // which round probe is current (see roundProbe)
@@ -195,9 +201,12 @@ export default class Pasture extends View {
     cx.spawn(async (cx) => {
       this.place = await this.readPlace();
       const saved = this.load("weather");
-      if (this.place && saved?.url === this.weatherUrl() && Date.now() - saved.at < WEATHER_EVERY) {
-        this.weather = saved;
-        this.asked = saved.at;
+      if (this.place && saved?.url === this.weatherUrl()) {
+        if (wet(weatherKind(saved.code))) this.rained = saved.at;
+        if (Date.now() - saved.at < WEATHER_EVERY) {
+          this.weather = saved;
+          this.asked = saved.at;
+        }
       }
       this.askWeather(cx);
       cx.notify();
@@ -237,6 +246,11 @@ export default class Pasture extends View {
     return layoutOptions().weather !== false;
   }
 
+  /** The weather to show, as weatherKind names it; null when it is off or not known. */
+  weatherNow() {
+    return this.weatherOn() && this.weather ? weatherKind(this.weather.code) : null;
+  }
+
   /** The strip is on screen: the window is showing and the Creatures switch is on. */
   drawn() {
     return appWindow()?.visible !== false && layoutOptions().creatures !== false;
@@ -247,7 +261,7 @@ export default class Pasture extends View {
     return `https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&current=weather_code&timezone=auto`;
   }
 
-  /** Once a minute: move the sun on, and every half hour ask about the weather. Stops while not drawn; render restarts it. */
+  /** Once a minute: move the sun on, maybe send a shooting star, and every half hour ask about the weather. Stops while not drawn; render restarts it. */
   startClock(cx) {
     this.clock = cx.timer.every(MINUTE, (cx) => {
       if (!this.drawn()) {
@@ -257,6 +271,17 @@ export default class Pasture extends View {
       }
       this.minutes = this.clockMinutes();
       this.askWeather(cx);
+      if (clearNight(phaseAt(this.minutes), this.weatherNow()) && Math.random() < STAR_CHANCE) this.shoot(cx);
+      cx.notify();
+    });
+  }
+
+  /** Puts a shooting star in for this render (see shootingStar); a timer takes it out, seen or not, so a hidden strip keeps none for later. */
+  shoot(cx) {
+    const star = { id: `shooting-star-${Date.now()}`, x: starStart(this.width), off: false };
+    this.star = star;
+    cx.timer.after(STAR_GONE, (cx) => {
+      this.star = null;
       cx.notify();
     });
   }
@@ -281,9 +306,21 @@ export default class Pasture extends View {
       if (this.asked !== now) return;
       // No answer: back to the plain sky rather than an old guess.
       this.weather = Number.isInteger(code) ? { at: now, code, url } : null;
+      if (this.weather) this.clearUp(code, now);
       localStorage.setItem("weather", JSON.stringify(this.weather));
       cx.notify();
     });
+  }
+
+  /**
+   * What the weather answer `code` at `now` does to the rainbow: a dry one right
+   * after a wet one brings it by day, on the half of the strip away from the sun;
+   * one that is not dry ends it. A failed request is no answer and changes nothing.
+   */
+  clearUp(code, now) {
+    if (!dry(code)) this.rainbow.until = 0;
+    else if (phaseAt(this.minutes) === "day" && afterRain(this.rained, now)) this.rainbow = { until: now + BOW_STAYS, right: through(this.minutes, SUN) < 0.5 };
+    this.rained = wet(weatherKind(code)) ? now : null;
   }
 
   /**
@@ -430,7 +467,7 @@ export default class Pasture extends View {
     const top = Math.max(0, this.height - BOX_H);
     const spaceNames = new Map(spaces().map((s) => [s.id, s.name]));
     const phase = phaseAt(this.minutes);
-    const kind = weatherOn && this.weather ? weatherKind(this.weather.code) : null;
+    const kind = this.weatherNow();
 
     // One-offs play only on a strip already showing creatures, not as it starts or comes back.
     const wasReady = this.ready;
@@ -491,9 +528,12 @@ export default class Pasture extends View {
       })
       .child(this.sky(width, this.height, phase, kind))
       .child(this.clouds(width, phase, kind))
+      .when(weatherOn && bowLeft(width) !== null, (el) => el.child(this.bow(width, phase === "day" && now < this.rainbow.until, !wasReady)))
+      .when(this.star !== null, (el) => el.child(this.shootingStar(this.star)))
       .when(kind !== null, (el) => el.child(this.weatherLayer(width, kind)))
       .child(this.ground(width))
       .child(this.meadow(width))
+      .when(clearNight(phase, kind), (el) => el.child(this.flies(width)))
       .when(measured, (el) => {
         const { home, focusedEls, forward } = shown.length
           ? this.creatures(shown, usable, top, spaceNames, cx, !wasReady, arrived, strip, t.accent, t.background)
@@ -854,6 +894,66 @@ export default class Pasture extends View {
       );
     }
     return div().absolute().top(0).left(0).size_full().children(clouds);
+  }
+
+  /**
+   * The rainbow, `up` or not. It is always in, at no opacity while it is not due: a
+   * native transition only eases changes made after it is set. On a strip that
+   * only now shows (`snap`) it is there or gone at once.
+   */
+  bow(width, up, snap) {
+    return skySprite("rainbow", BOW_W, BOW_H)
+      .id("rainbow")
+      .left(bowLeft(width, this.rainbow.right))
+      .bottom(0)
+      .opacity(up ? BOW_OPACITY : 0)
+      .transition("opacity", linear(snap ? 0 : BOW_FADE));
+  }
+
+  /**
+   * The shooting star `star` (see shoot), flying down to the left on native
+   * transitions, fading in on the outside and out on the inside. They ease only
+   * changes made after they are set, so it is first laid out at its start,
+   * unseen, and its size report sends it off.
+   */
+  shootingStar(star) {
+    return div()
+      .id(star.id)
+      .absolute()
+      .left(star.off ? star.x - STAR_X : star.x)
+      .top(star.off ? STAR_TOP + STAR_Y : STAR_TOP)
+      .w(STAR_W)
+      .h(STAR_H)
+      .opacity(star.off ? 1 : 0)
+      .transition("left", linear(STAR_FLIGHT))
+      .transition("top", linear(STAR_FLIGHT))
+      .transition("opacity", linear(STAR_IN))
+      .on_size_change((_, cx) => {
+        star.off = true;
+        cx.notify();
+      })
+      .child(
+        skySprite("shooting-star", STAR_W, STAR_H)
+          .id(`${star.id}-out`)
+          .left(0)
+          .top(0)
+          .opacity(star.off ? 0 : 1)
+          .transition("opacity", { ...linear(STAR_OUT), delay: STAR_OUT_AT }),
+      );
+  }
+
+  /** The fireflies (visitors.js `fireflies`), each on its own native loops. */
+  flies(width) {
+    return div()
+      .absolute()
+      .top(0)
+      .left(0)
+      .size_full()
+      .children(
+        fireflies(width, this.height).map(({ left, top, opacity }, i) =>
+          skySprite("firefly", FLY, FLY).id(`firefly-${i}`).left(left.from).top(top.from).loop("left", left).loop("top", top).loop("opacity", opacity),
+        ),
+      );
   }
 
   /** Rain, drizzle, snow, fog or a storm, drawn behind the creatures. */

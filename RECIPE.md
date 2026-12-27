@@ -107,6 +107,17 @@ The rest of the look:
   breathing mist band and low clouds), drizzle and rain (falling streaks),
   snow (swaying flakes), storm (heavier rain and a faint flash about every 11
   seconds);
+- on clear nights (or with no weather known) fireflies, one for each 100 px in
+  the lower two thirds, in front of the flowers and behind every creature: a 2 px
+  point in `#7fe0b0` with a `#1fb58a` glow at 32%, fading in and out every 3 to 6
+  seconds, dark for almost half of that, and drifting 14 px across and 6 px up
+  and down; and once or twice an hour a shooting star in front of the clouds, a
+  17×6 streak with a pale head and a fading blue tail, falling 150 px left and
+  32 px down in 0.9 seconds;
+- by day, when rain clears, a rainbow in front of the clouds: one whole arch, 82×24,
+  of six bands at 45% opacity, in the middle of the half away from the sun; it fades
+  in and out over a minute and is gone after about 15; none on a strip under
+  328 px;
 - a ground line in `#1fb58a44` with grass tufts every ~70 px;
 - the day's flowers on it, in front of the grass and the weather, behind every
   creature: 9×9 art (18 px) at 85% opacity, places 24 px apart from 4 px in;
@@ -671,8 +682,9 @@ The rest of the look:
   `z`, `z-small`, `sparkle-a`, `sparkle-b`; `flower-<kind>-<stage>`, daisy, tulip and
   bell, 1 to 3; `tuft` drawn by hand);
   `art/sky/*.svg` (sun, moon, star, three clouds and their dark
-  versions, drizzle, rain, flake, flake-small) drawn by hand. Colours: the
-  theme's palette, greys, and the darker `#a77608`, `#1c8569`, `#955b7d`.
+  versions, drizzle, rain, flake, flake-small, firefly, shooting-star, rainbow)
+  drawn by hand. Colours: the theme's palette, greys, the darker `#a77608`,
+  `#1c8569`, `#955b7d`, and the firefly's light `#7fe0b0`.
 - Pasture walk: `mods/pasture/walk.js`, one native `left` loop per working
   creature, ease-in-out. Its period comes from a ladder of 12 rungs 10 % apart,
   each creature on the strip on its own rung (up to 12), so no two share a
@@ -727,6 +739,15 @@ The rest of the look:
   each lane's native transition. `scripts/pasture-check.js` checks `flowers.js`
   and the slides (`slideTo`, `slideAt`); nothing checks `plantFinished` or the
   drawing in `main.js`, so look at them in the app after a change there.
+- Pasture visitors: `mods/pasture/visitors.js` has the rules and sizes, `main.js`
+  the drawing. Fireflies are native loops, each with its own period, since loops
+  share one clock and have no phase. The minute clock sends a star with a 1 in 40
+  chance on a clear night (`shoot`): laid out unseen, sent off by its size report
+  on native transitions, taken out by a timer after 1.4 s. `clearUp` starts the
+  rainbow on an answer by day of code 0 to 2 at most 65 minutes after a wet one,
+  and an answer over code 2 ends it; a failed one changes nothing. The arch is always in,
+  at no opacity while not due, so it can fade. `scripts/visitors-check.js` runs
+  `main.js` on stand-ins for `herdr` and `gpui-kit`.
 - Pasture species: `mods/pasture/species.js`. A new agent's species is drawn
   with `Math.random` from the species no agent on the strip has, counting
   those given earlier in the same render, and from all of them once every
@@ -794,6 +815,7 @@ The rest of the look:
   `python3 mods/pasture/art-src/build.py --check` exits 0.
 - `node scripts/toast-check.js` prints PASS.
 - `node scripts/species-check.js` prints PASS.
+- `node scripts/visitors-check.js` prints PASS.
 - `node scripts/files-check.js` prints PASS.
 - `node scripts/sidebar-check.js` prints PASS.
 - Closing a space with `ctrl-d` shows its row under Recent
@@ -893,6 +915,9 @@ The rest of the look:
   With Creatures off, every row and rail cell shows its harness icon again.
 - With `pasture.json` set, one request goes to Open-Meteo and its weather
   shows; with Weather off or no file, no request and only the clock sky.
+- On a clear night fireflies glow and drift behind the creatures, out of step with
+  each other. By day, the answer after rain that says clear brings a rainbow that
+  fades in on the half away from the sun and is gone 15 minutes later.
 - Ctrl-clicking `src/app.ts:12` in a terminal opens Files at line 12, in a
   kept tab; a Markdown file opens formatted and Source switches to its text.
 - Single clicks in the tree preview files in one underlined tab, a
